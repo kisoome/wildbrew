@@ -92,6 +92,13 @@ func starry(t: float) -> void:
 	night_until = G.now + t
 
 
+## only the clouds: somebody hit the sky very hard
+func part(t: float) -> void:
+	clear_goal = 1.0
+	clear_k = maxf(clear_k, .6)
+	night_until = G.now + t
+
+
 func moon_pos() -> Vector3:
 	return MOON.normalized()
 

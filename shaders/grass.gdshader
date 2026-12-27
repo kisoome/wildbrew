@@ -22,7 +22,7 @@ void vertex() {
 	float patchy = textureLod(noise_tex, w * .021, 0.).r;
 	float dist = length(w - player_pos.xz);
 	if (fern > 0.) g.a = textureLod(kmap, u, 0.).a * smoothstep(.36, .52, textureLod(noise_tex, w * .05 + 2.1, 0.).r);
-	float s = band(g.a, rnd * .85 + .08, .05) * smoothstep(.70, .82, nn.y) * step(.55, y);
+	float s = band(g.a, rnd * .85 + .08, .05) * smoothstep(.56, .72, nn.y) * step(.55, y);
 	s *= 1. - smoothstep(outer * .82, outer, dist);
 	s *= smoothstep(inner - 3., inner, dist + .01) ;
 	float dead = clamp(max(p.b, max(p.a, p.r * 1.1)) * 1.6 - rnd * .3, 0., 1.);
@@ -39,6 +39,8 @@ void vertex() {
 	float push = (1. - smoothstep(.2, 1.15, length(away))) * (1. - smoothstep(.8, 2., abs(player_pos.y - y)));
 	v.xz += normalize(away + .001) * push * bend * .8;
 	v.y -= push * bend * .5;
+	float over = smoothstep(.86, .60, nn.y);   // turf spills over a cliff's lip
+	v += (vec3(nn.x, 0., nn.z) * 1.1 - vec3(0., .75, 0.)) * bend * over;
 	vec3 fin = vec3(w.x, y - .03, w.y) + v;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(fin, 1.)).xyz;
 	NORMAL = nn;

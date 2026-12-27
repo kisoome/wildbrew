@@ -3,6 +3,7 @@ global uniform sampler2D pmap : filter_linear, repeat_disable;
 global uniform sampler2D cmap : filter_linear, repeat_disable;
 global uniform sampler2D kmap : filter_linear, repeat_disable;
 global uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+global uniform sampler2D rock_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform vec3 player_pos;
 global uniform vec3 cam_pos;
 global uniform float fx_time;
@@ -19,3 +20,23 @@ vec3 land_n(vec2 p, float e) {
 }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float band(float v, float at, float soft) { return smoothstep(at - soft, at + soft, v); }
+// terracotta layers of the mesa, bottom to top, over and over
+const vec3 MESA[30] = vec3[30](
+	vec3(.66,.22,.07), vec3(.66,.22,.07), vec3(.90,.52,.13), vec3(.66,.22,.07), vec3(.46,.10,.06), vec3(.46,.10,.06), vec3(.93,.74,.58), vec3(.72,.30,.11), vec3(.72,.30,.11), vec3(.25,.105,.07),
+	vec3(.66,.22,.07), vec3(.88,.50,.12), vec3(.88,.50,.12), vec3(.70,.27,.09), vec3(.52,.40,.42), vec3(.93,.74,.58), vec3(.52,.12,.07), vec3(.66,.22,.07), vec3(.66,.22,.07), vec3(.66,.22,.07),
+	vec3(.92,.58,.18), vec3(.46,.10,.06), vec3(.72,.30,.11), vec3(.72,.30,.11), vec3(.93,.76,.62), vec3(.27,.12,.08), vec3(.70,.27,.09), vec3(.70,.27,.09), vec3(.55,.14,.08), vec3(.86,.44,.12));
+vec3 mesa(float y, float wob, float w) {
+	float q = (y + 40.) * .92 + wob;
+	int i = int(floor(q));
+	float f = fract(q);
+	vec3 a = MESA[(i + 299) % 30], b = MESA[(i + 300) % 30];
+	return mix(a, b, smoothstep(0., clamp(w, .06, 1.), f));
+}
+// chiselled stone seen from the side, so steep walls never smear. returns tone, crack; bends the normal
+vec2 stone(vec3 p, inout vec3 n, float scale, float amt) {
+	vec3 b = abs(n); b.y *= .35; b = pow(b, vec3(5.)); b /= b.x + b.y + b.z;
+	vec4 x = texture(rock_tex, vec2(p.z, -p.y) * scale), z = texture(rock_tex, vec2(p.x + 5.3, -p.y) * scale), y = texture(rock_tex, p.xz * scale);
+	vec4 k = x * b.x + z * b.z + y * b.y;
+	n = normalize(n + amt * (b.x * vec3(0., .5 - x.g, x.r - .5) + b.z * vec3(z.r - .5, .5 - z.g, 0.) + b.y * vec3(y.r - .5, 0., y.g - .5)) * 2.);
+	return k.ba;
+}

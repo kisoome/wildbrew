@@ -67,6 +67,9 @@ func setup() -> void:
 		var by := _gz(q)
 		if q == "cmap": cm = by
 		RenderingServer.global_shader_parameter_set(q, ImageTexture.create_from_image(Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, by)))
+	var ri := Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, _gz("rock"))
+	ri.generate_mipmaps()
+	RenderingServer.global_shader_parameter_set("rock_tex", ImageTexture.create_from_image(ri))
 	for q in info.paths:
 		for i in q.size() - 1:
 			ways.append([Vector2(q[i][0], q[i][1]), Vector2(q[i + 1][0], q[i + 1][1])])

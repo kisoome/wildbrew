@@ -1,5 +1,5 @@
 extends "res://scripts/caster.gd"
-## The forty-nine spells that were never meant to be written down.
+## Most of the spells that were never meant to be written down.
 var hold := {}
 var bees := []
 var bats := []
@@ -16,7 +16,7 @@ func S(el: String, dmg := 40.0, size := 1.0, tw := [], el2 := "") -> Dictionary:
 
 
 func cast(s: Dictionary, from: Vector3, aim: Vector3) -> void:
-	if s.leg not in ["tidebind", "telek", "stonecall", "breath", "blink", "cleave", "rainbow"]:
+	if s.leg not in ["tidebind", "telek", "stonecall", "breath", "blink", "cleave", "rainbow", "kame", "timestop"]:
 		_shout(s.name, D.EL[s.el].mid)
 	call("_" + s.leg, from, aim)
 
@@ -58,62 +58,6 @@ func grow_land(p: Vector3, r: float, amt: float, time: float, pw := 1.4) -> void
 
 
 # ------------------------------------------------------------ destruction
-func _nuke(_f: Vector3, aim: Vector3) -> void:
-	var p := ground(aim)
-	G.fx.decal(p, 14, 0, "fire", 2.0, 1.4, 2.5)
-	_mood(Color(.9, .25, .08), .55, 12)
-	var b: Node3D = mag.body("fire", "light", .9)
-	add_child(b)
-	G.fx.trail(b, "fire", .9, 40, 1.0)
-	b.global_position = p + Vector3(8, 90, 5)
-	Sfx.at("whoosh_big", p, 10, .6)
-	var t := 0.0
-	while t < 1.7:
-		await frame()
-		t += tick()
-		b.global_position = (p + Vector3(8, 90, 5)).lerp(p, minf(1, pow(t / 1.7, 1.7)))
-	b.queue_free()
-	_snd("nuke", 2)
-	_flash(Color(1, .98, .9), 1.0)
-	G.fx.ripple = .01
-	_shake(1.0)
-	G.fx.hitstop = .12
-	_mood(Color(1, .38, .08), .95, 9)
-	for i in 3:
-		G.fx.light(p + Vector3(0, 6 + i * 9, 0), Color(1, .6, .2), 120, 14, 3.5)
-	ter.crater(p, 27, 13, .3)
-	ter.daub(p, 48, 0, 1.0)
-	for c in foes(p, 46):
-		mag.strike(c, S("fire", 1400), clampf(1.1 - c.global_position.distance_to(p) / 60, .2, 1), (c.global_position - p).normalized() * 40 + Vector3(0, 18, 0))
-	wor.hurt(p, 38, 900, "fire")
-	if pp().distance_to(p) < 55:
-		own.vel += (pp() - p).normalized() * 22 + Vector3(0, 11, 0)
-		own.air = true
-	G.fx.ring(p, 75, "fire", 2.2, .10)
-	G.fx.ring(p, 50, "light", 1.4, .16)
-	G.fx.dome(p, 60, Color(1, .7, .4), 1.0)
-	G.fx.flash_ball(p + Vector3(0, 6, 0), 26, G.fx.pal("fire"))
-	wor.scatter("p_stone0", p + Vector3(0, 3, 0), 60, 34, Vector3(0, 16, 0), 1.6, Color("a08070"))
-	for i in 14:
-		var a := i * TAU / 14
-		G.fx.puffs(ground(p + Vector3(cos(a), 0, sin(a)) * 24) + Vector3(0, 1.5, 0), 7, "fire", 7, 3.4, Color(.45, .36, .34), .4, .05)
-	for i in 9:   # the stem
-		G.fx.puffs(p + Vector3(0, 2 + i * 4.2, 0), 7.5 - absf(i - 4) * .4, "fire", 9, 5.5 - i * .1, Color(.30, .22, .24), 1.6, .16)
-		await G.wait(.07)
-	for k in 2:   # the cap
-		for i in 11:
-			var a := i * TAU / 11 + k * .3
-			G.fx.puffs(p + Vector3(cos(a) * (12 - k * 5), 37 + k * 6, sin(a) * (12 - k * 5)), 9.5, "fire", 9, 5.8, Color(.32, .23, .25), 1.2, .20)
-		await G.wait(.1)
-	G.fx.ring(p + Vector3(0, 0, 0), 60, "fire", 1.8, .08)
-	for i in 30:
-		await G.wait(.12)
-		var q := p + _disc(30)
-		G.fx.burst(ground(q) + Vector3(0, 1, 0), "fire", 10, 4, .5, 1.6)
-		if i % 6 == 0:
-			G.fx.decal(q, 6, 5, "fire", 3)
-
-
 func _meteor(_f: Vector3, aim: Vector3) -> void:
 	var p := ground(aim)
 	var src := p + (pp() - p).normalized() * -35 + Vector3(12, 95, 0)
@@ -181,57 +125,6 @@ func _volcano(_f: Vector3, aim: Vector3) -> void:
 		_shake(.18, p)
 		if i % 3 == 0:
 			Sfx.at("boom_m", o, 3, .8)
-
-
-func _blackhole(_f: Vector3, aim: Vector3) -> void:
-	var p := ground(aim) + Vector3(0, 6, 0)
-	_mood(Color(.06, .02, .16), .95, 7)
-	var core: MeshInstance3D = G.fx.mi(G.fx.sphere(), G.shader_mat("hole", {"mode": 0.0, "col": Color("8a5aff"), "strength": 1.0}), p)
-	core.scale = Vector3.ONE * .1
-	var disks := []
-	for i in 3:
-		var f := func(t): return .55 + t * 1.5
-		var m: MeshInstance3D = G.fx.mi(G.fx.lathe("acc", f, .06, 56, 8), G.fx.swirl_mat([Color("fff0ff"), [Color("ff9a5a"), Color("a86aff"), Color("5a8aff")][i], Color("2a0a5e")], {"rep": Vector2(2, 1.4), "scroll": Vector2(1.6 + i * .5, .5), "twist": 2.6, "fade_a": .1, "fade_b": .5, "cut": .36, "power": 2.6}), p)
-		m.rotation = Vector3(.35 - i * .3, 0, .2 * i)
-		m.scale = Vector3.ONE * .1
-		disks.append(m)
-	var fl: Dictionary = mag.field(p, 32, 95, 0, 8, 6.2)
-	_snd("void", 4, .5)
-	var t := 0.0
-	var tk := 0.0
-	while t < 6.0:
-		await frame()
-		var dt := tick()
-		t += dt; tk -= dt
-		var k := minf(1, t * 1.6) * (1.0 + t * .10)
-		core.scale = Vector3.ONE * 5.2 * k
-		for i in 3:
-			disks[i].scale = Vector3.ONE * (4.6 + i * 1.0) * k
-			disks[i].rotate_y(dt * (2 + i))
-		_shake(.18, p)
-		for q in wor.debris:
-			if q.p.distance_to(p) < 3:
-				q.t = 0
-		if tk <= 0:
-			tk = .2
-			ter.crater(ground(p), 5 + t * 1.6, .75, .02)
-			wor.hurt(p - Vector3(0, 4, 0), 6 + t * 2.4, 130, "void", Vector3(0, 5, 0))
-			wor.scatter("p_stone0", ground(p + _disc(12)) + Vector3(0, .5, 0), 3, 4, Vector3(0, 9, 0), .7, Color("a08a78"))
-			G.fx.streaks(p + G.rv(8), "void", 5, 14, .7, .4)
-			for c in foes(p, 6):
-				mag.strike(c, S("void", 55), 1, Vector3.ZERO, true)
-	fl.until = 0
-	for m in disks:
-		m.queue_free()
-	var tw := create_tween()
-	tw.tween_property(core, "scale", Vector3.ONE * .05, .25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
-	await tw.finished
-	core.queue_free()
-	_flash(Color(.8, .7, 1), .7)
-	G.fx.ripple = .01
-	G.fx.boom(p, 14, "void", "arcane")
-	for c in foes(p, 18):
-		mag.strike(c, S("void", 320), 1, (c.global_position - p).normalized() * 30 + Vector3(0, 12, 0))
 
 
 # ------------------------------------------------------------ summoning
@@ -504,18 +397,6 @@ func _blink(_f: Vector3, aim: Vector3) -> void:
 
 
 # ------------------------------------------------------------ time and space
-func _timestop(_f: Vector3, _a: Vector3) -> void:
-	_snd("time", 4, .6)
-	_snd("void", -2, .8)
-	G.fx.grey = 0
-	G.fx.grey_goal = 1.0
-	G.main.stop_until = G.player.t + 7.0
-	if ghost:   # you were not invited: a moment of being furniture
-		if G.net.at_war(actor) and _near_me():
-			G.player.put("frozen", 2.0)
-	_toast("Spells you cast now will hang in the air until time returns", Color("a8fff0"))
-
-
 ## a wall of time rolls out to the horizon, and everything behind it is as it was
 var unmaking := false
 func _rewind(_f: Vector3, _a: Vector3) -> void:

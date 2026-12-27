@@ -30,6 +30,7 @@ var chat_log: VBoxContainer
 var chat_in: LineEdit
 var typing := false
 var join_bad := false
+var vendor := ""          # whose cart you are leaning on
 var my_ip := []          # looked up once, when the door opens
 const STATE := {"fly": ["Flying", "wind"], "titan": ["Titan strength", "earth"], "giant": ["Giant", "nature"], "quick": ["Quicksilver", "storm"], "invis": ["Unseen", "shadow"], "phoenix": ["Phoenix ward", "fire"], "feather": ["Featherfall", "wind"], "mist": ["Red mist", "blood"], "ambush": ["Next spell x3", "shadow"]}
 
@@ -156,6 +157,10 @@ func _draw_compass() -> void:
 		_mark_on(F, Color("ff7ab8"), "%s  %d m" % [G.net.pal_name, int(F.distance_to(P))], true)
 	if G.sandbox:
 		return
+	for id in G.main.saga.sellers:
+		var e: Dictionary = G.main.saga.sellers[id]
+		if e.fig.visible and e.down and e.fig.global_position.distance_to(P) < 130:
+			_mark_on(e.fig.global_position, Color("8affb0"))
 	for id in G.life.folk:
 		var c = G.life.folk[id]
 		if is_instance_valid(c) and G.life.ready(id) and c.global_position.distance_to(P) < 160:
@@ -342,6 +347,8 @@ func show_panel(n: String) -> void:
 		"map": _map()
 		"style": _style()
 		"friend": _friend()
+		"stall": _stall()
+		"ending": _ending()
 	if n != "talk":
 		panel.draw.connect(_motes.bind(panel))
 	if was != n:
@@ -566,6 +573,8 @@ func _map() -> void:
 	var jl := VBoxContainer.new()
 	jl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(jl)
+	if not G.sandbox:
+		_door_card(jl)
 	if G.quests.is_empty():
 		var l := lab("Nothing promised to anyone. Look for people with a gold mark over their heads. Elder Moss lives by the tower in Thistledown.", 16, Color("cfc4e4"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1043,3 +1052,169 @@ func chat_clear() -> void:
 		chat_close()
 	for l in chat_log.get_children():
 		l.queue_free()
+
+
+# ------------------------------------------------------------ people who sell things on the road
+func _pay(n: int, cb: Callable) -> void:
+	if G.gold >= n or G.sandbox:
+		G.gold -= 0 if G.sandbox else n
+		Sfx.ui("coin", -4)
+		cb.call()
+		if open == "stall":
+			show_panel("stall")
+	else:
+		Sfx.ui("deny")
+		toast("You need %d gold for that" % n, Color("ffb0a0"))
+
+
+func _shelf(v: VBoxContainer, ids: Array, k: float) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	for id in ids:
+		var vb := VBoxContainer.new()
+		var c := int([6, 14, 30, 75, 160][mini(4, D.ING[id][1])] * k)
+		vb.add_child(ing_btn(id, -1, func(): _pay(c, func(): G.add_ing(id)), 88))
+		var l := lab("%d gold" % c, 15, Color("ffd766"))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(l)
+		h.add_child(vb)
+
+
+func _stall() -> void:
+	var S: Array = G.main.saga.SELLER[vendor]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(vendor) + G.day * 77
+	var v := frame(S[1], Vector2(900, 470))
+	v.add_child(lab("%s: \"%s\"" % [S[0], S[4][rng.randi() % S[4].size()]], 17, D.EL[S[3]].mid.lightened(.35)))
+	v.add_child(lab("%d gold" % G.gold, 20, Color("ffd766")))
+	var some := func(n: int, lo: int, hi: int) -> Array:
+		var l: Array = D.ING.keys().filter(func(i): return D.ING[i][1] >= lo and D.ING[i][1] <= hi)
+		var o := []
+		while o.size() < n and l.size() > 0:
+			o.append(l.pop_at(rng.randi() % l.size()))
+		return o
+	match vendor:
+		"joss":
+			_shelf(v, some.call(6, 1, 2) + some.call(2, 3, 3), 1.15)
+			v.add_child(lab("New stock every morning. Look for the purple wagon between the stable, the bazaar and the dunes.", 15, Color("b8a8d8")))
+		"quill":
+			v.add_child(lab("Recipes for legends", 22, Color("ff9ad0"), true))
+			var left := []
+			for id in D.LEG:
+				if not G.hints.has(id) and not G.found.has("L" + id):
+					left.append(id)
+			for i in mini(4, left.size()):
+				var id: String = left.pop_at(rng.randi() % left.size())
+				var L: Array = D.LEG[id]
+				v.add_child(btn("%s     %s     120 gold" % [L[0], L[5]], func(): _pay(120, func():
+					G.hints[id] = true
+					banner("Legend heard: %s" % L[0], "\"%s\"" % L[6], Color("ff9ad0"))
+					Sfx.ui("pickup_rare")
+					G.save()), 15))
+			if left.is_empty() and v.get_child_count() < 5:
+				v.add_child(lab("You know every one of them already. She is a little annoyed about it.", 16, Color("cfc4e4")))
+			var rec_: Array = some.call(3, 1, 3)
+			v.add_child(btn("A sealed scroll: a finished spell nobody has dared to try     90 gold", func(): _pay(90, func():
+				for i in rec_:
+					G.bag[i] = G.bag.get(i, 0) + 1
+				close()
+				G.main.craft(rec_, false)), 16))
+		"pomme":
+			v.add_child(lab("Bottles", 22, Color("8af0ff"), true))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 10)
+			v.add_child(h)
+			for i in 3:
+				var rec_: Array = some.call(3, 0, 2)
+				var s: Dictionary = D.brew(rec_, true)
+				var c: int = 35 + int(s.rar) * 25
+				var b := btn("%s\n%d gold" % [s.name, c], func(): _pay(c, func():
+					for q in rec_:
+						G.bag[q] = G.bag.get(q, 0) + 1
+					G.main.craft(rec_, true)), 15)
+				b.custom_minimum_size = Vector2(272, 62)
+				b.mouse_entered.connect(func(): show_tip(b, spell_tip(s)))
+				b.mouse_exited.connect(hide_tip)
+				h.add_child(b)
+			v.add_child(lab("Fly me somewhere new     60 gold", 22, Color("b8f5dc"), true))
+			var gr := GridContainer.new()
+			gr.columns = 3
+			gr.add_theme_constant_override("h_separation", 10)
+			gr.add_theme_constant_override("v_separation", 8)
+			v.add_child(gr)
+			var l: Array = G.life.PLACES.keys().filter(func(n): return G.world.spots.has(n) and (not G.places.has(n) or G.sandbox))
+			for i in mini(6, l.size()):
+				var n: String = l.pop_at(rng.randi() % l.size())
+				var b := btn(G.life.PLACES[n], func(): _pay(60, func(): G.main.travel(n)), 15)
+				b.custom_minimum_size = Vector2(272, 40)
+				gr.add_child(b)
+			if gr.get_child_count() == 0:
+				v.add_child(lab("You have been everywhere. Captain Pomme salutes you with a sandwich.", 16, Color("cfc4e4")))
+		"hush":
+			_shelf(v, some.call(4, 3, 3) + some.call(2, 4, 4), 1.0)
+			v.add_child(lab("Things Hush will take off your hands", 20, Color("c8a0ff"), true))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 10)
+			v.add_child(h)
+			var l: Array = G.bag.keys().filter(func(i): return G.bag[i] >= 3 and D.ING[i][1] < 4)
+			l.sort_custom(func(a, b): return G.bag[a] > G.bag[b])
+			for id in l.slice(0, 8):
+				var c: int = [2, 6, 14, 34, 70][D.ING[id][1]]
+				var vb := VBoxContainer.new()
+				vb.add_child(ing_btn(id, G.bag[id], func():
+					if G.bag.get(id, 0) > 0:
+						G.bag[id] -= 1
+						if G.bag[id] <= 0:
+							G.bag.erase(id)
+						G.gold += c
+						Sfx.ui("coin", -4)
+						show_panel("stall"), 78))
+				var q := lab("+%d gold" % c, 15, Color("a8f0b0"))
+				q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				vb.add_child(q)
+				h.add_child(vb)
+			if l.is_empty():
+				v.add_child(lab("Bring three or more of something and Hush may be interested.", 16, Color("cfc4e4")))
+
+
+## the letter at the end
+func _ending() -> void:
+	var v := frame("A letter, slightly singed", Vector2(860, 560))
+	var who := str(G.net.nick) if G.net.nick != "Wizard" else "Student"
+	for q in [
+		["Dear %s," % who, 21],
+		["The First Headmaster has retired. He asked me to say it was \"about time\", which from him is a hug.", 18],
+		["The board has met. Your expulsion for unlicensed soup is withdrawn, and so is the rule about soup. It turns out he wrote that rule on his first day, two hundred years ago, because somebody made him a bowl and he was too proud to say he liked it.", 18],
+		["The door stays open now. The students keep asking who took the roof off. We have told them it was a lesson.", 18],
+		["There is a desk here with your name on it. We know you won't use it. We have put a cauldron on it.", 18],
+		["With respect, and from a safe distance,\nThe Academy", 18]]:
+		var l := lab(q[0], q[1], Color("fff4dc"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(810, 0)
+		v.add_child(l)
+	v.add_child(lab("You received 1000 gold, six rare things, and the recipe for Last Light. Ask your book how to end a star.", 16, Color("ffd766")))
+	v.add_child(lab("Day %d     %d spells brewed     %d creatures sent home" % [G.day, G.tally.crafted, G.tally.kills], 15, Color("b8a8d8")))
+	var b := btn("  Keep wandering  ", close, 20)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+
+
+## the point of it all, always at the top of the journal
+func _door_card(jl: VBoxContainer) -> void:
+	var S = G.main.saga
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", box(Color(.15, .08, .26), Color("d8b8ff"), 2, 12, 10))
+	var v := VBoxContainer.new()
+	pc.add_child(v)
+	v.add_child(lab("The Last Door", 20, Color("e8d0ff"), true))
+	var won: bool = G.seals.has("nocturne")
+	var t := lab("The First Headmaster has retired. The door is open to anyone who knocks." if won else ("All four seals are broken. Go and open it." if S.count() == 4 else "Four old terrors hold it shut. Beat them in any order."), 15, Color("cfc4e4"))
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size = Vector2(370, 0)
+	v.add_child(t)
+	for k in S.FOUR:
+		var on: bool = S.lit.has(k)
+		var nm_: String = str(load("res://scripts/creature.gd").K[k].n).split(", ")[0]
+		v.add_child(lab(("✓  %s" % nm_) if on else "•  " + S.LAIR[k][3], 14, D.EL[S.LAIR[k][2]].mid.lightened(.3) if on else Color("a89cc4")))
+	jl.add_child(pc)

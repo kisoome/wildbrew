@@ -16,6 +16,7 @@ var flash_c := Color.WHITE
 var ripple := 0.0
 var grey := 0.0
 var grey_goal := 0.0
+var wave := 0.0
 var hurt := 0.0
 var hitstop := 0.0
 var texts := []
@@ -154,9 +155,11 @@ func crescent() -> Mesh:
 
 
 func free_later(n: Node, t: float) -> void:
+	var w: WeakRef = weakref(n)
 	get_tree().create_timer(t, false).timeout.connect(func():
-		if is_instance_valid(n):
-			n.queue_free())
+		var q = w.get_ref()
+		if q:
+			q.queue_free())
 
 
 # ------------------------------------------------------------ particles
@@ -311,7 +314,7 @@ func puffs(p: Vector3, r: float, el: String, n := 14, life := 1.1, smoke := Colo
 		m.scale_curve = _curve([0, .25, .10, .85, .4, 1.0, 1, .72]))
 	var mk := "pm%s%s" % [el, smoke.to_html()]
 	if not meshes.has(mk):
-		var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 20; s.rings = 11
+		var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 28; s.rings = 15
 		s.material = G.shader_mat("puff", {"hot": c[0], "mid": c[1], "smoke": smoke, "hot_t": hot, "smoke_t": hot + .24})
 		meshes[mk] = s
 	var g := _ps(m, meshes[mk], n, life)
@@ -550,6 +553,12 @@ func flash_ball(p: Vector3, r: float, c: Array) -> void:
 	free_later(n, .26)
 
 
+func wave_go() -> void:
+	var tw := create_tween()
+	tw.tween_property(self, "wave", 1.0, .45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(self, "wave", 0.0, .5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
 func light(p: Vector3, c: Color, rng := 10.0, e := 4.0, life := .3) -> void:
 	var best = lights[0]
 	for l in lights:
@@ -657,6 +666,7 @@ func _process(dt: float) -> void:
 			ripple = 0.0
 	if post:
 		post.set_shader_parameter("grey", grey)
+		post.set_shader_parameter("wave", wave)
 		post.set_shader_parameter("hurt", hurt)
 		post.set_shader_parameter("flash", Color(flash_c, clampf(flash_a, 0, 1)))
 		post.set_shader_parameter("ripple", ripple)

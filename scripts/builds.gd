@@ -85,7 +85,7 @@ func _finish(b: Dictionary, see := 0.0) -> void:
 
 
 # ------------------------------------------------------------ architects
-func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), up := 0.0) -> Dictionary:
+func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), up := 0.0, floors := 1) -> Dictionary:
 	var b := _new(p, "house")
 	var base := p + Vector3(0, up, 0)
 	var R := Transform3D(Basis(Vector3.UP, ry), base)
@@ -102,27 +102,37 @@ func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), u
 				_pc(b, "p_beam", R * Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(up + 3.0, 2, 2)), Vector3(x * hw * .92, -up * .5 - 1.4, z * hd * .92)), Vector3((up + 3.0) * .5, .2, .2))
 		for i in int(hw * 2 + 3):
 			_pc(b, "p_beam", R * Transform3D(Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(hd * 2 + 4, .9, 4.4)), Vector3(i - hw - 1, -.05, 1.0)), Vector3(hd + 2, .1, .5), Color(1, .95, .85))
-	for s in 4:  # four walls
-		var L := (hw if s % 2 == 0 else hd) * 2.0
-		var off := hd if s % 2 == 0 else hw
-		var B := Basis(Vector3.UP, s * PI / 2)
-		var n := int(round(L))
-		for c in 6:
-			var stone := c < 2
-			for i in n:
-				var x := (i + .5) * L / n - L / 2
-				if s == 0 and absf(x) < .72 and c < 4:
-					continue
-				if s != 0 and c in [2, 3] and absf(x) < .6:
-					continue
-				var o := B * Vector3(x, .25 + c * .5, off)
-				_pc(b, "p_stone%d" % (rng.randi() % 3) if stone else "p_plaster", R * Transform3D(B * Basis.from_scale(Vector3(L / n, 1, 1)), o), Vector3(L / n * .5, .25, .25 if stone else .12))
-		if s != 0:
-			_pc(b, "p_window", R * Transform3D(B * Basis(Vector3.UP, PI), B * Vector3(0, 1.5, off)), Vector3(.5, .5, .1))
-		for e in [-1, 1]:
-			_pc(b, "p_beam", R * Transform3D(B * Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.2, 1.5, 1.5)), B * Vector3(e * L / 2, 1.6, off)), Vector3(1.6, .16, .16))
-		_pc(b, "p_beam", R * Transform3D(B * Basis.from_scale(Vector3(L + .4, 1.5, 1.5)), B * Vector3(0, 3.1, off)), Vector3(L * .5, .16, .16))
+	for fl in floors:
+		var fy := fl * 3.1
+		var ow := .28 * fl   # upper storeys lean out over the street
+		for s in 4:  # four walls
+			var L := ((hw if s % 2 == 0 else hd) + ow) * 2.0
+			var off := (hd if s % 2 == 0 else hw) + ow
+			var B := Basis(Vector3.UP, s * PI / 2)
+			var n := int(round(L))
+			for c in 6:
+				var stone := c < 2 and fl == 0
+				for i in n:
+					var x := (i + .5) * L / n - L / 2
+					if s == 0 and fl == 0 and absf(x) < .72 and c < 4:
+						continue
+					if (s != 0 or fl > 0) and c in [2, 3] and absf(x) < .6:
+						continue
+					var o := B * Vector3(x, fy + .25 + c * .5, off)
+					_pc(b, "p_stone%d" % (rng.randi() % 3) if stone else "p_plaster", R * Transform3D(B * Basis.from_scale(Vector3(L / n, 1, 1)), o), Vector3(L / n * .5, .25, .25 if stone else .12))
+			if s != 0 or fl > 0:
+				_pc(b, "p_window", R * Transform3D(B * Basis(Vector3.UP, PI), B * Vector3(0, fy + 1.5, off)), Vector3(.5, .5, .1))
+			for e in [-1, 1]:
+				_pc(b, "p_beam", R * Transform3D(B * Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.2, 1.5, 1.5)), B * Vector3(e * L / 2, fy + 1.6, off)), Vector3(1.6, .16, .16))
+			if fl > 0:   # braces
+				for e in [-1, 1]:
+					_pc(b, "p_beam", R * Transform3D(B * Basis(Vector3.BACK, e * -.95) * Basis.from_scale(Vector3(1.7, 1.0, 1.0)), B * Vector3(e * (L * .5 - .75), fy + .75, off + .08)), Vector3(.85, .11, .11))
+			_pc(b, "p_beam", R * Transform3D(B * Basis.from_scale(Vector3(L + .4, 1.5, 1.5)), B * Vector3(0, fy + 3.1, off)), Vector3(L * .5, .16, .16))
 	_pc(b, "p_door", R * Transform3D(Basis(Vector3.UP, PI + .9), Vector3(-.62, .02, hd + .30)), Vector3(.5, 1.0, .06))
+	if floors > 1:
+		R = R * Transform3D(Basis(), Vector3(0, (floors - 1) * 3.1, 0))
+		hw += .28 * (floors - 1)
+		hd += .28 * (floors - 1)
 	# gables and shingles; ridge runs along X
 	var rise := hd * 1.05
 	var sl := atan2(rise, hd + .45)
@@ -153,7 +163,7 @@ func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), u
 	return b
 
 
-func tower(p: Vector3, rad: float, courses: int, mill := false, cap := false, tint := Color(.92, .95, 1.06), roof := Color(.55, .7, 1.25)) -> Dictionary:
+func tower(p: Vector3, rad: float, courses: int, mill := false, cap := false, tint := Color(.92, .95, 1.06), roof := Color(.55, .7, 1.25), stripe := Color(0, 0, 0, 0)) -> Dictionary:
 	var b := _new(p, "tower")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(p.x * 3 + p.z * 5)
@@ -175,6 +185,8 @@ func tower(p: Vector3, rad: float, courses: int, mill := false, cap := false, ti
 				continue
 			var v := rng.randf_range(.86, 1.08)
 			var col := Color(1.15 * v, 1.1 * v, .98 * v) if mill else Color(tint.r * v, tint.g * v, tint.b * v)
+			if stripe.a > 0 and (c / 6) % 2 == 1:
+				col = Color(stripe.r * v, stripe.g * v, stripe.b * v)
 			_pc(b, "p_stone%d" % (rng.randi() % 3), Transform3D(Basis(Vector3.UP, -a + PI / 2) * Basis.from_scale(Vector3(TAU * rr / n * 1.02, 1.0, 1.2)), p + Vector3(cos(a) * rr, .22 + c * .5, sin(a) * rr)), Vector3(.52, .25, .3), col)
 	if mill or cap:
 		var top := tall * .5
@@ -221,6 +233,130 @@ func wall(a: Vector3, c: Vector3, courses: int, tint := Color(.92, .95, 1.06)) -
 			var v := rng.randf_range(.86, 1.08)
 			_pc(b, "p_stone%d" % (rng.randi() % 3), Transform3D(Basis(Vector3.UP, ry) * Basis.from_scale(Vector3(1.05, 1, 1.5)), Vector3(q.x, y0 + .25 + k * .5, q.z) + d.normalized() * (.26 if k % 2 == 0 else -.26)), Vector3(.52, .25, .38), Color(tint.r * v, tint.g * v, tint.b * v))
 	_finish(b)
+
+
+func _st(b: Dictionary, xf: Transform3D, size: Vector3, col: Color, v := 1.0) -> void:
+	_pc(b, "p_stone%d" % (b.pc.size() % 3), xf * Transform3D(Basis.from_scale(size * Vector3(1, 2, 2)), Vector3.ZERO), size * .5, Color(col.r * v, col.g * v, col.b * v))
+
+
+func _vary(i: int) -> float:
+	return .88 + .2 * absf(sin(i * 12.9898) * .9)
+
+
+## a round arch on two legs. w is the opening, h the height where the curve begins
+func arch(p: Vector3, ry: float, w: float, h: float, col := Color(.92, .95, 1.06), deep := 1.3, b = null) -> void:
+	var own: bool = b == null
+	if own:
+		b = _new(p, "bridge", 60)
+	var R := Transform3D(Basis(Vector3.UP, ry), p)
+	var i := 0
+	for e in [-1, 1]:
+		var y := -.9
+		while y < h:
+			_st(b, R * Transform3D(Basis(), Vector3(e * (w * .5 + .55), y + .3, 0)), Vector3(1.12 + (.25 if y > h - .7 or y < 0 else 0.0), .62, deep + (.25 if y > h - .7 or y < 0 else 0.0)), col, _vary(i))
+			y += .6
+			i += 1
+	var rr := w * .5 + .5
+	var n := maxi(5, int(PI * rr / .85) | 1)
+	for k in n:
+		var a := (k + .5) * PI / n
+		var key: bool = k == n / 2
+		_st(b, R * Transform3D(Basis(Vector3.BACK, a), Vector3(cos(a) * rr, h + sin(a) * rr, 0)), Vector3(1.05 + (.4 if key else 0.0), PI * rr / n * 1.06, deep * (1.12 if key else 1.0)), col, _vary(i + k * 3))
+	if own:
+		_finish(b, 620.0)
+
+
+## a line of arches carrying a channel of water. Returns where it breaks off
+func aqueduct(a: Vector3, c: Vector3, top: float, col: Color) -> Vector3:
+	var d := Vector3(c.x - a.x, 0, c.z - a.z)
+	var n := int(d.length() / 7.4)
+	var ry := atan2(-d.z, d.x)
+	var end := a
+	for i in n:
+		var q := a + d * ((i + .5) / n)
+		var g: float = G.terrain.h(q.x, q.z)
+		var b := _new(Vector3(q.x, g, q.z), "bridge", 60)
+		var wd := d.length() / n
+		if top - g > 4.2:
+			var R := Vector3(q.x, g - .8, q.z)
+			arch(R, ry, wd - 1.12, maxf(.6, top - g + .8 - wd * .5 - .3), col, 1.6, b)
+		var B := Basis(Vector3.UP, ry)
+		for k in 6:
+			var x := (k + .5) * wd / 6.0 - wd * .5
+			if i == n - 1 and k > 3:
+				continue
+			_st(b, Transform3D(B, Vector3(q.x, top + .35, q.z) + B * Vector3(x, 0, 0)), Vector3(wd / 6.0 * 1.02, .5, 2.7), col, _vary(k + i * 7))
+			for e in [-1, 1]:
+				if (k + i * 3) % 7 != 5:
+					_st(b, Transform3D(B, Vector3(q.x, top + .9, q.z) + B * Vector3(x, 0, e * 1.15)), Vector3(wd / 6.0, .7, .42), col, _vary(k * 5 + i))
+			end = Vector3(q.x, top + .75, q.z) + B * Vector3(x + .5, 0, 0)
+		_finish(b, 620.0)
+	return end
+
+
+## columns all round, a lintel on top and what is left of a roof
+func hall(p: Vector3, ry: float, nx: int, nz: int, gap: float, high: float, col: Color, broken := .25, roof := false) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p.x * 5 + p.z * 11)
+	var R := Transform3D(Basis(Vector3.UP, ry), p)
+	var hx := (nx - 1) * gap * .5
+	var hz := (nz - 1) * gap * .5
+	var fl := _new(p, "bridge", 60)
+	for s in 2:   # two steps up
+		var ex := hx + 2.4 - s * .8
+		var ez := hz + 2.4 - s * .8
+		for x in int(ex * 2 / 2.2):
+			for z in int(ez * 2 / 2.2):
+				var q := Vector3((x + .5) * ex * 2 / int(ex * 2 / 2.2) - ex, -.25 + s * .38, (z + .5) * ez * 2 / int(ez * 2 / 2.2) - ez)
+				if s == 0 and absf(q.x) < ex - 2.4 and absf(q.z) < ez - 2.4 or rng.randf() < broken * .22:
+					continue
+				_st(fl, R * Transform3D(Basis(), q), Vector3(ex * 2 / int(ex * 2 / 2.2) * 1.01, .55, ez * 2 / int(ez * 2 / 2.2) * 1.01), col, rng.randf_range(.88, 1.04))
+	_finish(fl, 620.0)
+	var b := _new(p, "bridge", 60)
+	var up := {}
+	for x in nx:
+		for z in nz:
+			if x != 0 and x != nx - 1 and z != 0 and z != nz - 1:
+				continue
+			var c := Vector3(x * gap - hx, 0, z * gap - hz)
+			var tall := high if rng.randf() > broken else high * rng.randf_range(.15, .75)
+			var y := .4
+			_st(b, R * Transform3D(Basis(), c + Vector3(0, y + .2, 0)), Vector3(1.5, .4, 1.5), col, .9)
+			y += .4
+			var k := 0
+			while y < tall:
+				var w := 1.05 - .22 * y / high
+				_st(b, R * Transform3D(Basis(Vector3.UP, (PI / 4 if k % 2 == 1 else 0.0)), c + Vector3(0, y + .4, 0)), Vector3(w, .82, w), col, rng.randf_range(.88, 1.05))
+				y += .8
+				k += 1
+			if tall == high:
+				_st(b, R * Transform3D(Basis(), c + Vector3(0, y + .2, 0)), Vector3(1.5, .42, 1.5), col, 1.05)
+				up[Vector2i(x, z)] = y + .4
+	for q in up:
+		for s in [Vector2i(1, 0), Vector2i(0, 1)]:
+			if up.has(q + s) and (q.x in [0, nx - 1] and s.y == 1 or q.y in [0, nz - 1] and s.x == 1):
+				var m := Vector3((q.x + s.x * .5) * gap - hx, up[q] + .36, (q.y + s.y * .5) * gap - hz)
+				_st(b, R * Transform3D(Basis(Vector3.UP, 0.0 if s.x == 1 else PI / 2), m), Vector3(gap * 1.01, .74, 1.2), col, rng.randf_range(.9, 1.05))
+	if roof and up.size() > 3:
+		var top := high + 1.5
+		var n := int(ceil((hz + 1.0) / .5))
+		for e in [-1, 1]:
+			for r_ in int(hz + 1.2):
+				for x in int(hx * 2 / 1.6) + 1:
+					if rng.randf() < broken * .8:
+						continue
+					_st(b, R * Transform3D(Basis(Vector3.RIGHT, e * .5), Vector3(x * 1.62 - hx, top + .5 * (hz + 1.0 - r_) , e * (r_ + .5))), Vector3(1.62, .3, 1.24), Color(.55, .75, .95) * (.9 + .2 * float((x + r_) % 3) / 2.0))
+	_finish(b, 620.0)
+
+
+func stairs(p: Vector3, ry: float, w: float, n: int, col: Color) -> void:
+	var b := _new(p, "bridge", 60)
+	var R := Transform3D(Basis(Vector3.UP, ry), p)
+	var m := maxi(1, int(w / 1.5))
+	for i in n:
+		for k in m:
+			_st(b, R * Transform3D(Basis(), Vector3((k + .5) * w / m - w * .5, i * .26 - .3, -i * .62)), Vector3(w / m * 1.01, .75, .8), col, _vary(i * 3 + k))
+	_finish(b, 420.0)
 
 
 ## great sand-coloured blocks, hollow, with a doorway

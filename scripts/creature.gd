@@ -24,6 +24,34 @@ const K := {
 	"fireflies": {"n": "Fireflies", "hp": 4, "sp": 1.2, "dmg": 0, "rad": .4, "h": .3, "m": .2, "xp": 4, "g": 0, "drop": {"fireflies": 1.0}, "weak": [], "res": [], "s": 1.0, "fly": 1.1, "snd": "", "wild": "drift", "see": 0.0, "catch": 1},
 	"woken": {"n": "Woken Thing", "hp": 95, "sp": 3.6, "dmg": 15, "rad": .7, "h": 1.2, "m": 2.0, "xp": 20, "g": 0, "drop": {"splinter": .75, "heartwood": .5}, "weak": ["fire", "metal"], "res": ["nature"], "s": 1.0, "snd": "treefall"},
 	"wizard": {"n": "Villager", "hp": 380, "sp": 4.4, "dmg": 13, "rad": .42, "h": .85, "m": 1.3, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "rng": 19.0, "el": "arcane", "snd": "hurt"},
+	# ---- the new places have their own trouble (moves live in beast.gd)
+	"grub": {"n": "Snaggler", "hp": 66, "sp": 5.0, "dmg": 11, "rad": .42, "h": .7, "m": 1.0, "xp": 16, "g": 8, "drop": {"rumblestone": .3, "bloodberry": .35, "tusk": .2}, "weak": ["light", "storm"], "res": ["earth"], "s": 1.2, "rng": 2.2, "snd": "growl", "x": 1},
+	"shaman": {"n": "Snaggler Hexer", "mdl": "grub", "hp": 72, "sp": 4.2, "dmg": 12, "rad": .42, "h": .7, "m": 1.0, "xp": 26, "g": 14, "drop": {"nightshade": .5, "jestercap": .3, "wanderingeye": .2}, "weak": ["light", "storm"], "res": ["arcane", "shadow"], "s": 1.25, "rng": 15.0, "el": "arcane", "snd": "growl", "x": 1},
+	"troll": {"n": "Moss Troll", "hp": 640, "sp": 3.2, "dmg": 32, "rad": 1.25, "h": 1.6, "m": 7.0, "xp": 120, "g": 45, "drop": {"heartwood": 1.0, "oakheart": .8, "pixiestool": .8, "goldleaf": .35}, "weak": ["fire", "poison"], "res": ["nature", "earth"], "s": 1.25, "rng": 4.6, "snd": "growl", "x": 1},
+	"snapper": {"n": "Snapdragon", "hp": 130, "sp": 0.0, "dmg": 15, "rad": .5, "h": .9, "m": 900.0, "xp": 24, "g": 6, "drop": {"honeycomb": .5, "nightshade": .5, "paradisebloom": .25}, "weak": ["fire", "ice"], "res": ["nature", "poison"], "s": 1.35, "rng": 19.0, "el": "poison", "snd": "squish", "rooted": 1, "x": 1},
+	"shark": {"n": "Dune Shark", "hp": 155, "sp": 8.5, "dmg": 20, "rad": .7, "h": .5, "m": 2.4, "xp": 34, "g": 8, "drop": {"desertrose": .5, "tusk": .4, "silverfin": .4}, "weak": ["water", "ice"], "res": ["earth", "fire"], "s": 1.35, "snd": "growl", "x": 1},
+	"sprite": {"n": "Frost Sprite", "hp": 58, "sp": 4.6, "dmg": 10, "rad": .45, "h": .75, "m": .6, "xp": 20, "g": 7, "drop": {"frostfern": .7, "cloudpuff": .35, "stormquartz": .2}, "weak": ["fire", "earth"], "res": ["ice", "water"], "s": 1.1, "fly": .9, "rng": 14.0, "el": "ice", "snd": "ice", "x": 1},
+	"snail": {"n": "Cinder Snail", "hp": 260, "sp": 1.3, "dmg": 18, "rad": 1.0, "h": .9, "m": 6.0, "xp": 42, "g": 14, "drop": {"magmabloom": .7, "embercap": .8, "clocksnail": .3}, "weak": ["water", "ice"], "res": ["fire", "earth"], "s": 1.0, "rng": 24.0, "el": "fire", "snd": "fire", "x": 1},
+	"bat": {"n": "Duskwing", "hp": 20, "sp": 8.0, "dmg": 6, "rad": .35, "h": .3, "m": .3, "xp": 7, "g": 2, "drop": {"impwing": .25, "bloodberry": .25}, "weak": ["light", "wind"], "res": ["shadow"], "s": 1.5, "fly": 1.15, "rng": 7.0, "el": "blood", "snd": "squeak", "x": 1},
+	"weaver": {"n": "Moss Weaver", "hp": 115, "sp": 5.6, "dmg": 14, "rad": .7, "h": .6, "m": 1.3, "xp": 28, "g": 9, "drop": {"wraithsilk": .4, "stinger": .4, "oldamber": .3}, "weak": ["fire", "wind"], "res": ["poison", "nature"], "s": 1.25, "rng": 11.0, "el": "nature", "snd": "bones", "x": 1},
+	"lurker": {"n": "Lantern Maw", "hp": 210, "sp": 3.6, "dmg": 22, "rad": .85, "h": .6, "m": 3.0, "xp": 40, "g": 12, "drop": {"toadspittle": .9, "wanderingeye": .4, "voidpearl": .15}, "weak": ["storm", "light"], "res": ["water", "poison"], "s": 1.25, "rng": 11.0, "el": "poison", "snd": "croak", "x": 1},
+	"sentry": {"n": "Runekeeper", "hp": 360, "sp": 2.4, "dmg": 34, "rad": 1.0, "h": 1.35, "m": 5.0, "xp": 80, "g": 35, "drop": {"golemcore": .5, "goldleaf": .6, "clocksnail": .4, "starshard": .2}, "weak": ["storm", "time"], "res": ["arcane", "metal", "fire"], "s": 1.15, "rng": 34.0, "el": "light", "snd": "metal", "x": 1},
+	"squire": {"n": "Hollow Squire", "hp": 180, "sp": 3.8, "dmg": 18, "rad": .5, "h": 1.05, "m": 2.0, "xp": 38, "g": 16, "drop": {"ironroot": .8, "oldbone": .4, "goldleaf": .25}, "weak": ["storm", "arcane"], "res": ["shadow", "metal"], "s": 1.15, "rng": 2.9, "el": "metal", "snd": "metal", "x": 1},
+	"ram": {"n": "Thunder Ram", "hp": 130, "sp": 7.0, "dmg": 18, "rad": .65, "h": .8, "m": 2.4, "xp": 30, "g": 0, "drop": {"stormquartz": .8, "cloudpuff": .5, "antler": .3}, "weak": ["earth", "poison"], "res": ["storm"], "s": 1.25, "rng": 13.0, "el": "storm", "snd": "growl", "wild": "proud", "see": 6.5, "x": 1},
+	# ---- and their own quiet company
+	"heron": {"n": "Reed Heron", "hp": 12, "sp": 7.0, "dmg": 0, "rad": .3, "h": .8, "m": .5, "xp": 5, "g": 0, "drop": {"skyfeather": 1.0}, "weak": [], "res": [], "s": 1.35, "snd": "chirp", "wild": "bird", "see": 11.0, "x": 1},
+	"sheep": {"n": "Cloudsheep", "hp": 30, "sp": 5.0, "dmg": 0, "rad": .45, "h": .5, "m": 1.0, "xp": 4, "g": 0, "drop": {"cloudpuff": .8}, "weak": [], "res": [], "s": 1.2, "snd": "hoof", "wild": "shy", "see": 4.0, "x": 1},
+	"penguin": {"n": "Waddler", "hp": 24, "sp": 6.5, "dmg": 0, "rad": .32, "h": .42, "m": .8, "xp": 5, "g": 0, "drop": {"silverfin": .8}, "weak": [], "res": ["ice", "water"], "s": 1.35, "snd": "squeak", "wild": "shy", "see": 7.0, "x": 1},
+	"camel": {"n": "Dromad", "hp": 110, "sp": 6.0, "dmg": 0, "rad": .65, "h": 1.1, "m": 2.6, "xp": 8, "g": 0, "drop": {"cactusfruit": .9}, "weak": [], "res": [], "s": 1.25, "snd": "hoof", "wild": "shy", "see": 5.0, "x": 1},
+	"butterfly": {"n": "Glasswing", "hp": 3, "sp": 2.2, "dmg": 0, "rad": .2, "h": .1, "m": .2, "xp": 3, "g": 0, "drop": {"mothdust": .8}, "weak": [], "res": [], "s": 1.7, "fly": .8, "snd": "", "wild": "drift", "see": 0.0, "catch": 1, "x": 1},
+	"tortoise": {"n": "Old Wander", "hp": 2600, "sp": 1.1, "dmg": 0, "rad": 3.0, "h": 2.6, "m": 60.0, "xp": 60, "g": 0, "drop": {"heartwood": 1.0, "oldamber": 1.0, "moonflower": 1.0}, "weak": [], "res": ["earth", "nature"], "s": 1.25, "snd": "treefall", "wild": "giant", "see": 0.0, "x": 1},
+	# ---- the ones with names
+	"thornmother": {"n": "Thornmother, the Rose That Ate the Grove", "hp": 3300, "sp": 0.0, "dmg": 20, "rad": 1.9, "h": 3.2, "m": 900.0, "xp": 700, "g": 160, "drop": {"heartwood": 1.0, "paradisebloom": 1.0, "ghostlily": 1.0}, "weak": ["fire", "metal"], "res": ["nature", "water"], "s": 1.35, "rng": 46.0, "el": "nature", "snd": "treefall", "rooted": 1, "big": 1, "x": 1},
+	"hoar": {"n": "Old Hoar, the Longest Winter", "hp": 4000, "sp": 4.0, "dmg": 26, "rad": 2.2, "h": 4.2, "m": 60.0, "xp": 800, "g": 180, "drop": {"frostfern": 1.0, "starshard": 1.0, "wraithsilk": 1.0}, "weak": ["fire", "earth"], "res": ["ice", "water", "wind"], "s": 1.15, "rng": 42.0, "el": "ice", "snd": "roar", "big": 1, "x": 1},
+	"wyrm": {"n": "Sirocco, the Tide Under the Sand", "mdl": "wyrm_head", "hp": 3600, "sp": 15.0, "dmg": 24, "rad": 2.4, "h": .2, "m": 60.0, "xp": 800, "g": 180, "drop": {"desertrose": 1.0, "dragonscale": 1.0, "oldamber": 1.0}, "weak": ["water", "ice"], "res": ["earth", "fire", "wind"], "s": 1.5, "rng": 60.0, "el": "earth", "snd": "roar", "big": 1, "x": 1},
+	"murk": {"n": "Mother Murk, Queen of the Drowned Hall", "hp": 3900, "sp": 4.5, "dmg": 24, "rad": 2.7, "h": 2.4, "m": 50.0, "xp": 800, "g": 180, "drop": {"voidpearl": 1.0, "ghostlily": 1.0, "toadspittle": 1.0}, "weak": ["storm", "light"], "res": ["water", "poison", "shadow"], "s": 1.15, "rng": 40.0, "el": "poison", "snd": "croak", "big": 1, "x": 1},
+	"vesper": {"n": "Sir Vesper, Who Kept Kneeling", "mdl": "squire", "hp": 2800, "sp": 5.6, "dmg": 24, "rad": 1.1, "h": 2.4, "m": 20.0, "xp": 700, "g": 200, "drop": {"ironroot": 1.0, "goldleaf": 1.0, "starshard": 1.0}, "weak": ["storm", "arcane"], "res": ["shadow", "metal"], "s": 2.7, "rng": 26.0, "el": "light", "snd": "metal", "big": 1, "x": 1},
+	"nocturne": {"n": "Orrin Nocturne, First Headmaster", "hp": 6800, "sp": 5.0, "dmg": 24, "rad": 1.2, "h": 2.4, "m": 30.0, "xp": 2500, "g": 600, "drop": {"starshard": 1.0, "voidpearl": 1.0, "phoenixplume": 1.0, "clocksnail": 1.0}, "weak": ["light"], "res": ["shadow", "arcane", "time"], "s": 1.6, "fly": 1.3, "rng": 60.0, "el": "shadow", "snd": "shadow", "big": 1, "x": 1},
 }
 var kind := ""
 var d := {}
@@ -89,6 +117,24 @@ var v0 := Vector3.ZERO   # what we set last, to notice when a spell moves it
 var p0 := Vector3.ZERO
 var hold_t := {}
 var pose_v := 0.0
+# ---- weight and spring, shared by every body
+var hold: Node3D         # sits between the creature and its model; takes the lean and squash
+var pop := 1.0           # how far it has finished appearing
+var wind0 := .01
+var ws := 0.0            # wind-up, smoothed
+var ats := 0.0           # follow-through, smoothed
+var sq := 0.0            # squash, and how fast it is changing
+var sqv := 0.0
+var ln := Vector2.ZERO   # lean: x sideways, y forward
+var lnv := Vector2.ZERO
+var ry0 := 0.0
+var v_was := Vector3.ZERO
+var air_was := false
+var hit_k := 0.0
+
+
+static func make(k: String):
+	return load("res://scripts/%s.gd" % ("beast" if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -100,6 +146,9 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 	rad = d.rad * scale_
 	hgt = d.h * scale_
 	phase = randf() * TAU
+	hold = Node3D.new()
+	add_child(hold)
+	pop = 0.0 if k != "wizard" and not boss else 1.0
 	if k == "woken":
 		_wake_up()
 	elif k == "fireflies":
@@ -108,8 +157,8 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 		var g: GPUParticles3D = G.fx.stream(mdl, "light", 9, .12, 1.8, .6, .55, 0)
 		g.position.y = .3
 	else:
-		mdl = G.model("folk" if k == "wizard" else k)
-		add_child(mdl)
+		mdl = G.model("folk" if k == "wizard" else d.get("mdl", k))
+		hold.add_child(mdl)
 		mdl.scale = Vector3.ONE * sc
 	hp = maxhp
 	if k != "wizard":
@@ -150,7 +199,7 @@ func _wake_up() -> void:
 	var ls := clampf(tall * .30, .55, 1.7)
 	var y0 := .50 * ls
 	mdl = Node3D.new()
-	add_child(mdl)
+	hold.add_child(mdl)
 	sc = 1.0
 	var bodyn := MeshInstance3D.new()
 	bodyn.name = "trunk"
@@ -421,11 +470,15 @@ func die(n: float, el: String) -> void:
 		return
 	dead = true
 	G.net.tell_die(self, n, el)
+	if boss:
+		G.main.saga.fell(self)
 	var near: bool = by == G.net.me or by == 0 or global_position.distance_to(G.player.global_position) < 75.0
 	if bar:
 		bar.queue_free()
 		bar = null
 	G.creatures.erase(self)
+	if team == 0:
+		G.main.calmed(global_position)
 	if not near:
 		pass
 	elif team in [0, 2] and by == -1:   # the villagers did it: loot, but no glory
@@ -545,10 +598,12 @@ func _process(dt: float) -> void:
 	var stuck := has("frozen") or has("root") or has("stag") or has("shock") or has("gold") or has("float") or has("bubble") or has("dance")
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z)
 	var fly: float = 0.0 if poly_ else d.get("fly", 0.0)
-	if kind == "bird":
+	if d.get("wild", "") == "bird":
 		fly = perch
 	if kind == "fish" and gnd < -.9:
 		_swim(dt)
+		return
+	if not poly_ and _own(dt, mv, stuck):
 		return
 	var f: Vector3 = G.magic.force(global_position + Vector3(0, .5, 0), team != 1 or own_ != 0 and own_ != G.net.me, team != 3 and own_ != G.net.other or team == 0) if G.fields.size() > 0 else Vector3.ZERO
 	if f != Vector3.ZERO and not ghost and team != 1:
@@ -913,6 +968,8 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 		var s := flat.normalized().cross(Vector3.UP) * (1 if sin(phase + floorf(t / 3)) > 0 else -1)
 		want = s * sp * .6 + (flat.normalized() * -sp * .5 if dist < reach * .4 else Vector3.ZERO)
 	if dist < reach * 1.05 and cd <= 0 and absf(to.y) < reach + 3:
+		if _choose(to, dist):
+			return
 		wind = {"golem": .75, "dragon": .8, "wraith": .6, "imp": .45, "shroom": .5}.get(kind, .35)
 		windup()
 		if kind in ["golem", "dragon"]:
@@ -927,6 +984,26 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 			var l: float = q.length()
 			if l < rad + c.rad and l > .01:
 				want += q / l * 3.0
+
+
+## beasts and bosses have moves of their own (beast.gd)
+func _choose(_to: Vector3, _dist: float) -> bool:
+	return false
+
+
+func _own(_dt: float, _mv: float, _stuck: bool) -> bool:
+	return false
+
+
+func move(_n: String, _p: Vector3, _sd: int) -> void:
+	pass
+
+
+func power() -> float:
+	var dm: float = d.dmg * (1.0 + (G.level - 1) * .05 + (G.day - 1) * .06) * (1.6 if elite else 1.0)
+	if team in [1, 3]:
+		dm = maxf(d.dmg, 6) * 2.2 * ((G.net.pal.pw if own_ == G.net.other and G.net.pal != null else G.power()) if kind != "wizard" else 1.0 + G.level * .05)
+	return dm
 
 
 ## fair warning
@@ -945,9 +1022,7 @@ func _mag():
 func _attack(to: Vector3, dist: float) -> void:
 	var T = G.net.still_t if G.net.client else G.terrain
 	var W = G.net.still_w if G.net.client else G.world
-	var dm: float = d.dmg * (1.0 + (G.level - 1) * .05 + (G.day - 1) * .06) * (1.6 if elite else 1.0)
-	if team in [1, 3]:
-		dm = maxf(d.dmg, 6) * 2.2 * ((G.net.pal.pw if own_ == G.net.other and G.net.pal != null else G.power()) if kind != "wizard" else 1.0 + G.level * .05)
+	var dm := power()
 	if tgt == null or not is_instance_valid(tgt):
 		return
 	var pdir := to.normalized()
@@ -1068,8 +1143,17 @@ func _shot(p: Vector3, v: Vector3, el: String, dm: float, r: float, size: float)
 
 # ------------------------------------------------------------ procedural animation
 func _anim(dt: float, sp: float) -> void:
-	atk = maxf(0, atk - dt * 3.0)
-	var w := clampf(wind * 2.0, 0, 1)
+	atk = maxf(0, atk - dt * 2.6)
+	wind0 = maxf(wind0, wind) if wind > 0 else .01
+	var goal := 0.0
+	if wind > 0:
+		goal = smoothstep(0.0, 1.0, 1.0 - wind / wind0)
+		goal = goal * 1.08 - sin(goal * PI) * .10   # a small dip first, then up
+	ws = lerpf(ws, goal, minf(1, dt * (14.0 if goal > ws else 20.0)))
+	ats = lerpf(ats, sin(minf(1.0, atk) * PI * .5), minf(1, dt * (30.0 if atk > ats else 12.0)))
+	_feel(dt)
+	_act_pose(dt)
+	var w := ws
 	var go := clampf(sp / 3.0, 0, 1.3)
 	var p := t * (4.0 + sp * 1.7) + phase
 	if has("dance"):
@@ -1089,6 +1173,10 @@ func _anim(dt: float, sp: float) -> void:
 		talk_t -= dt
 		if talk_t <= 0 and say_n:
 			say_n.visible = false
+	_pose(p, go, w, sp)
+
+
+func _pose(p: float, go: float, w: float, sp: float) -> void:
 	match kind:
 		"deer", "fox", "wolf", "boar": _quad(p, go, w, sp)
 		"rabbit":
@@ -1122,40 +1210,40 @@ func _anim(dt: float, sp: float) -> void:
 			for i in 3:
 				b("leg%dL" % i, 0, sin(p * 2 + i * 2.0) * .35 * go, 0); b("leg%dR" % i, 0, sin(p * 2 + i * 2.0 + 1.5) * .35 * go, 0)
 			b("armL", 0, .15 + sin(t * 1.3) * .12 - w * .3, 0); b("armR", 0, -.15 - sin(t * 1.5) * .12 + w * .3, 0)
-			b("tail1", -.1 + sin(t * 1.4) * .08 - w * .35 + atk * .5, sin(t) * .12, 0); b("tail2", -.1 - w * .3 + atk * .6, 0, sin(t * 1.2) * .1); b("tail3", -w * .4 + atk * .5)
+			b("tail1", -.1 + sin(t * 1.4) * .08 - w * .35 + ats * .5, sin(t) * .12, 0); b("tail2", -.1 - w * .3 + ats * .6, 0, sin(t * 1.2) * .1); b("tail3", -w * .4 + ats * .5)
 		"woken":
 			b("legL", sin(p * .8) * .75 * go); b("legR", -sin(p * .8) * .75 * go); b("shinL", maxf(0, -sin(p * .8)) * .7 * go); b("shinR", maxf(0, sin(p * .8)) * .7 * go)
-			b("armL", -sin(p * .8) * .5 * go - w * 2.5 + atk * .8, 0, .1 + sin(t * 1.3) * .1); b("armR", sin(p * .8) * .5 * go - w * 2.5 + atk * .8, 0, -.1 - sin(t * 1.3) * .1); b("foreL", -.3 - w * .5); b("foreR", -.3 - w * .5)
-			mdl.rotation = Vector3(go * .10 - w * .22 + atk * .35, 0, sin(p * .8) * .10 * go + sin(t * 1.1) * .02)
+			b("armL", -sin(p * .8) * .5 * go - w * 2.5 + ats * .8, 0, .1 + sin(t * 1.3) * .1); b("armR", sin(p * .8) * .5 * go - w * 2.5 + ats * .8, 0, -.1 - sin(t * 1.3) * .1); b("foreL", -.3 - w * .5); b("foreR", -.3 - w * .5)
+			mdl.rotation = Vector3(go * .10 - w * .22 + ats * .35, 0, sin(p * .8) * .10 * go + sin(t * 1.1) * .02)
 			mdl.position.y = absf(sin(p * .8)) * .10 * go
 		"wizard":
 			b("legL", sin(p) * .7 * go); b("legR", -sin(p) * .7 * go); b("shinL", maxf(0, -cos(p)) * .9 * go); b("shinR", maxf(0, cos(p)) * .9 * go)
-			b("armL", -sin(p) * .6 * go - (.5 + sin(t * 5) * .5 if talk_t > 0 else 0.0), 0, .12); b("foreL", -.4 - (.5 if talk_t > 0 else 0.0)); b("armR", -.45 - w * 1.4 - atk * 1.1, 0, -.2); b("foreR", -.75 + (w + atk) * .5)
+			b("armL", -sin(p) * .6 * go - (.5 + sin(t * 5) * .5 if talk_t > 0 else 0.0), 0, .12); b("foreL", -.4 - (.5 if talk_t > 0 else 0.0)); b("armR", -.45 - w * 1.4 - ats * 1.1, 0, -.2); b("foreR", -.75 + (w + ats) * .5)
 			b("chest", go * .08 + sin(t * 1.8 + phase) * .02, 0, 0); b("head", sin(t * .7 + phase) * .06, sin(t * .5 + phase) * .25, 0); b("cape1", go * .25 + sin(t * 3 + phase) * .05); b("cape2", go * .2 + sin(t * 3) * .07); b("hat2", sin(t * 2 + phase) * .04); b("hat3", sin(t * 2 - .8 + phase) * .10)
 			mdl.position.y = absf(sin(p)) * .04 * go
 		"gloop":
-			var sq := sin(p * 1.5) * (.10 + .22 * minf(go, 1)) + w * -.35 + atk * .4
+			var sq := sin(p * 1.5) * (.10 + .22 * minf(go, 1)) + w * -.35 + ats * .4
 			mdl.scale = Vector3(sc * (1 - sq * .5), sc * (1 + sq), sc * (1 - sq * .5))
 			mdl.position.y = maxf(0, sin(p * 1.5)) * .35 * go * sc
 			b("top", sin(p) * .12 - go * .2, 0, sin(p * .7) * .10); b("tip", sin(p + 1) * .3, 0, cos(p) * .3)
 		"shroom":
 			b("legL", sin(p) * .9 * go); b("legR", -sin(p) * .9 * go)
 			b("armL", -sin(p) * .7 * go - w * 1.2, 0, .25); b("armR", sin(p) * .7 * go - w * 1.2, 0, -.25)
-			b("body", go * .12 - w * .5 + atk * .9, 0, sin(p) * .10 * go); b("cap", sin(p * 2) * .06 + atk * .25, 0, -sin(p) * .10 * go)
+			b("body", go * .12 - w * .5 + ats * .9, 0, sin(p) * .10 * go); b("cap", sin(p * 2) * .06 + ats * .25, 0, -sin(p) * .10 * go)
 			mdl.position.y = absf(sin(p)) * .10 * go
 		"golem":
 			b("legL", sin(p * .6) * .6 * go); b("legR", -sin(p * .6) * .6 * go); b("shinL", maxf(0, -sin(p * .6)) * .6 * go); b("shinR", maxf(0, sin(p * .6)) * .6 * go)
-			b("armL", -sin(p * .6) * .45 * go - w * 2.6 + atk * .5, 0, .10 + sin(t) * .03); b("armR", sin(p * .6) * .45 * go - w * 2.6 + atk * .5, 0, -.10 - sin(t) * .03)
+			b("armL", -sin(p * .6) * .45 * go - w * 2.6 + ats * .5, 0, .10 + sin(t) * .03); b("armR", sin(p * .6) * .45 * go - w * 2.6 + ats * .5, 0, -.10 - sin(t) * .03)
 			b("foreL", -.25 - w * .4); b("foreR", -.25 - w * .4)
-			b("chest", go * .1 - w * .35 + atk * .7, sin(p * .6) * .12 * go, 0); b("head", -go * .08, sin(t * .7) * .25, 0)
+			b("chest", go * .1 - w * .35 + ats * .7, sin(p * .6) * .12 * go, 0); b("head", -go * .08, sin(t * .7) * .25, 0)
 			if go > .4 and absf(sin(p * .6)) > .985 and randf() < .3:
 				G.fx.shake(.05, global_position)
 				Sfx.at("step", global_position, 2, .5)
 		"skeleton":
 			b("legL", sin(p) * .85 * go); b("legR", -sin(p) * .85 * go); b("shinL", maxf(0, -sin(p)) * 1.0 * go); b("shinR", maxf(0, sin(p)) * 1.0 * go)
-			b("armL", -sin(p) * .6 * go - .9 * minf(go, 1) - w * .5, 0, .15); b("armR", sin(p) * .6 * go - w * 2.7 + atk * .8, 0, -.15)
+			b("armL", -sin(p) * .6 * go - .9 * minf(go, 1) - w * .5, 0, .15); b("armR", sin(p) * .6 * go - w * 2.7 + ats * .8, 0, -.15)
 			b("foreL", -.7); b("foreR", -.5 - w)
-			b("chest", go * .22 - w * .2 + atk * .4, sin(p) * .15, 0); b("head", 0, sin(t * 1.4) * .2, sin(t * 2.1) * .12); b("jaw", absf(sin(t * 5)) * .3 * (go + w))
+			b("chest", go * .22 - w * .2 + ats * .4, sin(p) * .15, 0); b("head", 0, sin(t * 1.4) * .2, sin(t * 2.1) * .12); b("jaw", absf(sin(t * 5)) * .3 * (go + w))
 			mdl.position.y = absf(sin(p)) * .06 * go
 		"wraith":
 			b("body", go * .3 - w * .3, 0, sin(t * 1.3) * .08); b("tail1", .15 + go * .45 + sin(t * 2) * .12); b("tail2", go * .4 + sin(t * 2 - 1) * .25, 0, sin(t * 1.7) * .2)
@@ -1163,14 +1251,54 @@ func _anim(dt: float, sp: float) -> void:
 		"imp":
 			var fl := sin(t * 17)
 			b("wingL", 0, .25 * fl, .55 * fl); b("wingR", 0, -.25 * fl, -.55 * fl); b("tipL", 0, 0, .45 * sin(t * 17 - .8)); b("tipR", 0, 0, -.45 * sin(t * 17 - .8))
-			b("body", go * .3 - w * .7 + atk * .5, 0, 0); b("tail", sin(t * 4) * .3, cos(t * 3) * .4, 0); b("legL", .3 + sin(t * 5) * .15); b("legR", .3 - sin(t * 5) * .15)
+			b("body", go * .3 - w * .7 + ats * .5, 0, 0); b("tail", sin(t * 4) * .3, cos(t * 3) * .4, 0); b("legL", .3 + sin(t * 5) * .15); b("legR", .3 - sin(t * 5) * .15)
 		"chicken":
 			b("head", sin(p * 2) * .25 * go + (.9 if fmod(t + phase, 4.0) > 3.3 and go < .1 else 0.0)); b("wingL", 0, 0, absf(sin(t * 16)) * go * .9); b("wingR", 0, 0, -absf(sin(t * 16)) * go * .9)
 			b("legL", sin(p * 1.6) * .8 * go); b("legR", -sin(p * 1.6) * .8 * go)
 			mdl.position.y = absf(sin(p * 1.6)) * .06 * go
 		"dragon":
-			dragon_pose(self, t, w, atk)
+			dragon_pose(self, t, w, ats)
 
+
+func _act_pose(_dt: float) -> void:
+	pass
+
+
+## weight: bodies lean into turns, squash when they land, rock back when hit and pop into being
+func _feel(dt: float) -> void:
+	dt = minf(dt, .05)
+	pop = minf(1.0, pop + dt * 2.6)
+	var heft := 1.0 / clampf(sqrt(float(d.m)), .8, 5.0)
+	if kind == "wizard":
+		heft *= .6
+	var turn := wrapf(rotation.y - ry0, -PI, PI) / maxf(dt, .001)
+	ry0 = rotation.y
+	var acc := (vel - v_was) / maxf(dt, .001)
+	var f := Vector3(sin(rotation.y), 0, cos(rotation.y))
+	var sp := Vector2(vel.x, vel.z).length()
+	var goal := Vector2(clampf(-turn * .035 * minf(1.0, sp * .4), -.35, .35), clampf(f.dot(acc) * .010 + sp * .012, -.28, .30)) * heft
+	if air_was and not air and v_was.y < -4.0:
+		sqv -= minf(9.0, -v_was.y * .7) * minf(1.0, heft * 1.4)
+	if air and not air_was and vel.y > 3.0:
+		sqv += 3.5 * heft
+	if flash > .96 and hit_k <= 0:
+		hit_k = .14
+		sqv -= 3.2 * heft
+		lnv += Vector2(randf_range(-3.5, 3.5), -4.5) * heft
+	hit_k -= dt
+	air_was = air
+	v_was = vel
+	lnv += ((goal - ln) * 130.0 - lnv * 13.0) * dt
+	ln += lnv * dt
+	sqv += (-sq * 210.0 - sqv * 14.0) * dt
+	sq = clampf(sq + sqv * dt, -.32, .32)
+	var br := sin(t * 2.1 + phase) * .012 * (1.0 - minf(1.0, sp * .4))
+	var pk := 1.0
+	if pop < 1.0:   # arrives with a little overshoot
+		pk = maxf(.02, 1.0 + 2.2 * pow(pop - 1.0, 3.0) + 1.2 * pow(pop - 1.0, 2.0))
+	var y := 1.0 + sq + br
+	hold.scale = Vector3(1.0 - (y - 1.0) * .55, y, 1.0 - (y - 1.0) * .55) * pk
+	hold.rotation = Vector3(ln.y, 0, ln.x)
 
 ## deer, foxes, wolves and boars: one gait, from ambling to a full gallop
 func _quad(p: float, go: float, w: float, sp: float) -> void:
@@ -1186,8 +1314,8 @@ func _quad(p: float, go: float, w: float, sp: float) -> void:
 	var graze := team == 2 and go < .15 and fmod(t * .5 + phase, 4.0) > 1.6
 	graze_k = lerpf(graze_k, 1.0 if graze else 0.0, .06)
 	var g := graze_k * (1.0 if kind == "deer" else .55)
-	b("body", sin(q * 2) * .06 * run - w * .12 + atk * .2)
-	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + atk * .5 + (.35 * run if kind != "deer" else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - atk * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
+	b("body", sin(q * 2) * .06 * run - w * .12 + ats * .2)
+	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + ats * .5 + (.35 * run if kind != "deer" else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - ats * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
 	b("tail", sin(t * 2.2 + phase) * .1 - .4 * run, sin(t * 3 + phase) * .3 * (1 - run)); b("earL", 0, 0, sin(t * 1.9 + phase) * .15 - .3 * run); b("earR", 0, 0, sin(t * 2.3 + phase) * .15 + .3 * run)
 	mdl.position.y = absf(sin(q)) * .16 * run
 
@@ -1264,7 +1392,7 @@ func _puppet(dt: float) -> void:
 	p0 = global_position
 	v0 = vel
 	wind = maxf(0, wind - dt)
-	if kind == "bird":
+	if d.get("wild", "") == "bird":
 		perch = maxf(0, global_position.y - G.terrain.walk(global_position.x, global_position.z))
 	var sp := Vector2(vel.x, vel.z).length()
 	pose_v = lerpf(pose_v, sp, minf(1, dt * 8))

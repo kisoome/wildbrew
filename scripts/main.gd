@@ -7,6 +7,9 @@ var photo := false
 var legends: Node3D
 var slow := 1.0
 var stop_until := -1.0
+var stop_held := false     # somebody else stopped it: you are part of the scenery
+var stop_tick := 0
+var owed := []             # blows struck in stopped time, delivered when it starts again
 var biome_name := ""
 var offer_cache := []
 var offer_day := -1
@@ -14,6 +17,7 @@ var sun: DirectionalLight3D
 var env: Environment
 var sky_m: ShaderMaterial
 var sky: Node3D
+var saga: Node3D
 var mobs: Node3D
 var spawn_t := 3.0
 var slow_t := 0.0
@@ -25,10 +29,11 @@ var boss_day := -1
 var kills0 := 0
 var beams := {}
 var fight_t := 0.0
+var calm := []           # places that were just cleared: [where, until]
 var checks = null
 var lost_duel := false
 const DAY := 720.0
-const WINDY := ["peaks", "canyon", "desert", "volcano"]
+const BED := {"meadow": "amb_day", "autumn": "amb_day", "lake": "amb_day", "forest": "amb_forest", "peaks": "amb_wind", "volcano": "amb_volcano", "canyon": "amb_canyon", "desert": "amb_desert", "swamp": "amb_swamp", "jungle": "amb_jungle"}
 const BN := {"meadow": "Sunmeadow", "forest": "Rootwood", "peaks": "Frostcrown", "volcano": "Mount Cinder", "canyon": "Rust Mesa", "lake": "Mirrormere", "swamp": "Hollowbog", "autumn": "Emberleaf Hills", "desert": "The Singing Dunes", "jungle": "Tanglewild"}
 
 
@@ -76,7 +81,7 @@ func _build() -> void:
 	G.terrain.setup()
 	_lap("terrain")
 	G.magic = _node("magic", "Magic")
-	legends = _node("grand", "Legends")
+	legends = _node("zenith", "Legends")
 	G.magic.mag = G.magic
 	G.magic.legs = legends
 	legends.mag = G.magic
@@ -92,6 +97,7 @@ func _build() -> void:
 	sky.setup()
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
+	saga = _node("saga", "Saga")
 	_water()
 	_grass()
 	_far()
@@ -345,8 +351,7 @@ func to_title() -> void:
 	playing = false
 	photo = true
 	slow = 1.0
-	stop_until = -1.0
-	G.fx.grey_goal = 0
+	start_time()
 	clear_mobs()
 	G.ui.hud.visible = false
 	G.sandbox = false
@@ -392,6 +397,7 @@ func begin(mode: String) -> void:
 	G.ui.hud.get_node("keys").text = "C cauldron   Tab book   M map   Q potion   E use" + ("   X sandbox   N random spell   [ ] step" if G.sandbox else "")
 	G.ui.hud.visible = true
 	G.ui.close()
+	saga.begin()
 	G.life.begin()
 	if guest:
 		var at: Vector3 = G.net.info.at   # step out next to your friend
@@ -407,7 +413,8 @@ func begin(mode: String) -> void:
 	elif mode == "load":
 		G.ui.banner("Welcome back", "Day %d" % G.day, Color("ffe07a"))
 	else:
-		G.ui.banner("Wildbrew", "You were expelled for \"unlicensed soup\". Prove them wrong", Color("ffe07a"))
+		G.ui.banner("Wildbrew", "You were expelled for \"unlicensed soup\". The First Headmaster signed it himself", Color("ffe07a"))
+		G.ui.banner("He sits behind the Last Door", "Break its four seals, open it, and ask for your place back", Color("d8b8ff"))
 
 
 func clear_mobs() -> void:
@@ -469,7 +476,7 @@ func _purge0(p: Vector3) -> void:
 
 # ------------------------------------------------------------ creatures
 func spawn(k: String, p: Vector3, o := {}) -> Node3D:
-	var c = load("res://scripts/creature.gd").new()
+	var c = load("res://scripts/creature.gd").make(k)
 	c.team = o.get("team", 0)
 	c.own_ = G.net.me if c.team == 1 and k != "wizard" else 0
 	c.elite = o.get("elite", false)
@@ -478,6 +485,8 @@ func spawn(k: String, p: Vector3, o := {}) -> Node3D:
 	c.life = o.get("life", -1.0)
 	c.prop = o.get("prop", [])
 	c.home = p
+	if o.get("asleep", false):
+		c.asleep = true
 	mobs.add_child(c)
 	c.global_position = p
 	c.setup(k, o.get("scale", 1.0) * (1.4 if c.elite else 1.0), o.get("tint", Color(1, .55, .2, .22) if c.elite else Color(1, 1, 1, 0)), 1 if G.sandbox or c.team != 0 else 1 + int(G.level * .5) + G.hearts.size())
@@ -492,6 +501,7 @@ func _director(dt: float) -> void:
 	G.life.tick(dt)
 	if G.net.client:
 		return
+	saga.tick(dt)
 	var both: Array = G.net.folk()
 	var pl: Vector3 = both.pick_random().global_position
 	for h in G.world.hearts:
@@ -515,42 +525,77 @@ func _director(dt: float) -> void:
 	spawn_t -= dt
 	if spawn_t > 0:
 		return
-	spawn_t = 2.2
+	spawn_t = 3.5
 	var night := is_night()
 	var n := 0
 	for c in G.creatures.duplicate():
 		if c.team != 0:
 			continue
 		var far: float = G.net.gap(c.global_position)
-		if far > 125 and not c.boss and not c.keep:
+		if far > 155 and not c.boss and not c.keep:
 			if c.guard:
 				guards_up.erase(c.guard.get_meta("id"))
 			G.creatures.erase(c)
 			c.queue_free()
-		elif not c.guard and not c.keep:
+		elif not c.guard and not c.keep and not c.boss:
 			n += 1
-	if n >= (15 if night else 9) * (1.6 if both.size() > 1 else 1.0):
+	calm = calm.filter(func(q): return q[1] > G.now)
+	if n >= (13 if night else 9) * (1.6 if both.size() > 1 else 1.0):
 		return
 	var a := randf() * TAU
-	var p: Vector3 = G.terrain.at(pl + Vector3(cos(a), 0, sin(a)) * randf_range(30, 52))
-	if G.net.gap(p) < 24:   # not on top of the other one
+	var p: Vector3 = G.terrain.at(pl + Vector3(cos(a), 0, sin(a)) * randf_range(62, 105))
+	if not unseen(p):
 		return
+	for q in calm:
+		if p.distance_to(q[0]) < 75:
+			return
 	if absf(p.x) > 1000 or absf(p.z) > 1000 or p.y < .5 or G.terrain.normal(p.x, p.z).y < .75:
 		return
 	if Vector2(p.x, p.z).length() < 27 or Vector2(p.x - 44, p.z - 34).length() < 55:
 		return
 	var t: Array = {
-		"meadow": ["gloop", "gloop", "gloop", "shroom"] if not night else ["skeleton", "skeleton", "gloop", "wraith"],
-		"forest": ["shroom", "shroom", "gloop", "skeleton"] if not night else ["shroom", "wraith", "wolf"],
-		"peaks": ["golem", "wraith", "wolf", "wolf"], "volcano": ["imp", "imp", "golem"], "canyon": ["golem", "skeleton", "scorpion", "scorpion"],
-		"lake": ["gloop", "gloop", "chicken"], "swamp": ["wraith", "skeleton", "shroom", "gloop"], "autumn": ["shroom", "skeleton", "gloop"], "desert": ["skeleton", "scorpion", "scorpion", "imp"], "jungle": ["shroom", "gloop", "gloop", "wraith"]}[G.terrain.biome_at(p.x, p.z)]
+		"meadow": ["gloop", "gloop", "shroom", "grub", "grub"] if not night else ["skeleton", "skeleton", "gloop", "wraith", "bat", "bat"],
+		"forest": ["shroom", "snapper", "grub", "weaver", "skeleton", "troll"] if not night else ["shroom", "wraith", "wolf", "bat", "weaver", "troll"],
+		"peaks": ["golem", "sprite", "sprite", "wolf", "ram"] if not night else ["wraith", "wolf", "wolf", "sprite", "squire"],
+		"volcano": ["imp", "imp", "golem", "snail", "snail"], "canyon": ["golem", "skeleton", "scorpion", "sentry", "grub"] if not night else ["golem", "skeleton", "bat", "sentry", "squire"],
+		"lake": ["gloop", "gloop", "lurker", "chicken"] if not night else ["lurker", "wraith", "bat", "gloop"], "swamp": ["wraith", "skeleton", "lurker", "lurker", "snapper", "gloop"],
+		"autumn": ["shroom", "skeleton", "grub", "troll", "weaver"] if not night else ["skeleton", "bat", "wraith", "squire"], "desert": ["skeleton", "scorpion", "scorpion", "shark", "shark"] if not night else ["scorpion", "shark", "skeleton", "imp"],
+		"jungle": ["snapper", "snapper", "weaver", "gloop", "troll"] if not night else ["weaver", "wraith", "bat", "snapper"]}[G.terrain.biome_at(p.x, p.z)]
 	var k: String = t.pick_random()
 	if k == "chicken":
 		spawn(k, p, {"team": 2})
 		return
 	var el := randf() < .08 + G.level * .004
-	for i in (1 if k == "golem" or el else randi_range(2, 4)):
-		spawn(k, G.terrain.at(p + G.disc(3.5)), {"elite": el and i == 0})
+	for i in (1 if k in ["golem", "troll", "sentry", "snail"] or el else randi_range(4, 6) if k == "bat" else randi_range(1, 2) if k in ["lurker", "squire", "shark", "ram"] else randi_range(2, 4)):
+		spawn("shaman" if k == "grub" and i == 1 else k, G.terrain.at(p + G.disc(3.5)), {"elite": el and i == 0})
+
+## far from everyone, and either behind them or behind a hill
+func unseen(p: Vector3) -> bool:
+	if G.net.gap(p) < 58:
+		return false
+	for f in G.net.folk():
+		var eye: Vector3 = f.global_position + Vector3(0, 2.5, 0)
+		var to: Vector3 = p + Vector3(0, 1.5, 0) - eye
+		if to.normalized().dot(f.facing()) < .35:
+			continue
+		var hid := false
+		for i in range(1, 12):
+			var q: Vector3 = eye + to * (i / 12.0)
+			if G.terrain.h(q.x, q.z) > q.y:
+				hid = true
+				break
+		if not hid and to.length() < 95:
+			return false
+	return true
+
+
+## a creature fell here: the rest keep away for a few minutes
+func calmed(p: Vector3) -> void:
+	for q in calm:
+		if q[0].distance_to(p) < 14:
+			q[1] = G.now + 240.0
+			return
+	calm.append([p, G.now + 240.0])
 
 
 func cleanse(h: Node3D) -> void:
@@ -599,15 +644,17 @@ func cleanse_(h: Node3D) -> void:
 
 
 func boss_down(c) -> void:
-	G.ui.shout("Cindermaw falls!", Color("ffb03a"))
+	var nm_: String = str(c.d.n).split(", ")[0]
+	G.ui.shout("%s falls!" % nm_, Color("ffb03a"))
 	G.fx.flash(Color(1, .8, .5), .8)
-	G.fx.boom(c.mid(), 14, "fire", "light")
+	G.fx.boom(c.mid(), 14, c.d.get("el", "fire"), "light")
 	for i in 8:
 		G.world.drop(G.world.rare_ing(.9), c.mid())
-	for i in 3:
+	for i in (3 if c.kind == "dragon" else 1):
 		G.give_hint()
-	G.hints["dragon"] = true
-	G.quest_tick("boss", "dragon")
+	if c.kind == "dragon":
+		G.hints["dragon"] = true
+	G.quest_tick("boss", c.kind)
 	G.save()
 
 
@@ -708,6 +755,9 @@ func goal_text() -> String:
 			return "Defeat creatures for rarer parts  %d/3" % mini(3, k)
 	if G.quests.is_empty() and G.life.ready("moss"):
 		return "Elder Moss in Thistledown would like a word"
+	if G.quests.is_empty() and not G.seals.has("nocturne"):
+		var n: int = saga.count()
+		return "Open the Last Door: north, past the Fallen Keep" if n == 4 else "The Last Door: %d of 4 seals broken" % n
 	return ""
 
 
@@ -732,6 +782,11 @@ func _near_use() -> Array:
 		return ["shop", null, "E   Trade with Mogwort"]
 	if G.world.cauldron.global_position.distance_to(p) < 3.4:
 		return ["cauldron", null, "E   Brew"]
+	var sl = saga.seller(p)
+	if sl != null:
+		return ["stall", sl, "E   Trade with " + saga.SELLER[sl][0]]
+	if saga.at_door(p):
+		return ["door", null, saga.door_text()]
 	for c in G.world.chests:
 		if c.on and c.p.distance_to(p) < 3.0:
 			return ["chest", c, "E   Open"]
@@ -768,6 +823,11 @@ func use() -> void:
 		return
 	match u[0]:
 		"shop", "cauldron": G.ui.show_panel(u[0])
+		"stall":
+			G.ui.vendor = u[1]
+			Sfx.at("voice", saga.where(u[1]), -2, {"joss": .8, "quill": 1.1, "pomme": 1.25, "hush": .6}[u[1]])
+			G.ui.show_panel("stall")
+		"door": saga.knock()
 		"chest": G.world.open_chest(u[1])
 		"pick": G.world.pluck(u[1])
 		"catch": G.life.catch_it(u[1])
@@ -802,8 +862,11 @@ func travel(n: String) -> void:
 		return
 	var c: Vector3 = G.world.spots[n]
 	var p := c
+	var off := 36.0 if n in ["elderstone", "observatory", "colossus", "sunkenhall", "arena"] else 5.0   # not into anyone's lap
 	for k in 24:
-		var q: Vector3 = c + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (5.0 + k * .8)
+		var q: Vector3 = c + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (off + k * .8)
+		if off > 5.0 and saga.LAIR.keys().any(func(z): return saga.lair(z).distance_to(q) < 32.0):
+			continue
 		if G.life._clear(q) and G.world.push_out(q, .6).distance_to(q) < .1:
 			p = q
 			break
@@ -903,6 +966,47 @@ func _notification(what: int) -> void:
 
 
 # ------------------------------------------------------------ time
+func stopped() -> bool:
+	return G.player != null and G.player.t < stop_until
+
+
+## held: this player was caught in it
+func stop_time(sec: float, held: bool) -> void:
+	stop_until = G.player.t + sec + (1.5 if held else 0.0)   # (whoever stopped it says when it is over)
+	stop_held = held
+	stop_tick = int(sec)
+	owed.clear()
+	for b in ["Nature", "Music"]:
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(b), true)
+
+
+## and time starts to move again: everything that was struck finds out
+func start_time() -> void:
+	var was := stop_until > 0
+	if was and not stop_held:
+		G.net.tell("saga", ["go"])
+	stop_until = -1.0
+	stop_held = false
+	if was:
+		G.ts = 1.0   # at once: what is about to land has to count
+	G.fx.grey_goal = 0.0
+	for b in ["Nature", "Music"]:
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(b), false)
+	if not was or not playing:
+		owed.clear()
+		return
+	Sfx.ui("time", 3, 1.3)
+	G.fx.ripple = .01
+	var l := owed
+	owed = []
+	for i in l.size():
+		var q: Array = l[i]
+		if is_instance_valid(q[0]) and not q[0].dead:
+			G.magic.strike(q[0], q[1], q[2], q[3], i % 3 != 0)
+		if i % 5 == 4:
+			await G.wait(.04)
+
+
 func is_night() -> bool:
 	return G.day_t < .23 or G.day_t > .78
 
@@ -915,14 +1019,15 @@ func _process(dt: float) -> void:
 	if G.player.t < stop_until:
 		goal = .015
 	elif stop_until > 0:
-		stop_until = -1.0
-		G.fx.grey_goal = 0.0
-		Sfx.ui("time", 2, 1.3)
+		start_time()
+	if stopped() and int(stop_until - G.player.t) != stop_tick:   # tick, tick, tick
+		stop_tick = int(stop_until - G.player.t)
+		Sfx.ui("click", 2, .55 if stop_tick % 2 == 0 else .7)
 	if G.net.live and goal > .1:   # a friend is not slowed down with you
 		goal = 1.0
 	if G.fx.hitstop > 0 and not G.net.live:
 		goal = minf(goal, .06)
-	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style"] and not G.test and not G.net.live
+	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style", "stall", "ending"] and not G.test and not G.net.live
 	G.ts = 0.0001 if paused else goal
 	var d := dt * G.ts
 	G.now += d
@@ -992,16 +1097,17 @@ func _slow() -> void:
 		if G.terrain.h(q.x, q.z) < -.3:
 			wet += 1
 	var shore := clampf(wet / 3.0, 0, 1) * clampf(1.0 - (p.y - 6.0) / 25.0, 0, 1)
-	var high := clampf((p.y - 45.0) / 40.0, 0, 1)
-	if id in WINDY:
-		high = maxf(high, .75)
+	var high := clampf((p.y - 70.0) / 50.0, 0, 1)
 	var nk: float = sky.night_k if sky else 0.0
 	if is_night():
 		nk = 1.0
-	var life := (1.0 - high) * (1.0 - shore * .55)
-	var jungle := 1.0 if id == "jungle" else 0.0
-	Sfx.nature({"amb_wind": high, "amb_shore": shore, "amb_jungle": life * jungle, "amb_night": life * nk * (1.0 - jungle), "amb_day": life * (1.0 - nk) * (1.0 - jungle)})
-
+	if id in ["peaks", "volcano"]:   # nothing sings up here, day or night
+		nk = 0.0
+	var life := (1.0 - high * .8) * (1.0 - shore * .55)
+	var goal := {"amb_shore": shore * .8, "amb_night": life * nk * (.55 if id in ["canyon", "desert"] else .9)}
+	goal[BED[id]] = life * (1.0 - nk)
+	goal["amb_wind"] = maxf(goal.get("amb_wind", 0.0), high * .6)
+	Sfx.nature(goal)
 
 func _light() -> void:
 	var a := (G.day_t - .25) * TAU

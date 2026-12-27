@@ -55,6 +55,7 @@ var day_t := .30
 var day := 1
 var seen_ing := {}
 var done := {}          # finished quests
+var seals := {}         # the named terrors you have beaten
 var places := {}        # named places you have been to
 var look := {}          # what you wear
 
@@ -83,7 +84,7 @@ func reset() -> void:
 	potions = []
 	gold = 0; level = 1; xp = 0; points = 0; tut = 0; day = 1; day_t = .30
 	stats = {"hp": 0, "mana": 0, "power": 0, "luck": 0}
-	hearts = {}; hints = {}; quests = []; seen_ing = {}; done = {}; places = {"home": true}
+	hearts = {}; hints = {}; quests = []; seen_ing = {}; done = {}; seals = {}; places = {"home": true}
 	tally = {"kills": 0, "crafted": 0, "picked": 0, "best": 0}
 	var s: Dictionary = D.brew(["embercap", "nightshade", "sunpetal"])
 	s.name = "Apprentice's Spark"
@@ -132,7 +133,7 @@ func save() -> void:
 	var ps := []
 	for p in potions:
 		ps.append([p.spell.rec, p.n])
-	var d := {"v": 1, "bag": bag, "known": known, "book": bk, "bar": ids, "pots": ps, "gold": gold, "level": level, "xp": xp, "points": points, "stats": stats, "hearts": hearts, "hints": hints, "tally": tally, "tut": tut, "day": net.own_day if net.client else day, "day_t": day_t, "seen": seen_ing, "quests": quests, "done": done, "places": places}
+	var d := {"v": 1, "bag": bag, "known": known, "book": bk, "bar": ids, "pots": ps, "gold": gold, "level": level, "xp": xp, "points": points, "stats": stats, "hearts": hearts, "hints": hints, "tally": tally, "tut": tut, "day": net.own_day if net.client else day, "day_t": day_t, "seen": seen_ing, "quests": quests, "done": done, "places": places, "seals": seals}
 	var f := FileAccess.open(path(), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))
@@ -188,6 +189,7 @@ func load_save() -> bool:
 	for k in d.stats:
 		stats[k] = int(d.stats[k])
 	hearts = d.hearts; hints = d.hints; seen_ing = d.get("seen", {}); quests = d.get("quests", [])
+	seals = d.get("seals", {})
 	done = d.get("done", {}); places = d.get("places", {"home": true})
 	for k in d.tally:
 		tally[k] = int(d.tally[k])
@@ -380,7 +382,13 @@ func prop_mesh(n: String, lod: float) -> Mesh:
 	var m: Mesh = mi.mesh.duplicate()
 	for i in m.get_surface_count():
 		var om: Material = m.surface_get_material(i)
-		m.surface_set_material(i, _prop_mat((om.resource_name if om else "toon").split(".")[0], lod))
+		var kd := (om.resource_name if om else "toon").split(".")[0]
+		var bare := n.trim_prefix("far_")
+		if bare.begins_with("redrock") and kd in ["toon", "far"]:
+			kd = "mesa" if kd == "toon" else "mesa_far"
+		elif (bare.begins_with("rock_") or bare.begins_with("crag")) and kd in ["toon", "far"]:
+			kd = "rock" if kd == "toon" else "rock_far"
+		m.surface_set_material(i, _prop_mat(kd, lod))
 	mats[k] = m
 	s.free()
 	return m
@@ -396,6 +404,11 @@ func _prop_mat(kind: String, lod: float) -> Material:
 		"leafcore": m = shader_mat("prop", {"lod": lod, "leafy": 1.0, "rim": 0.0})
 		"glow": m = shader_mat("prop", {"lod": lod, "emit": 1.7, "rim": 0.0})
 		"far": m = shader_mat("prop", {"lod": lod, "rim": 0.0})
+		"rock_far": m = shader_mat("prop", {"lod": lod, "rim": 0.0, "rocky": 1.0})
+		"mesa_far": m = shader_mat("prop", {"lod": lod, "rim": 0.0, "rocky": 2.0})
+		"rock", "mesa":
+			m = shader_mat("prop", {"lod": lod, "rim": .12, "rocky": 1.0 if kind == "rock" else 2.0})
+			m.next_pass = outline()
 		"toon":
 			m = shader_mat("prop", {"lod": lod})
 			m.next_pass = outline()

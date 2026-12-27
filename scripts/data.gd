@@ -128,13 +128,13 @@ var ING := {
 
 ## The hand-made ones. Three ingredients, any order. col = [hot, mid, edge]
 var LEG := {
-	"nuke": ["Little Sun", "embercap golemcore starshard", 95, 30, "fire", "A second sun, briefly. Stand well back.", "Fire's cap, a stone heart, and something that fell from the sky."],
+	"nuke": ["Little Sun", "embercap golemcore starshard", 95, 30, "fire", "A spark over your hand that becomes a second sun. When it is big enough, it goes where you look.", "Fire's cap, a stone heart, and something that fell from the sky."],
 	"raise": ["Grave Chorus", "oldbone nightshade wraithsilk", 55, 14, "shadow", "The dead climb out and sing for you.", "Bone, dark berry, and the cloth of a ghost."],
 	"fly": ["Skyborne", "skyfeather cloudpuff impwing", 40, 20, "wind", "Wings of light. Hold jump to climb.", "Feather, cloud and wing. The ground is optional."],
 	"titan": ["Titan's Grip", "ironroot oakheart golemcore", 45, 25, "earth", "Super strength: punches send golems over the horizon.", "Iron, oak and stone make a very strong handshake."],
-	"timestop": ["Held Breath", "clocksnail oldamber moonflower", 60, 24, "time", "The world stops. You don't.", "Two old things that keep time, and one that blooms at night."],
+	"timestop": ["Held Breath", "clocksnail oldamber moonflower", 60, 24, "time", "Nine seconds in which nobody moves but you. That includes other wizards.", "Two old things that keep time, and one that blooms at night."],
 	"rewind": ["Unmake the Hour", "clocksnail oldamber phoenixplume", 60, 30, "time", "Every crater, fire and fallen wall undone, all the way to the horizon.", "Time's two keepers and a bird that never stays dead."],
-	"blackhole": ["Hungry Nothing", "voidpearl wanderingeye nightshade", 75, 20, "void", "A hole in the world. It eats the scenery.", "A dark pearl, a dark berry, and an eye to stare into it."],
+	"blackhole": ["Hungry Nothing", "voidpearl wanderingeye nightshade", 75, 20, "void", "A hole in the world. It eats the scenery, and the more it eats, the bigger it gets.", "A dark pearl, a dark berry, and an eye to stare into it."],
 	"tsunami": ["The Sea Remembers", "tidecoral dewbell voidpearl", 70, 20, "water", "A wall of ocean, wherever you are.", "Coral and dew, dragged by a heavy pearl."],
 	"meteor": ["Falling Mountain", "starshard rumblestone dragonscale", 75, 18, "fire", "One rock. Very large. Very fast.", "A star, a stone, and the hide of something hot."],
 	"starfall": ["Night Unpinned", "starshard moonflower stormquartz", 65, 18, "arcane", "The clouds part, night falls, and the stars come loose one by one.", "Star, moon and storm."],
@@ -178,6 +178,16 @@ var LEG := {
 	"turnsky": ["Turn the Sky", "moonflower sunpetal clocksnail", 30, 6, "time", "Day becomes night becomes day.", "Sun, moon, and the snail that carries them."],
 	"swapworld": ["Second Opinion", "wanderingeye jestercap clocksnail", 30, 8, "arcane", "Casts three random legendary ideas. Good luck.", "An eye, a clown and a clock walk into a cauldron."],
 	"awaken": ["Rude Awakening", "heartwood antler wanderingeye", 55, 12, "nature", "Trees, rocks and crates grow legs and opinions. They are cross until someone befriends them.", "Living wood, a shed antler, and an eye to open."],
+	"supernova": ["Last Light", "phoenixplume starshard voidpearl", 120, 60, "light", "Hang a star in the sky, let it grow old, and let it go. Everything you can see goes with it.", "A bird that burns, a star that fell, and a pearl heavy enough to end one."],
+	"zeus": ["The Sky Has a Face", "stormquartz skyfeather goldleaf", 95, 28, "storm", "Someone very large leans out of the storm and throws one bolt. One is plenty.", "Lightning, a feather from high up, and gold for his crown."],
+	"shrine": ["The Hungry Shrine", "oldbone tusk ghostlily", 95, 30, "blood", "A shrine with teeth climbs out of the ground. Everything around it is cut, and cut again.", "Bone and tusk for the teeth, a lily for the altar."],
+	"cutter": ["Two Fingers", "wolffang ironroot impwing", 35, 3, "metal", "A small gesture. Then everything in front of you falls apart along lines nobody drew.", "A fang, a blade and something quick."],
+	"kame": ["Hermit's Wave", "tidecoral moonflower stormquartz", 55, 6, "water", "Hold to gather it at your hip. Ka... me... ha... me... then let go.", "The sea, the moon and a great deal of electricity. An old man on an island taught it first."],
+	"hollow": ["Imaginary Violet", "voidpearl bloodberry tidecoral", 90, 18, "void", "Red and blue should never meet. Whatever stands in the way of the result stops existing.", "Something red, something blue, and the pearl that makes them touch."],
+	"sparrow": ["A Thousand Sparrows", "stormquartz foxtuft skyfeather", 35, 4, "storm", "A fistful of screaming lightning, and a very fast run at somebody.", "Storm in the hand, fox in the feet, birds in the ears."],
+	"punch": ["One Serious Punch", "tusk golemcore honeycomb", 90, 25, "earth", "Just the one. It opens the clouds.", "Tusk, stone heart, and a decent breakfast."],
+	"flurry": ["Star Fists", "goldleaf oldamber wolffang", 50, 9, "metal", "Far too many fists for one person. Works beautifully while time is stopped.", "Gold knuckles, borrowed time, and bad temper."],
+	"furnace": ["Open the Furnace", "embercap emberleaf salamander", 70, 14, "fire", "Draw a bow made of fire. Aim at something you never want to see again.", "Three things that burn, bent into a bow."],
 	"feather": ["Soft Landing", "skyfeather cloudpuff mothdust", 20, 6, "wind", "Fall like a feather for a while. Hold jump to glide.", "Three things that have never once landed badly."],
 }
 

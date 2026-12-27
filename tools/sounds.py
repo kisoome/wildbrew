@@ -535,9 +535,64 @@ def place():
             out.append(x)
         return np.array(out)
     save("amb_shore", looped(shore() + birdsong(d, 7, 1500, 2100, .7) * .16, D), .34, loop=True)
-    save("amb_wind", looped(np.array([air(d, 300, 420, .35, .75) * drift(d, .5, .1, 1) + air(d, 900, 1100, .16, .7) * drift(d, .4, 0, .4) + noise(d, 40, 200) * drift(d, .5, .2, 1.4) for _ in (0, 1)]), D), .34, loop=True)
     save("amb_jungle", looped(breeze(.25) + birdsong(d, 34, 1300, 3600, .55) * .5 + crickets(.12) + np.array([bubbles(d, 160, 700, 2200) * .12 for _ in (0, 1)]), D), .34, loop=True)
 
+
+def beds():
+    """one quiet soundscape for each kind of country. Wind is only ever a soft, low hush that comes and goes"""
+    D = 44.
+    d = D + 3
+    hush = lambda v, hi=240, rate=.09: np.array([noise(d, 60, hi, 3) * drift(d, rate, .0, 1) ** 1.6 * v for _ in (0, 1)])
+    def place_(calls, wet=.6, size=2.8, hi=3600):
+        o = np.zeros((2, int(d * R)))
+        for x, at, pan, v in calls:
+            add(o[0], x, at, v * (1 - pan * .8)); add(o[1], x, at, v * (.2 + pan * .8))
+        return room(o, size, wet, hi, True)[:, :int(d * R)]
+    def hawk():
+        k = rng.uniform(.7, 1.0); t = T(k)
+        f = 2350 * (1 - .34 * (t / k) ** .8) * (1 + .012 * np.sin(TAU * 31 * t))
+        return (np.sin(TAU * np.cumsum(f) / R) + .35 * np.sin(TAU * np.cumsum(f * 2) / R) + noise(k, 1800, 3200) * .12) * np.minimum(1, t / .05) * (1 - t / k) ** .7
+    def raven():
+        k = .26; t = T(k)
+        return unit(glottal(k, 210 * (1 - .15 * t / k), [(1150, 260, 1), (2100, 400, .5), (700, 160, .5)], .3)) * np.sin(np.pi * t / k) ** .6
+    def cuckoo():
+        o = Z(.95)
+        for at, f in ((0, 660), (.42, 525)):
+            t = T(.3); add(o, np.sin(TAU * f * t) * np.sin(np.pi * t / .3) ** 1.4, at)
+        return o
+    def peck():
+        o = Z(.9)
+        for i in range(11): add(o, wood(520, .05, .5), i * .055, .4 + .5 * np.sin(np.pi * i / 11))
+        return o
+    def frog():
+        k = rng.uniform(.18, .32); t = T(k)
+        return unit(glottal(k, rng.uniform(70, 110) * (1 + .3 * t / k), [(rng.uniform(600, 900), 110, 1), (1500, 200, .3)], .04)) * np.sin(np.pi * t / k) ** .6
+    def chirps(n, lo, hi):
+        l = []
+        for i in range(n):
+            at, pan, v, base = rng.random() * (d - 3), rng.random(), rng.uniform(.15, .8), rng.uniform(lo, hi)
+            for k in range(rng.integers(2, 6)):
+                q = rng.uniform(.06, .16); t = T(q)
+                l.append((np.sin(TAU * np.cumsum(base * (1 + rng.uniform(-.05, .05) + .2 * np.sin(np.pi * t / q))) / R) * np.sin(np.pi * t / q) ** 1.4, at, pan, v))
+                at += rng.uniform(.1, .22)
+        return l
+    def insects(v, lo, hi, n=4):
+        o = np.zeros((2, int(d * R))); t = T(d)
+        for i in range(n):
+            p = rng.random()
+            x = filt(np.sin(TAU * rng.uniform(lo, hi) * t) * (.5 + .5 * np.sin(TAU * rng.uniform(26, 41) * t)), 800) * drift(d, .16, 0, 1) ** 2.5 * v
+            o += np.array([x * (1 - p * .8), x * (.2 + p * .8)])
+        return o
+    sc = lambda fn, n, lo=.2, hi=.8: [(fn(), rng.uniform(1, d - 4), rng.random(), rng.uniform(lo, hi)) for _ in range(n)]
+    save("amb_wind", looped(hush(1.) + place_(sc(raven, 3, .02, .05), .85, 4.), D), .15, loop=True)
+    save("amb_canyon", looped(hush(.5) + place_(sc(hawk, 3, .10, .2) + chirps(7, 1800, 2700), .8, 3.8) + insects(.05, 3000, 3800), D), .17, loop=True)
+    save("amb_desert", looped(hush(.5, 200) + insects(.09, 3400, 4300, 5) + place_(chirps(4, 1500, 2100), .8, 3.4) * .35, D), .13, loop=True)
+    boil = np.array([bubbles(d, 150, 90, 300, k=(.02, .06)) * .5 + noise(d, 24, 85, 3) * drift(d, .15, .3, 1) * 1.6 + crackle(d, 60) * .10 for _ in (0, 1)])
+    save("amb_volcano", looped(boil, D), .22, loop=True)
+    save("amb_swamp", looped(hush(.25) + place_(sc(frog, 34, .1, .6), .35, 1.6) * .6 + insects(.07, 2600, 3900, 6) + np.array([bubbles(d, 50, 160, 520, k=(.01, .04)) * .28 for _ in (0, 1)]), D), .22, loop=True)
+    save("amb_forest", looped(hush(.35) + place_(chirps(20, 2100, 3900) + sc(cuckoo, 3, .3, .5) + sc(peck, 3, .15, .35), .6, 2.8) * .6 + np.array([leaves(d, 420, 1.) * drift(d, .16, 0, .5) * .2 for _ in (0, 1)]), D), .26, loop=True)
+    fall = np.array([noise(16., 180, 2600, 2) * drift(16., 3, .75, 1) + bubbles(16., 900, 300, 1800) * .3 for _ in (0,)])
+    save("falls", looped(fall, 14.)[0], .4, loop=True)
 
 # ------------------------------------------------------------ music: a few notes, and room around them
 class Song:
@@ -636,7 +691,7 @@ def fight():
     s.done("music_fight", .24, 1.6, .6)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight"]:
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

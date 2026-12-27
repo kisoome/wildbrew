@@ -780,7 +780,7 @@ func _book() -> void:
 				c.add_child(h)
 			c.add_child(lab("\nFoes defeated %d     Brews %d     Herbs gathered %d     Biggest hit %d     Hearts cleansed %d / 4" % [G.tally.kills, G.tally.crafted, G.tally.picked, G.tally.best, G.hearts.size()], 16, Color("b8a8d8")))
 		_:
-			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams and bending)     Staff swing  right mouse (restores mana)\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
+			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams and bending)     Staff swing  right mouse (restores mana)\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.add_child(l)
 
@@ -1002,14 +1002,20 @@ func _sandbox() -> void:
 	var fw := HFlowContainer.new()
 	fw.add_theme_constant_override("h_separation", 5); fw.add_theme_constant_override("v_separation", 5)
 	v.add_child(fw)
-	for k in ["gloop", "shroom", "golem", "skeleton", "wraith", "imp", "chicken", "dragon"]:
-		fw.add_child(btn("+ " + ("Dragon" if k == "dragon" else "5 " + k.capitalize() + "s" if k != "golem" else "2 Golems"), func():
-			for i in {"dragon": 1, "golem": 2}.get(k, 5):
-				G.main.spawn(k, G.terrain.at(G.player.global_position + G.player.facing() * (24 if k == "dragon" else 13) + G.disc(5)), {"scale": 1.0, "boss": k == "dragon", "team": 2 if k == "chicken" else 0}), 13))
-	for k in ["wolf", "scorpion", "boar", "deer", "fox", "rabbit", "bird", "frog", "crab", "lizard", "fireflies"]:
-		fw.add_child(btn("+ 3 " + {"wolf": "Wolves", "fox": "Foxes", "fireflies": "Fireflies"}.get(k, k.capitalize() + "s"), func():
-			for i in 3:
-				G.main.spawn(k, G.terrain.at(G.player.global_position + G.player.facing() * 13 + G.disc(4)), {"team": 0 if k in ["wolf", "scorpion"] else 2}), 13))
+	var KK: Dictionary = load("res://scripts/creature.gd").K
+	var big := ["dragon"] + KK.keys().filter(func(k): return KK[k].has("big"))
+	for k in KK:
+		if k in ["woken", "wizard"]:
+			continue
+		var tame: bool = KK[k].has("wild") and k != "ram" or k == "chicken"
+		var n: int = 1 if k in big or k == "tortoise" else 2 if k in ["golem", "troll", "sentry", "snail"] else 4
+		var bb := btn(("+ " if n == 1 else "+ %d " % n) + str(KK[k].n).split(",")[0], func():
+			for i in n:
+				G.main.spawn(k, G.terrain.at(G.player.global_position + G.player.facing() * (26 if k in big else 13) + G.disc(1.0 if n == 1 else 5.0)), {"boss": k in big, "team": 2 if tame else 0})
+			if k in big and KK[k].has("big"):
+				G.creatures[-1]._start("wake", G.player.global_position), 13)
+		bb.add_theme_color_override("font_color", Color("ff9a8a") if k in big else Color("bff0c0") if tame else Color("fff0d8"))
+		fw.add_child(bb)
 	fw.add_child(btn("Remove creatures", func():
 		for c in G.creatures.duplicate():
 			if c.kind == "player" or c.has_meta("id"):   # the villagers stay

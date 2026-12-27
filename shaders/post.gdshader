@@ -6,6 +6,7 @@ uniform vec4 flash : source_color = vec4(1., 1., 1., 0.);
 uniform float speed = 0.0;
 uniform float aberr = 0.0;
 uniform vec2 center = vec2(.5);
+uniform float wave = 0.0;      // time stop: a sphere of wrong colours rushes out and back
 uniform float ripple = 0.0;    // 0..1 progress of a screen shock ring
 void fragment() {
 	vec2 u = SCREEN_UV;
@@ -21,6 +22,15 @@ void fragment() {
 	float m = 1. - smoothstep(grey * 1.7 - .06, grey * 1.7, r);
 	vec3 inv = vec3(g) * vec3(.72, .84, 1.06) + .02;
 	c = mix(c, inv, m * step(.001, grey) * .92);
+	if (wave > 0.) {
+		float wr = wave * 1.25;
+		float in_ = 1. - smoothstep(wr - .01, wr + .01, r + sin(atan(d.y, d.x) * 9. + TIME * 14.) * .012);
+		vec3 neg = vec3(1.) - c;
+		float q = r * 5. - TIME * 6.;
+		neg = mix(neg, neg.gbr, .5 + .5 * sin(q)) * vec3(1.05, .85, 1.15);
+		c = mix(c, neg, in_);
+		c += (1. - smoothstep(0., .035, abs(r - wr))) * vec3(1., .95, .6);
+	}
 	float e = abs(r - grey * 1.7);
 	c += (1. - smoothstep(0., .03, e)) * vec3(.6, .9, 1.) * step(.001, grey) * step(grey, .99);
 	if (speed > 0.) {

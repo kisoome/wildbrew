@@ -1,5 +1,6 @@
 extends RefCounted
 ## Developer checks: "-- --selftest" casts everything, "-- --shot" takes pictures.
+const OPEN := ["supernova", "nuke", "zeus", "shrine", "cutter", "kame", "hollow", "sparrow", "punch", "flurry", "furnace", "blackhole", "timestop"]
 var bad := 0
 var n := 0
 
@@ -50,6 +51,8 @@ func run(M) -> void:
 		await misc(M)
 	elif part.begins_with("new"):
 		await load("res://scripts/checks2.gd").new().go(self, M, int(part.right(1)))
+	elif part.begins_with("live"):
+		await load("res://scripts/checks4.gd").new().go(self, M, int(part.right(1)))
 	elif part.begins_with("forms"):
 		await forms(M, int(part.right(1)))
 	else:
@@ -152,7 +155,7 @@ func legs(M, part: int) -> void:
 		wipe(M)
 		P.states.clear()
 		P.dead = false
-		M.stop_until = -1.0
+		M.start_time()
 		P.global_position = G.terrain.at(Vector3(20, 0, -20)) + Vector3(0, .3, 0)
 		var at_: Vector3 = G.terrain.at(P.global_position + Vector3(0, 0, -12))
 		for i in 4:
@@ -375,6 +378,14 @@ func shots(M) -> void:
 					await fps(M, w[0])
 				await snap(M, w[0])
 				M.photo = false
+		if q.begins_with("poses="):
+			G.day_t = .36
+			await load("res://scripts/checks4.gd").new().poses(self, M, q.substr(6))
+		if q.begins_with("road="):
+			await load("res://scripts/checks4.gd").new().road(self, M, q.substr(5))
+		if q.begins_with("beasts="):
+			G.day_t = .36
+			await load("res://scripts/checks4.gd").new().beasts(self, M, q.substr(7))
 	G.day_t = .36
 	for p in ["cauldron", "book", "shop", "sandbox"]:
 		if go.call("ui_" + p):
@@ -477,12 +488,12 @@ func spell(M, e: String) -> void:
 	var b := e.split(":")
 	wipe(M)
 	M.reset_world()
-	var at0: Vector3 = {"awaken": Vector3(-14, 0, -20), "haste": Vector3(20, 0, 160), "mind": Vector3(20, 0, -8)}.get(b[0], Vector3(20, 0, -8))
+	var at0: Vector3 = {"awaken": Vector3(-14, 0, -20), "haste": Vector3(20, 0, 160), "mind": Vector3(20, 0, -8)}.get(b[0], Vector3(-8, 0, -8) if b[0] in ["shrine", "sparrow", "furnace", "cutter", "flurry", "hollow"] else Vector3(-40, 0, 90) if b[0] in OPEN else Vector3(20, 0, -8))
 	G.day_t = .36
-	await view(M, at0, .15, {"moon": .10, "lance": .22, "starfall": .16, "tornado": .30, "tsunami": .04, "cleave": -.28}.get(b[0], -.10))
+	await view(M, at0, .9 if at0.x == -8 else 1.7 if b[0] in OPEN else .15, {"moon": .10, "lance": .22, "starfall": .16, "tornado": .30, "tsunami": .04, "cleave": -.28, "supernova": .16, "zeus": .18, "blackhole": -.02, "nuke": .06, "kame": -.04, "furnace": .10, "punch": .0, "timestop": .0}.get(b[0], -.10))
 	var P = G.player
 	var f: Vector3 = P.facing()
-	var at_: Vector3 = G.terrain.at(P.global_position + f * (44 if b[0] in ["nuke", "moon", "meteor", "volcano", "dragon", "tornado", "tsunami"] else 13))
+	var at_: Vector3 = G.terrain.at(P.global_position + f * (44 if b[0] in ["supernova", "zeus", "furnace", "blackhole", "kame", "nuke", "moon", "meteor", "volcano", "dragon", "tornado", "tsunami"] else 13))
 	herd(M, at_, "gloop", 3)
 	herd(M, at_, "skeleton", 2)
 	await G.wait(.3)
@@ -496,7 +507,7 @@ func spell(M, e: String) -> void:
 	var next := 0.0
 	for i in range(1, b.size()):
 		while t < float(b[i]):
-			if t >= next and (next == 0.0 or L.form == "beam" or L.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"]) or L.leg == "rainbow" and next < 1.0 and t > .5:
+			if t >= next and (next == 0.0 or L.form == "beam" or L.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "kame"]) or L.leg == "rainbow" and next < 1.0 and t > .5:
 				next = t + .12 if L.leg != "rainbow" else (.01 if next == 0.0 else 9.0)
 				if L.leg == "rainbow":
 					at_ = G.terrain.at(P.global_position + P.facing() * 4 + Vector3(-3, 0, 0)) if next < 1.0 else G.terrain.at(P.global_position + P.facing() * 60)
@@ -509,6 +520,10 @@ func spell(M, e: String) -> void:
 				P.yaw = .15 + sin(u) * .34
 				P.pitch = -.17 - cos(u) * .10
 			elif L.leg == "cleave" and t < 2.0:
+				if G.main.legends.hold.has("id"):
+					G.main.legends._release()
+				next = 99.0
+			if L.leg == "kame" and t > 2.5 and next < 90.0:
 				if G.main.legends.hold.has("id"):
 					G.main.legends._release()
 				next = 99.0

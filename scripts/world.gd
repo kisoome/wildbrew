@@ -7,6 +7,10 @@ const TREE := {
 	"kapok": [200, 1.1, 1.0, 120, 1], "fernpalm": [40, 1.0, .3, 85, 1], "acacia": [60, 1.15, .45, 85, 1], "cactus": [50, .85, .45, 85, 1], "cactus_b": [40, .9, .7, 110, 0],
 	"bush": [18, 1.0, .0, 110, 0], "bush_red": [18, 1.0, .0, 110, 0], "bush_dry": [12, 1.0, .0, 110, 0], "reeds": [6, 1.0, .0, 75, 0], "log": [40, 1.0, .5, 120, 0], "stump": [40, 1.0, .45, 110, 0], "bones": [120, 1.2, .0, 220, 0],
 	"rock_0": [110, 1.1, .9, 170, 0], "rock_1": [130, 1.2, 1.1, 170, 0], "rock_2": [120, 1.0, 1.0, 170, 0], "mushrock": [110, 1.0, 1.0, 130, 0], "basalt": [160, 1.3, 1.3, 200, 0], "icerock": [90, 1.1, 1.0, 170, 0],
+	"colossus": [2600, 1.6, 3.3, 520, 0], "colossus_hand": [900, 1.6, 1.4, 420, 0], "beast_tent": [900, 1.0, 0.0, 420, 0], "dragon_skull": [1400, 1.0, 1.9, 420, 0], "dragon_rib": [500, 1.0, 0.0, 420, 0], "moon_gate": [900, 1.0, 0.0, 420, 0], "seal_door": [99999, 1.0, 0.0, 700, 0],
+	"mush_house": [500, 1.0, 1.9, 320, 0], "wagon": [160, 1.0, 1.4, 200, 0], "stall_0": [70, 1.0, .8, 190, 0], "stall_1": [70, 1.0, .8, 190, 0], "rug": [10, 1.0, 0.0, 90, 0], "pots": [14, 1.0, .5, 120, 0], "banner": [24, 1.0, .1, 190, 0], "brazier": [60, 1.0, .5, 200, 0], "toro": [120, 1.0, .5, 190, 0],
+	"wind_gate": [320, 1.0, 0.0, 380, 0], "orrery": [500, 1.0, 1.0, 380, 0], "fountain": [500, 1.0, 2.9, 260, 0], "owl": [300, 1.0, .8, 260, 0], "knight": [900, 1.0, 1.7, 420, 0], "balloon": [140, 1.0, .8, 520, 0],
+	"crag_0": [520, 1.0, 1.9, 190, 1], "crag_1": [560, 1.0, 2.0, 210, 1], "crag_2": [480, 1.0, 2.3, 190, 1],
 	"redrock_0": [420, 1.0, 2.6, 190, 1], "redrock_1": [420, 1.0, 3.2, 190, 1], "redrock_arch": [600, 1.0, 0.0, 230, 1], "tree_ancient": [900, 1.35, 1.6, 260, 1],
 	"fence": [15, 1.0, .0, 110, 0], "tomb": [40, 1.0, .4, 110, 0], "lantern": [30, 1.0, .12, 130, 0], "tent": [30, 1.1, .0, 170, 0], "campfire": [40, 1.0, .5, 90, 0], "barrel": [16, 1.0, .4, 100, 0], "crate": [16, 1.0, .5, 100, 0], "sign": [18, 1.0, .1, 110, 0],
 	"statue": [200, 1.2, .8, 220, 0], "pillar": [180, 1.1, .6, 240, 0], "pillar_b": [140, 1.1, .6, 200, 0], "menhir": [220, 1.4, .8, 240, 0], "obelisk": [240, 1.4, .8, 300, 0], "totem": [70, 1.1, .4, 180, 0], "boat": [40, 1.2, .0, 170, 0], "haybale": [24, 1.0, .7, 120, 0], "well": [120, 1.0, .95, 160, 0],
@@ -42,6 +46,11 @@ var LAVA_Y := 140.0
 var LAVA_P := Vector2.ZERO
 var merchant: Node3D
 var cauldron: Node3D
+var beacon: Node3D         # the lighthouse lamp
+var door := {}             # the Last Door
+var seals := []            # where the four seals light up
+var fall_t := 0.0
+var falls := []            # the foot of every waterfall
 var first_n := 0           # everything below this number was here from the start
 var late := {}           # number -> things planted while playing
 var debris: Array:
@@ -342,11 +351,40 @@ func rebuild_(p: Vector3, r: float) -> void:
 
 ## anything with a bit of character can be given legs
 func can_wake(e: Dictionary) -> bool:
-	return e.on and not e.has("solid") and not e.has("burn") and e.k not in ["tree_ancient", "redrock_0", "redrock_1", "redrock_arch", "campfire", "reeds", "lantern", "sign", "fence", "boat", "bones"]
+	return e.on and not e.has("solid") and not e.has("burn") and e.k not in ["tree_ancient", "seal_door", "beast_tent", "moon_gate", "wind_gate", "dragon_rib", "rug", "balloon", "redrock_0", "redrock_1", "redrock_arch", "campfire", "reeds", "lantern", "sign", "fence", "boat", "bones"]
 
 
 func ignite(e: Dictionary) -> void:
 	fire.ignite(e)
+
+
+## a ring (or a slice of one) in which nothing is left standing. Close by, things fall; far off, they are gone
+func wipe(p: Vector3, r0: float, r1: float, dir := Vector3.ZERO, ca := -1.0) -> void:
+	G.net.op(1, "wipe_", [p, r0, r1, dir, ca])
+
+
+func wipe_(p: Vector3, r0: float, r1: float, dir: Vector3, ca: float) -> void:
+	var me: Vector3 = G.player.global_position
+	var c := _cell(p)
+	var n := int(ceil(minf(r1, 460.0) / 8.0)) + 1
+	var show := 0
+	for z in range(-n, n + 1):
+		for x in range(-n, n + 1):
+			var l := sqrt(float(x * x + z * z)) * 8.0
+			if l > r1 + 12.0 or l < r0 - 12.0:
+				continue
+			for e in grid.get(c + Vector2i(x, z), []):
+				if not e.on or e.has("solid"):
+					continue
+				var d := Vector3(e.p.x - p.x, 0, e.p.z - p.z)
+				var q := d.length()
+				if q > r1 or q < r0 - 3.0 or ca > -1.0 and q > 1.0 and (d / q).dot(dir) < ca:
+					continue
+				if show < 7 and e.p.distance_squared_to(me) < 12000.0:
+					show += 1
+					fell_(e, d / maxf(q, .1))
+				else:
+					vanish_(e)
 
 
 func vanish(e: Dictionary) -> void:
@@ -421,7 +459,7 @@ func fell_(e: Dictionary, dir: Vector3) -> void:
 				else: drop(rare_ing(-.1), e.p + Vector3(0, .8, 0))
 	else:
 		Sfx.at("rubble", e.p, 2)
-		var big: bool = e.k.begins_with("redrock") or e.k in ["menhir", "obelisk", "statue", "pillar", "basalt"]
+		var big: bool = e.k.begins_with("redrock") or e.k.begins_with("crag") or e.k in ["menhir", "obelisk", "statue", "pillar", "basalt", "colossus", "colossus_hand", "dragon_skull", "dragon_rib", "moon_gate", "seal_door", "orrery", "fountain", "owl", "knight", "mush_house", "beast_tent"]
 		var ice: bool = e.k == "icerock"
 		var col: Color = Color("b85a48") if e.k.begins_with("redrock") else (Color(.5, .9, 1.5) if ice else (Color(.4, .36, .42) if e.k == "basalt" else Color.WHITE))
 		scatter("p_stone0", e.p + Vector3(0, 1.5 if big else .5, 0), 22 if big else 8, 8.0 if big else 5.0, dir * 4, 2.0 if big else .8, col)
@@ -792,6 +830,16 @@ func _process(dt: float) -> void:
 	if wild_t < 0:
 		wild_t = .12
 		_wild_tick()
+	if beacon:
+		beacon.rotation.y = G.now * .5
+		var sm: StandardMaterial3D = beacon.get_meta("beam")
+		sm.albedo_color.a = .10 * smoothstep(.2, .7, G.main.sky.night_k if G.main.sky else 0.0)
+	fall_t -= dt
+	if fall_t < 0:
+		fall_t = .16
+		for q in falls:
+			if q.distance_to(G.player.global_position) < 130:
+				G.fx.puffs(q + Vector3(G.to(4), .3, G.to(3)), 2.2, "water", 1, 1.6, Color(.86, .95, 1.0), 1.4, .05)
 	if merchant:
 		var d: Vector3 = G.player.global_position - merchant.global_position
 		if d.length() < 9:

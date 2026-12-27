@@ -18,23 +18,38 @@ void fragment() {
 	float n1 = texture(noise_tex, wp.xz * .013).r;
 	float n2 = texture(noise_tex, wp.xz * .09).r;
 	float n3 = texture(noise_tex, wp.xz * .33 + wp.y * .1).r;
-	vec3 grass = g.rgb * mix(.82, 1.14, band(n1, .5, .10)) * mix(.93, 1.06, band(n2, .52, .05));
-	// layered rock bands for cliffs
-	float sat = clamp((cliff.r - cliff.b) * 2.6, 0., 1.); // only the red canyon is layered
-	vec3 bw = abs(n); bw.y = 0.; bw = pow(bw, vec3(4.)); bw /= bw.x + bw.z + .0001;
-	// chiselled facets projected from the side, so steep walls never smear
-	float r1 = texture(noise_tex, vec2(wp.z, wp.y * .55) * vec2(.034, .034)).r * bw.x + texture(noise_tex, vec2(wp.x, wp.y * .55) * .034 + .4).r * bw.z;
-	float r2 = texture(noise_tex, vec2(wp.z, wp.y * .6) * .11).r * bw.x + texture(noise_tex, vec2(wp.x, wp.y * .6) * .11 + .7).r * bw.z;
-	float ly = wp.y * .42 + n1 * 3.0 + r2 * .8;
-	float st = fract(ly);
-	vec3 rock = cliff * mix(.80 + .20 * band(r1, .47, .025) + .16 * band(r1 + (r2 - .5) * .35, .60, .02), .80 + .30 * band(st, .45, .04) + .12 * band(st, .85, .03), sat) * mix(.90, 1.08, band(r2, .52, .03));
-	float steep = band(n.y + (n2 - .5) * .14, .76, .03);
-	vec3 c = mix(rock, grass, steep);
-	// dug earth
+	float dist = length(wp - cam_pos);
+	float far = smoothstep(50., 170., dist);
+	float mes = (1. - smoothstep(.40, .52, cliff.g / max(cliff.r, .01))) * step(.3, cliff.r);   // the striped mesa
+	float dune = smoothstep(.40, .50, cliff.g / max(cliff.r, .01)) * smoothstep(.30, .45, cliff.r - cliff.b);
+	vec3 grass = g.rgb * mix(.84, 1.12, band(n1, .5, .10)) * mix(.92, 1.07, band(n2, .52, .05));
+	// bare ground: pebbles and dry cracks up close, ripples where the wind works the sand
+	vec4 gd = texture(rock_tex, wp.xz * .16);
+	float bare = (1. - smoothstep(.2, .6, g.a)) * (1. - far);
+	grass *= 1. + bare * ((gd.b - .5) * .55 - gd.a * mix(.07, .03, dune));
+	grass *= 1. - dune * bare * .13 * band(sin((wp.x * .83 + wp.z * .55) * 2.6 + n2 * 14. + n1 * 20.), .35, .3);
+	// stone: facets that catch the sun one by one, larger ones further away
+	vec3 rn = n;
+	vec2 s1 = stone(wp, rn, mix(.062, .019, step(.5, far)), .85);
+	if (far > 0. && far < 1.) { vec3 r2n = n; vec2 s2 = stone(wp, r2n, .019, .85); vec3 r1n = n; s1 = mix(stone(wp, r1n, .062, .85), s2, far); rn = normalize(mix(r1n, r2n, far)); }
+	vec3 lay = cliff * mix(.95, 1.05, band(fract(wp.y * .11 + n1 * 1.1 + s1.x * .25), .5, .08));
+	lay = mix(lay, mesa(wp.y, (n1 - .5) * 5. + (s1.x - .5) * .5, fwidth(wp.y) * .95), mes);
+	vec3 rock = lay * (.70 + s1.x * .62) * (1. - s1.y * mix(.13, .34, far));
+	// where grass meets stone: a ragged turf lip, a dark undercut below it, and tufts on every ledge
+	float edge = n.y + (s1.x - .5) * .30 + (n2 - .5) * .10;
+	float at_ = mix(.70, .80, max(mes, dune * .6));
+	float steep = band(edge, at_, .018);
+	rock *= mix(1., .58, band(edge, at_ - .10, .05) * step(.3, g.a));
+	float ledge = band(rn.y + (n2 - .5) * .2, .72, .03) * band(n.y, .34, .10) * smoothstep(.15, .5, g.a) * (1. - mes);
+	vec3 c = mix(mix(rock, g.rgb * .78, ledge), grass, steep);
+	n = normalize(mix(rn, n, max(steep, ledge * .8)));
+	float r1 = s1.x;	// dug earth
 	float dn = p.b + (n2 - .5) * .45 * step(.02, p.b);
-	float ds = fract(wp.y * .9 + n2 * .6);
-	vec3 soil = mix(vec3(.20, .095, .055), vec3(.36, .19, .10), band(ds, .5, .05)) * mix(.85, 1.15, band(n3, .55, .05));
-	soil = mix(soil, cliff * .8, band(ds, .86, .03) * .6);
+	// layers that wander, only where a layer is thicker than a pixel, over the same chiselled faces as the rock
+	float ds = fract(wp.y * .21 + n1 * 1.3 + n2 * .35);
+	float thin = 1. - smoothstep(.10, .45, fwidth(wp.y));
+	vec3 soil = mix(vec3(.27, .14, .078), mix(vec3(.21, .10, .058), vec3(.35, .185, .10), band(ds, .5, .10)), thin) * (.72 + s1.x * .56) * (1. - s1.y * .25);
+	soil = mix(soil, cliff * .55, band(s1.x + (n3 - .5) * .5, .74, .04) * .45);
 	c = mix(c, soil, band(dn, .42, .05));
 	// shoreline
 	float wet = 1. - band(wp.y + n2 * .35, .55, .05);
@@ -42,7 +57,10 @@ void fragment() {
 	c *= mix(1., .62, 1. - smoothstep(-1.2, .12, wp.y));
 	// blight
 	float bl = band(p.a + (n2 - .5) * .5 * step(.02, p.a), .42, .04);
-	c = mix(c, mix(vec3(.10, .035, .15), vec3(.24, .06, .28), band(n3 + n1 * .2, .6, .04)), bl);
+	// (withered ground first, then the violet of it, in wide soft pools)
+	vec3 sick = mix(vec3(dot(c, vec3(.33))) * vec3(.62, .50, .60), vec3(.115, .070, .150), .62) * mix(.86, 1.12, smoothstep(.35, .65, n1));
+	sick += vec3(.075, .012, .085) * smoothstep(.52, .70, n2) * .7;
+	c = mix(c, sick, bl);
 	// volcanic ground: dark basalt with molten veins that breathe
 	float vol = (1. - smoothstep(.07, .12, max(cliff.r, max(cliff.g, cliff.b)))) * (1. - band(p.g, .3, .1));
 	float vn = abs(mix(texture(noise_tex, wp.xz * .021 + .31).r, r1, 1. - steep) - .5) + abs(n2 - .5) * .10 + (1. - smoothstep(.50, .62, texture(noise_tex, wp.xz * .0047 + .2).r)) * .06;
@@ -66,7 +84,9 @@ void fragment() {
 	vec3 amb = mix(vec3(.40, .43, .66), vec3(.22, .25, .52), night);
 	amb = mix(amb, mood.rgb * .8 + .1, mood.a * .6);
 	EMISSION = c * amb * (.85 + .25 * n.y);
-	EMISSION += vec3(.9, .1, .75) * bl * band(texture(noise_tex, wp.xz * .16 + vec2(fx_time * .01, 0.)).r, .66, .012) * (1.2 + sin(fx_time * 2. + n1 * 20.));
+	// thin threads that creep and breathe, like something growing under the skin of the ground
+	float th = abs(texture(noise_tex, wp.xz * .045 + vec2(.17, .43)).r - .5) + abs(n2 - .5) * .12;
+	EMISSION += vec3(.62, .10, .72) * bl * (1. - smoothstep(.008, .020, th)) * (.65 + .35 * sin(fx_time * 1.4 + n1 * 22.));
 	EMISSION += (vec3(.55, .07, .02) * (warm - hotv) + vec3(1.25, .50, .09) * hotv) * (.85 + .3 * sin(fx_time * 1.3 + n1 * 30.));
 	ROUGHNESS = 1.;
 }

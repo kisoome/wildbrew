@@ -57,8 +57,8 @@ func go(c_, M_, part: String) -> void:
 		G.ui.show_panel("friend")
 		await G.wait(.3)
 		await c.snap(M, "net_menu")
-	G.ui._open_door("new" if kind == "story" else "sandbox")   # the same buttons a player presses
-	if kind == "story":   # nothing wanders into the test
+	G.ui._open_door("new" if kind in ["story", "saga"] else "sandbox")   # the same buttons a player presses
+	if kind in ["story", "saga"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
 	for i in 100:
@@ -185,6 +185,11 @@ func cast(s: Dictionary, at_: Vector3, times := 1):
 	P.sel = 0
 	P.cds.clear()
 	P.st.clear()
+	var to_: Vector3 = at_ - P.mid()   # look at them, as anyone would
+	P.yaw = atan2(-to_.x, -to_.z)
+	P.pitch = 0.0
+	await M.get_tree().physics_frame
+	await M.get_tree().physics_frame
 	for i in times:
 		P.mana = 9999
 		P.cds.clear()
@@ -255,6 +260,9 @@ func same_mobs(what: String) -> void:
 		elif G.net.gap(a[k][1]) < 90:
 			near += 1
 			far = maxf(far, a[k][1].distance_to(b[k][1]))
+			if a[k][1].distance_to(b[k][1]) > 1.5:
+				var z = G.net.who(k)
+				print(what, ": off: ", a[k], " there ", b[k], " now ", z.global_position if z != null else null, " v ", z.vel if z != null else null)
 	var extra := 0
 	for k in b:
 		extra += int(not a.has(k))
@@ -468,6 +476,118 @@ func sandbox() -> void:
 	await each(D.FORM.keys(), 0)
 
 
+## the seals, the door and stopped time, with two people in the room
+func c_saga(_a) -> Dictionary:
+	var S = M.saga
+	var bo := G.creatures.filter(func(q): return q.kind != "player" and q.boss and not q.dead)
+	return {"lit": S.lit.keys(), "mine": G.seals.keys(), "gate": S.gate_goal, "boss": bo.map(func(q): return [q.kind, q.asleep, q.global_position]), "bar": G.ui.boss_c != null and is_instance_valid(G.ui.boss_c), "open": G.ui.open, "held": M.stop_held, "stopped": M.stopped(), "p": G.player.global_position, "hp": G.player.hp, "joss": S.sellers.joss.t, "quests": G.done.keys()}
+
+
+func c_kill(a):
+	var l := []
+	for q in G.creatures.duplicate():
+		if q.kind == a[0]:
+			G.by = G.net.me
+			l.append([q.nid, q.dead, q.ghost, q.damage(1e8, "fire"), G.net.who(q.nid) == q])
+			G.by = 0
+	return l
+
+
+func c_knock(_a) -> void:
+	M.saga.knock()
+
+
+func c_walk(_a):
+	var p0: Vector3 = G.player.global_position
+	M.auto_in = Vector2(0, -1)
+	await G.wait(.8)
+	M.auto_in = Vector2.ZERO
+	return p0.distance_to(G.player.global_position)
+
+
+func saga() -> void:
+	var S = M.saga
+	G.rules.mobs = true
+	G.rules.hurt = false
+	M.spawn_t = 9e9
+	await ask("rules", [{"mobs": true, "hurt": false}])
+	var q: Dictionary = await ask("saga")
+	ok(absf(q.joss - S.sellers.joss.t) < 3.0, "the merchant is in the same place for both (%.1f s apart)" % absf(q.joss - S.sellers.joss.t))
+	var n := 0
+	for k in ["thornmother", "hoar", "wyrm", "murk"]:
+		var at_: Vector3 = S.lair(k)
+		put(at_ + Vector3(50, 0, 0))
+		await ask("put", [at_ + Vector3(44, 0, 4)])
+		await G.wait(1.6)
+		q = await ask("saga")
+		ok(q.boss.size() == 1 and q.boss[0][0] == k and q.boss[0][1], "%s sleeps on both screens (%s)" % [k, str(q.boss)])
+		if k == "thornmother":
+			await ask("put", [at_ + Vector3(16, 0, 0)])
+			await G.wait(2.0)
+			q = await ask("saga")
+			ok(q.boss.size() == 1 and not q.boss[0][1] and q.bar, "the guest wakes it, both see it wake")
+			ok(S.up.has(k) and not S.up[k].asleep, "awake for the host too")
+		if k in ["thornmother", "murk"]:   # (the wyrm sleeps deep under the sand, where no spell reaches it)
+			print("guest strikes ", k, ": ", await ask("kill", [k]), " / host sees hp ", S.up[k].hp if S.up.has(k) and is_instance_valid(S.up[k]) else -1.0)
+		else:
+			S.up[k].take(1e8, "fire", "", Vector3.ZERO, G.net.me)
+		await G.wait(1.0)
+		n += 1
+		q = await ask("saga")
+		ok(S.count() == n and q.lit.size() == n and k in q.mine and G.seals.has(k), "%s: both get the seal (%d, %s)" % [k, S.count(), str(q.lit)])
+	put(S.door_at() + Vector3(3, 0, 9))
+	await ask("put", [S.door_at() + Vector3(-3, 0, 8)])
+	await G.wait(.6)
+	await ask("knock")
+	await G.wait(5.6)
+	q = await ask("saga")
+	ok(S.master != null and q.gate == 1.0 and q.boss.any(func(z): return z[0] == "nocturne" and not z[1]), "the guest opens the door, he comes out on both sides (%s)" % str(q.boss))
+	await ask("kill", ["nocturne"])
+	await G.wait(9.6)
+	q = await ask("saga")
+	ok("nocturne" in q.mine and G.seals.has("nocturne") and q.gate == 0.0, "both have finished the story")
+	ok(q.open == "ending" and G.ui.open == "ending", "both get a letter (%s, %s)" % [G.ui.open, q.open])
+	G.ui.close()
+	await ask("panel", ["book"])
+	# stopped time
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 5.0}])
+	M.clear_mobs()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -8)])
+	await G.wait(.6)
+	fix()
+	await ask("heal")
+	var free_: float = await ask("walk")
+	ok(free_ > 1.5, "the guest can walk (%.1f m)" % free_)
+	G.sandbox = true
+	await cast(D.leg_spell("timestop"), G.net.rival.mid())
+	await G.wait(1.2)
+	q = await ask("saga")
+	ok(q.held and q.stopped, "time stops for the guest")
+	var stuck: float = await ask("walk")
+	ok(stuck < .3, "and the guest cannot move (%.2f m)" % stuck)
+	var bolt: Dictionary = D.from_parts("fire", "bolt", "giant")
+	var hp0: float = q.hp
+	await cast(bolt, G.net.rival.mid(), 3)
+	await G.wait(1.0)
+	q = await ask("saga")
+	print("in stopped time: guest hp ", hp0, " -> ", q.hp)
+	var low: float = q.hp
+	var h0: int = (await ask("dealt"))[1]
+	for i in 30:   # it heals by itself, so watch closely
+		await G.wait(.25)
+		q = await ask("saga")
+		low = minf(low, q.hp)
+	ok(not q.held and not q.stopped, "time starts again")
+	var h1: int = (await ask("dealt"))[1]
+	ok(low < hp0 and h1 > h0, "everything thrown lands when time returns (%d -> %d, %d hits)" % [int(hp0), int(low), h1 - h0])
+	fix()
+	await ask("heal")
+	free_ = await ask("walk")
+	ok(free_ > 1.5, "and the guest can walk again (%.1f m)" % free_)
+	G.sandbox = false
+
+
 func legends0() -> void:
 	await each(D.LEG.keys().slice(0, 13), 1)
 
@@ -481,7 +601,15 @@ func legends2() -> void:
 
 
 func legends3() -> void:
-	await each(D.LEG.keys().slice(39), 1)
+	await each(D.LEG.keys().slice(39, 46), 1)
+
+
+func legends4() -> void:
+	await each(D.LEG.keys().slice(46), 1)
+
+
+func legends5() -> void:
+	await each(["sparrow", "punch", "feather", "flurry", "swapworld"], 1)
 
 
 func each(l: Array, leg: int) -> void:

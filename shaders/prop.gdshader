@@ -7,14 +7,19 @@ uniform float lod = 0.0;
 uniform float leafy = 0.0;
 uniform float emit = 0.0;
 uniform float rim = .35;
+uniform float rocky = 0.0;   // 1 boulder, 2 mesa rock
 varying vec3 op;
 varying vec4 cu;
 varying float rnd;
+varying vec3 wp;
+varying vec2 io2;
 void vertex() {
 	op = VERTEX;
 	cu = INSTANCE_CUSTOM;
 	vec3 io = MODEL_MATRIX[3].xyz;
 	rnd = h21(floor(io.xz * 1.7));
+	io2 = io.xz;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	float d = distance(io.xz, cam_pos.xz);
 	if (lod < 0. && cu.x > 0.) VERTEX.xz *= mix(1., .35, cu.x);
 	if ((lod > 0. && d > lod) || (lod < 0. && d < -lod)) VERTEX = vec3(0.);
@@ -22,6 +27,19 @@ void vertex() {
 void fragment() {
 	vec3 c = COLOR.rgb * mix(1., mix(.86, 1.13, rnd), step(.5, abs(lod)));
 	float glow = 0.;
+	if (rocky > .5) {
+		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
+		bool moss = COLOR.g > COLOR.r * 1.12 && COLOR.g > COLOR.b * 1.12;
+		vec4 gr = texture(cmap, wuv(io2));
+		vec3 kc = texture(kmap, wuv(io2)).rgb;
+		vec3 n0 = n;
+		vec2 s = stone(wp, n, .11, .55);
+		if (rocky > 1.5) c = mesa(wp.y, (texture(noise_tex, wp.xz * .013).r - .5) * 5., fwidth(wp.y));
+		else c = kc * mix(.92, 1.12, rnd);
+		c *= (.74 + s.x * .54) * (1. - s.y * .14);
+		if (rocky < 1.5 && (moss || n0.y > .80 + (s.x - .5) * .5) && gr.a > .25) { c = gr.rgb * (.8 + s.x * .3); n = n0; }
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.)).xyz);
+	}
 	if (cu.x > .001) {
 		float n = texture(noise_tex, op.xy * .55 + op.zz * .43 + rnd).r;
 		float n2 = texture(noise_tex, op.xz * .8 + op.y * .9 + rnd * 3.).r;

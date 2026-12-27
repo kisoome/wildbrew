@@ -61,8 +61,10 @@ func build(w) -> void:
 	_wilds()
 	_camps()
 	_roads()
+	_far_places()
 	_magic()
 	_lava()
+	_falls()
 
 
 func _home() -> void:
@@ -91,7 +93,7 @@ func _village() -> void:
 	P("well", c, 1.0, .4)
 	for q in [[52, 20, 5, 4], [122, 20, 6, 4], [160, 21, 4, 4], [250, 20, 5, 4], [325, 21, 6, 5], [38, 34, 4, 5], [110, 34, 5, 4], [182, 34, 4, 4], [262, 34, 5, 4], [342, 35, 5, 4]]:
 		var p := ring(c, q[0], q[1])
-		B.cottage(p, face(p, c) + rng.randf_range(-.25, .25), q[2], q[3])
+		B.cottage(p, face(p, c) + rng.randf_range(-.25, .25), q[2], q[3], Color(0, 0, 0, 0), 0.0, 2 if int(q[0]) in [52, 160, 325, 110, 262] else 1)
 		var sd := (p - c).normalized().cross(Vector3.UP)
 		P(["barrel", "crate", "haybale", "barrel"][rng.randi() % 4], p + sd * (q[2] * .5 + 1.3) + (c - p).normalized() * 1.5, 1.0, rng.randf() * TAU)
 		if rng.randf() < .7:
@@ -115,6 +117,14 @@ func _village() -> void:
 		if [17, 87, 210, 290].all(func(q): return absf(wrapf(a - q, -180, 180)) > 8):
 			P("fence", ring(c, a, 43), 1.0, -a * D3 + PI / 2)
 	P("sign", ring(c, 203, 40), 1.0, 2.4)
+	for q in [[78, 14, "stall_0"], [195, 13, "stall_1"], [330, 14, "stall_1"]]:
+		P(q[2], ring(c, q[0], q[1]), 1.0, face(ring(c, q[0], q[1]), c))
+	for a in [17, 87, 210, 290]:   # a gate with flags at every road
+		for e in [-6, 6]:
+			P("banner", ring(c, a + e, 43), 1.0, face(ring(c, a, 43), c))
+	for a in [62, 150, 240, 345]:
+		P("pots", ring(c, a, 17.5), 1.0, rng.randf() * TAU)
+	P("owl", ring(c, 215, 37), .9, face(ring(c, 215, 37), c) + PI)
 	P("campfire", ring(c, 100, 9), 1.0)
 	light(ring(c, 100, 9) + Vector3(0, 1.0, 0), Color("ff9a4a"), 9)
 
@@ -135,6 +145,16 @@ func _castle() -> void:
 	for i in 8:
 		P("tomb", ring(c, 100, 32) + Vector3(-9 + (i % 4) * 3.2, 0, (i / 4) * 3.4), 1.0, rng.randf_range(-.2, .2))
 	W.add_chest(ring(c, 268, 9), 3)
+	B.tower(ring(c, 215, 17), 2.6, 30, false, true)   # two spires still have their roofs
+	B.tower(ring(c, 300, 14), 2.2, 24, false, true)
+	B.arch(ring(c, 96, 23), face(ring(c, 96, 23), c), 6.0, 5.0)
+	B.arch(ring(c, 96, 33), face(ring(c, 96, 33), c), 5.0, 3.6)
+	for a in [84, 108]:
+		P("knight", ring(c, a, 29), .75, face(ring(c, a, 29), ring(c, 96, 60)))
+		P("banner", ring(c, a, 21), 1.5, face(ring(c, a, 21), ring(c, 96, 60)))
+	for a in [60, 160, 240]:
+		P("brazier", ring(c, a, 13), 1.2)
+		light(ring(c, a, 13) + Vector3(0, 2.2, 0), Color("ff9a4a"), 10)
 
 
 func _wilds() -> void:
@@ -258,7 +278,7 @@ func _camps() -> void:
 		for k in 5:
 			P(["crate", "barrel", "log"][k % 3], ring(c, k * 72 + 11, 4.8 + k * .9), 1.0, rng.randf() * TAU)
 		W.add_chest(ring(c, 330 + i * 20, 5), 2 + i % 2)
-		W.camps.append({"p": c, "k": [["skeleton", "gloop"], ["shroom", "shroom"], ["imp", "skeleton"], ["skeleton", "wraith"]][i], "day": -1})
+		W.camps.append({"p": c, "k": [["grub", "grub", "shaman"], ["grub", "shaman", "troll"], ["squire", "skeleton", "skeleton"], ["skeleton", "scorpion", "sentry"]][i], "day": -1})
 		i += 1
 
 
@@ -343,3 +363,286 @@ func _lava() -> void:
 		l.position = m.position + Vector3(0, 7, 0)
 		l.distance_fade_enabled = true; l.distance_fade_begin = 260; l.distance_fade_length = 60
 		W.add_child(l)
+
+
+func fire_bowl(p: Vector3, s := 1.0) -> void:
+	P("brazier", p, s)
+	light(T.at(p) + Vector3(0, 2.0 * s, 0), Color("ff9a4a"), 10 * s)
+
+
+func toro(p: Vector3, s := 1.0) -> void:
+	P("toro", p, s, rng.randi() % 4 * PI / 2)
+	light(T.at(p) + Vector3(0, 1.8 * s, 0), Color("ffc070"), 8, true)
+
+
+## the places further out: every one of them visible from somewhere else
+func _far_places() -> void:
+	# ---- a rest for travellers, with a bull's head on the roof
+	var c := pad("stable")
+	var to := face(c, at(130, 60))
+	W.add_prop("beast_tent", c - Vector3(0, .25, 0), 1.55, to)
+	for a in range(0, 360, 15):
+		if absf(wrapf(a - 0, -180, 180)) > 22:
+			var q := c + Vector3(sin(to + a * D3), 0, cos(to + a * D3)) * 9.0
+			W.solid(q, 1.2, 4.0)
+	P("rug", c + Vector3(0, 0, 0), 1.6, to)
+	light(c + Vector3(0, 4.5, 0), Color("ffb860"), 15)
+	for e in [-1, 1]:
+		var s = Vector3(cos(to), 0, -sin(to)) * e
+		var f := Vector3(sin(to), 0, cos(to))
+		P("banner", c + f * 13 + s * 6, 1.2, to)
+		lamp(c + f * 15 + s * 4)
+		for i in 5:
+			P("fence", c + s * (13 + i * 1.9) + f * 6, 1.0, to)
+			P("fence", c + s * (13 + i * 1.9) - f * 4, 1.0, to)
+		for i in 3:
+			P("haybale", c + s * (14 + i * 2.2) + f * (-2 + i), 1.0, rng.randf() * TAU)
+		P("barrel", c + f * 11 + s * 8.5); P("crate", c + f * 10 + s * 9.6, 1.0, .4)
+	P("stall_1", c + Vector3(sin(to - .75), 0, cos(to - .75)) * 15, 1.0, to - .4)
+	W.spots["stable"] = T.at(c + Vector3(sin(to), 0, cos(to)) * 14)
+	# ---- the bazaar in the red canyon
+	c = pad("bazaar")
+	P("fountain", c, 1.0)
+	for i in 8:
+		var a := i * 45.0 + 12
+		var p := ring(c, a, 13.5)
+		if i % 4 == 3:
+			B.arch(ring(c, a, 21), face(p, c), 4.6, 3.2, Color(1.5, .92, .56))
+			for e in [-9, 9]:
+				P("banner", ring(c, a + e, 23), 1.1, face(p, c))
+			continue
+		P(["stall_0", "stall_1", "stall"][i % 3] if i % 3 < 2 else "stall_0", p, 1.05, face(p, c))
+		P("rug", ring(c, a + 9, 9.6), 1.0, face(p, c))
+		P("pots", ring(c, a + 17, 14), 1.0, rng.randf() * TAU)
+		lamp(ring(c, a + 21, 11))
+	for q in [[35, 22], [120, 23], [255, 24], [300, 22]]:
+		var p := ring(c, q[0], q[1])
+		B.cottage(p, face(p, c), 5, 4, Color(1.5, .85, .5, 1), 0.0, 1 + int(q[0]) % 2)
+	W.spots["bazaar"] = ring(c, 60, 7)
+	# ---- the giant who sat down
+	c = pad("colossus")
+	W.add_prop("colossus", c - Vector3(0, 2.0, 0) + Vector3(6, 0, 4), 2.3, face(c + Vector3(6, 0, 4), c - Vector3(20, 0, 6)))
+	W.add_prop("colossus_hand", T.at(c + Vector3(-13, 0, 14)) - Vector3(0, .9, 0), 2.0, 2.2)
+	for i in 7:
+		P("pillar_b" if i % 2 else "pillar", ring(c, 110 + i * 31, 23), 1.5, rng.randf() * TAU)
+	W.add_chest(ring(c, 60, 14), 3)
+	# ---- the abbey the forest took back
+	c = pad("abbey")
+	B.hall(c, .4, 5, 8, 4.0, 7.0, Color(.80, .92, .84), .22, true)
+	var ab := Basis(Vector3.UP, .4)
+	B.arch(T.at(c + ab * Vector3(0, 0, 21)), .4, 5.0, 5.4, Color(.80, .92, .84))
+	for e in [-1, 1]:
+		P("owl", c + ab * Vector3(e * 6, 0, 22), 1.2, .4)
+		for i in 4:
+			toro(c + ab * Vector3(e * 12.5, 0, 14 - i * 8))
+	P("statue", c + ab * Vector3(0, 0, -11), 1.6, .4)
+	W.add_chest(c + ab * Vector3(0, 0, -8), 3)
+	# ---- the aqueduct that still carries water to nobody
+	var e_: Vector3 = B.aqueduct(at(92, 206), at(196, 288), maxf(at(140, 244).y, at(92, 206).y) + 11.0, Color(1.0, .98, .92))
+	W.spots["aqueduct"] = at(150, 236)
+	_ribbon([e_, e_ + Vector3(1.6, -.4, 1.3), e_ + Vector3(2.6, -4, 2.1), Vector3(e_.x + 3.1, T.h(e_.x + 3.1, e_.z + 2.6), e_.z + 2.6)], 2.4)
+	# ---- the lighthouse
+	c = pad("lighthouse")
+	B.tower(c, 3.6, 40, false, true, Color(1.35, 1.32, 1.25), Color(1.2, .5, .5), Color(1.45, .42, .34))
+	W.beacon = _beacon(c + Vector3(0, 19.0, 0))
+	B.cottage(ring(c, 200, 10), face(ring(c, 200, 10), c), 4, 4, Color(1.2, .5, .5, 1))
+	var dk := ring(c, 120, 12)
+	for k in 30:
+		if T.h(dk.x, dk.z) < 1.0:
+			break
+		dk += Vector3(cos(120 * D3), 0, sin(120 * D3))
+	B.dock(Vector3(dk.x, 1.0, dk.z), Vector3(cos(120 * D3), 0, sin(120 * D3)), 15)
+	W.add_prop("boat", Vector3(dk.x, .05, dk.z) + Vector3(cos(95 * D3), 0, sin(95 * D3)) * 9, 1.2, 1.0)
+	P("barrel", ring(c, 170, 7)); P("crate", ring(c, 176, 7.6), 1.0, .4); lamp(ring(c, 150, 7))
+	W.add_chest(ring(c, 30, 6), 2)
+	# ---- the observatory, and its machine of stars
+	c = pad("observatory")
+	B.tower(ring(c, 270, 9), 5.4, 22, false, true, Color(1.05, 1.1, 1.3), Color(.5, .5, 1.4))
+	W.add_prop("orrery", ring(c, 60, 6) - Vector3(0, .1, 0), 1.7, .5)
+	light(ring(c, 60, 6) + Vector3(0, 6, 0), Color("ffd890"), 14)
+	for a in [20, 100, 160]:
+		toro(ring(c, a, 13), 1.2)
+	W.add_chest(ring(c, 270, 4), 3)
+	# ---- the elder ring
+	c = pad("elderstone")
+	W.add_prop("moon_gate", ring(c, 270, 18) - Vector3(0, .2, 0), 1.9, face(ring(c, 270, 18), c))
+	light(ring(c, 270, 18) + Vector3(0, 6, 0), Color("9ad8ff"), 14)
+	for i in 9:
+		if i != 6:
+			P("menhir", ring(c, i * 40 + 30, 19.5), rng.randf_range(1.2, 1.9), face(ring(c, i * 40 + 30, 19.5), c))
+	for a in [60, 120]:
+		P("owl", ring(c, a, 22), 1.3, face(ring(c, a, 22), c))
+	# ---- the hall under the bog
+	c = pad("sunkenhall")
+	B.hall(c + Vector3(0, -1.0, 0), 1.1, 6, 6, 5.2, 8.5, Color(.62, .78, .62), .35)
+	for i in 6:
+		toro(ring(c, i * 60, 20), 1.1)
+	W.add_chest(ring(c, 200, 17), 3)
+	# ---- bones of the first dragon
+	c = pad("drakespine")
+	W.add_prop("dragon_skull", ring(c, 90, 15) - Vector3(0, 1.0, 0), 2.6, 0.0)
+	for i in 8:
+		var p := c + Vector3(sin(i * .5) * 3.0, 0, 3 - i * 5.0)
+		W.add_prop("dragon_rib", T.at(p) - Vector3(0, .8 + i * .1, 0), 1.45 - absf(i - 2.5) * .15, sin(i * .5) * .2)
+	W.add_chest(ring(c, 270, 8), 3)
+	# ---- the ring of oaths
+	c = pad("arena")
+	for i in 14:
+		var a := i * 360.0 / 14
+		var p := ring(c, a, 27)
+		if i % 5 != 3:
+			B.arch(p, face(p, c), 5.6, 4.4 if i % 3 else 7.0, Color(1.06, .98, .86))
+	for i in 4:
+		fire_bowl(ring(c, i * 90 + 45, 21), 1.5)
+		P("banner", ring(c, i * 90 + 20, 22.5), 1.4, face(ring(c, i * 90 + 20, 22.5), c))
+	W.spots["arena"] = c
+	# ---- gates for the wind, and a balloon that likes it here
+	c = pad("windgate")
+	var g0 := at(-62, 34)
+	for i in 4:
+		var p = T.at(c + (g0 - c).normalized() * (i * 7.0 - 3))
+		W.add_prop("wind_gate", p - Vector3(0, .1, 0), 1.35 - i * .12, face(p, g0))
+	W.add_prop("balloon", ring(c, 120, 11) + Vector3(0, .6, 0), 1.5, .4)
+	P("tent", ring(c, 160, 12), 1.0, face(ring(c, 160, 12), c)); P("campfire", ring(c, 140, 7), 1.0)
+	light(ring(c, 140, 7) + Vector3(0, 1, 0), Color("ff9a4a"), 9)
+	# ---- smugglers
+	c = pad("shellcove")
+	for a in [40, 130, 250]:
+		P("tent", ring(c, a, 9), 1.0, face(ring(c, a, 9), c))
+	for i in 8:
+		P(["crate", "barrel", "pots", "crate"][i % 4], ring(c, i * 45 + 9, 5.5 + i % 3), 1.0, rng.randf() * TAU)
+	P("boat", ring(c, 200, 13), 1.2, 1.2); P("campfire", c, 1.0); light(c + Vector3(0, 1, 0), Color("ff9a4a"), 10)
+	W.add_chest(ring(c, 85, 5), 3)
+	# ---- people of the tall trees
+	c = pad("tribe")
+	for i in 6:
+		var p := ring(c, i * 60 + 10, 16)
+		B.cottage(p, face(p, c), 4, 4, Color(.75, 1.05, .45, 1), 2.6 + (i % 3) * .9)
+	for i in 6:
+		P("totem", ring(c, i * 60 + 40, 11), 1.3 + (i % 2) * .4, face(ring(c, i * 60 + 40, 11), c))
+	fire_bowl(c, 1.8)
+	W.spots["tribe"] = ring(c, 30, 6)
+	# ---- Capwell, where the houses grow
+	c = pad("campfire6")
+	for q in [[10, 10, 1.1], [85, 11, 1.35], [165, 10, .95], [240, 11, 1.2], [310, 10, .85]]:
+		var p := ring(c, q[0], q[1])
+		W.add_prop("mush_house", p - Vector3(0, .1, 0), q[2], face(p, c))
+		light(p + (c - p).normalized() * 2.5 + Vector3(0, 2.2, 0), Color("ffc070"), 8, true)
+	P("campfire", c, 1.0); light(c + Vector3(0, 1, 0), Color("ff9a4a"), 9)
+	for i in 6:
+		P("mushtree", ring(c, i * 60 + 45, 17), .8 + (i % 3) * .2, rng.randf() * TAU)
+	W.spots["capwell"] = ring(c, 60, 5)
+	for n in ["campfire5", "campfire7"]:   # places where carts stop for the night
+		c = pad(n)
+		P("campfire", c, 1.0); light(c + Vector3(0, 1, 0), Color("ff9a4a"), 9)
+		P("log", c + Vector3(2.6, 0, 0), 1.0, PI / 2); P("log", c + Vector3(-1, 0, 2.6), 1.0, .2)
+		P("tent", ring(c, 250, 7), 1.0, face(ring(c, 250, 7), c)); lamp(ring(c, 30, 7)); P("sign", ring(c, 60, 9), 1.0, 1.0)
+	# ---- the Last Door
+	c = pad("lastdoor")
+	var dp := ring(c, 270, 15)
+	W.door = W.add_prop("seal_door", dp - Vector3(0, .3, 0), 1.9, face(dp, c))
+	W.spots["lastdoor"] = c
+	for x in range(-9, 10, 2):
+		W.solid(dp + Vector3(x * 1.35, 0, 0), 1.7, 12.0)
+	for e in [-1, 1]:
+		for i in 3:
+			P("knight", c + Vector3(e * 13, 0, -6 + i * 10), 1.05, -e * PI / 2)
+			fire_bowl(c + Vector3(e * 9.5, 0, -11 + i * 10), 1.5)
+	for i in 4:
+		var p = T.at(c + Vector3(-6 + i * 4.0, 0, -9))
+		P("obelisk", p, .8, 0)
+		W.seals.append(p + Vector3(0, 4.6, 0))
+
+
+## a strip of falling water along these points
+func _ribbon(pts: Array, wide: float) -> void:
+	var cv := []
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[maxi(0, i - 1)]
+		var n: Vector3 = pts[mini(pts.size() - 1, i + 2)]
+		var k := maxi(2, int((pts[i + 1] - pts[i]).length() / .8))
+		for j in k:
+			cv.append(pts[i].cubic_interpolate(pts[i + 1], a, n, float(j) / k))
+	cv.append(pts[-1])
+	var flat: Vector3 = pts[-1] - pts[0]
+	flat.y = 0
+	var sd := flat.normalized().cross(Vector3.UP) if flat.length() > .1 else Vector3.RIGHT
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var l := 0.0
+	for i in cv.size():
+		if i > 0:
+			l += (cv[i] - cv[i - 1]).length()
+		var tan_: Vector3 = (cv[mini(i + 1, cv.size() - 1)] - cv[maxi(i - 1, 0)]).normalized()
+		var nn := sd.cross(tan_).normalized()
+		if nn.y < 0:
+			nn = -nn
+		var w := wide * (1.0 + .35 * i / cv.size())
+		for x in 7:
+			var u := x / 6.0
+			st.set_uv(Vector2(u, l))
+			st.set_normal(nn)
+			st.add_vertex(cv[i] + sd * (u - .5) * w + nn * (.35 - .5 * (u * 2 - 1) * (u * 2 - 1)))
+	for i in cv.size() - 1:
+		for x in 6:
+			var q := i * 7 + x
+			for v in [q, q + 1, q + 7, q + 1, q + 8, q + 7]:
+				st.add_index(v)
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = G.shader_mat("falls", {"len": l})
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	W.add_child(m)
+	W.falls.append(pts[-1])
+	var au := AudioStreamPlayer3D.new()
+	au.stream = Sfx.stream("falls")
+	au.unit_size = 9.0
+	au.max_distance = 110.0
+	au.volume_db = -7.0
+	au.bus = "Nature"
+	au.autoplay = true
+	W.add_child(au)
+	au.position = pts[-1]
+
+
+func _falls() -> void:
+	for q in T.info.falls:
+		var u := Vector3(q[2], 0, q[3])
+		var foot := Vector3(q[0], 0, q[1])
+		var pts := []
+		var y0: float = -1e9
+		for i in range(-3, 17):   # up from the pool until the land goes flat
+			var p := foot + u * (i * 2.0)
+			var y: float = maxf(T.h(p.x, p.z), .1) + .7
+			y0 = maxf(y0, y)
+			pts.append(Vector3(p.x, y0, p.z))
+		while pts.size() > 5 and pts[-1].y - pts[-2].y < .5 and pts[-2].y - pts[-3].y < .5:
+			pts.pop_back()
+		while pts.size() > 5 and pts[1].y < 1.4:
+			pts.pop_front()
+		pts.reverse()
+		_ribbon(pts, 12.0)
+
+
+func _beacon(p: Vector3) -> Node3D:
+	var n: Node3D = W._static("lens", p, 0, 1.2)
+	var l := light(Vector3.ZERO, Color("ffe6a0"), 26, true, 3.0)
+	W.remove_child(l)
+	n.add_child(l)
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 9.0; cm.bottom_radius = .5; cm.height = 120.0; cm.cap_top = false; cm.cap_bottom = false; cm.radial_segments = 20
+	m.mesh = cm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sm.albedo_color = Color(1, .85, .5, .0)
+	m.material_override = sm
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.rotation.x = PI / 2
+	m.position = Vector3(0, 0, 60)
+	n.add_child(m)
+	n.set_meta("beam", sm)
+	return n

@@ -229,8 +229,10 @@ func quests(M) -> void:
 	put(it.p + Vector3(.8, 0, 0))
 	await G.wait(1.2)
 	C.ok(it.n != null, "and can be seen up close")
-	M.use()
-	await G.wait(.8)
+	for i in 4:   # something else may grow right beside it
+		if it.on:
+			M.use()
+			await G.wait(.8)
 	C.ok(not it.on and G.bag.get("moonflower", 0) > 0, "picking works")
 	var got: int = G.life.active("p1").got if G.life.active("p1") else 9
 	C.ok(got > 0, "the quest noticed: %d" % got)

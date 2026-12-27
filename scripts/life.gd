@@ -3,17 +3,17 @@ extends Node
 
 # [kind, fewest, most, how common, 0 any time / 1 day / 2 night]
 const HERD := {
-	"meadow": [["deer", 2, 3, 3, 0], ["rabbit", 2, 4, 4, 0], ["bird", 3, 6, 5, 1], ["fox", 1, 1, 2, 0], ["moth", 2, 4, 2, 1], ["fireflies", 2, 3, 5, 2]],
-	"forest": [["deer", 1, 3, 4, 0], ["fox", 1, 2, 2, 0], ["bird", 2, 5, 4, 1], ["boar", 1, 2, 3, 0], ["rabbit", 1, 3, 2, 0], ["fireflies", 2, 4, 6, 2]],
-	"autumn": [["fox", 1, 2, 4, 0], ["deer", 2, 3, 3, 0], ["bird", 3, 5, 3, 1], ["boar", 1, 3, 3, 0], ["moth", 2, 3, 2, 2]],
-	"peaks": [["rabbit", 2, 4, 4, 0], ["deer", 1, 2, 2, 0], ["bird", 2, 4, 2, 1]],
-	"volcano": [["lizard", 1, 3, 3, 0]], "canyon": [["lizard", 1, 3, 4, 0], ["bird", 2, 4, 2, 1]],
-	"lake": [["frog", 1, 3, 3, 0], ["crab", 2, 4, 4, 0], ["bird", 3, 6, 3, 1], ["fireflies", 2, 3, 3, 2]],
-	"swamp": [["frog", 2, 5, 5, 0], ["moth", 2, 4, 2, 0], ["fireflies", 2, 5, 6, 2]],
-	"desert": [["lizard", 1, 3, 4, 0], ["bird", 2, 3, 1, 1]],
-	"jungle": [["bird", 3, 7, 4, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["moth", 2, 5, 3, 0], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
+	"meadow": [["deer", 2, 3, 3, 0], ["rabbit", 2, 4, 4, 0], ["bird", 3, 6, 4, 1], ["fox", 1, 1, 2, 0], ["sheep", 3, 6, 5, 0], ["butterfly", 4, 8, 6, 1], ["fireflies", 2, 3, 5, 2], ["tortoise", 1, 1, 1, 0]],
+	"forest": [["deer", 1, 3, 4, 0], ["fox", 1, 2, 2, 0], ["bird", 2, 5, 4, 1], ["boar", 1, 2, 3, 0], ["rabbit", 1, 3, 2, 0], ["butterfly", 3, 6, 3, 1], ["fireflies", 2, 4, 6, 2], ["tortoise", 1, 1, 1, 0]],
+	"autumn": [["fox", 1, 2, 4, 0], ["deer", 2, 3, 3, 0], ["bird", 3, 5, 3, 1], ["boar", 1, 3, 3, 0], ["sheep", 2, 5, 2, 0], ["butterfly", 3, 6, 3, 1], ["moth", 2, 3, 2, 2]],
+	"peaks": [["rabbit", 2, 4, 2, 0], ["deer", 1, 2, 2, 0], ["bird", 2, 4, 2, 1], ["penguin", 4, 8, 6, 0], ["ram", 1, 2, 3, 0]],
+	"volcano": [["lizard", 1, 3, 3, 0]], "canyon": [["lizard", 1, 3, 4, 0], ["bird", 2, 4, 2, 1], ["ram", 1, 3, 2, 0], ["camel", 1, 3, 2, 0]],
+	"lake": [["frog", 1, 3, 3, 0], ["crab", 2, 4, 4, 0], ["heron", 2, 5, 5, 0], ["bird", 3, 6, 2, 1], ["butterfly", 3, 6, 2, 1], ["fireflies", 2, 3, 3, 2]],
+	"swamp": [["frog", 2, 5, 5, 0], ["heron", 1, 3, 3, 0], ["moth", 2, 4, 2, 0], ["fireflies", 2, 5, 6, 2]],
+	"desert": [["lizard", 1, 3, 4, 0], ["camel", 2, 5, 5, 0], ["bird", 2, 3, 1, 1]],
+	"jungle": [["bird", 3, 7, 5, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["butterfly", 4, 9, 6, 1], ["moth", 2, 5, 2, 2], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
 }
-const PLACES := {"home": "Your hut", "village": "Thistledown", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree"}
+const PLACES := {"home": "Your hut", "village": "Thistledown", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door"}
 
 # id: [name, where, magic, look, chatter]
 const FOLK := {
@@ -28,6 +28,14 @@ const FOLK := {
 	"ulla": ["Ulla Frost", "igloos", "ice", {"skin": 1, "hair": 1, "hairc": 7, "robe": 1, "cape": 7, "scarf": 2, "hat": 1, "hatc": 0, "eye": 1}, ["Cold? This is the warm season.", "Never lick the crystals. Again."]],
 	"marrow": ["Marrow Fen", "stilts", "poison", {"skin": 6, "hair": 0, "hairc": 9, "robe": 3, "cape": 10, "scarf": 3, "hat": 2, "hatc": 3, "eye": 3, "beard": 1}, ["The bog gives, the bog takes, the bog mostly takes boots.", "That sound? That's just the house, breathing."]],
 	"pell": ["Old Pell", "docks", "water", {"skin": 4, "hair": 3, "hairc": 4, "robe": 1, "cape": 11, "scarf": 9, "hat": 4, "hatc": 9, "beard": 2, "eye": 2}, ["Caught one this big once. Let it go. It had a name.", "Boats are just houses that changed their minds."]],
+	"jory": ["Jory Hale", "stable", "wind", {"skin": 3, "hair": 2, "hairc": 3, "robe": 3, "cape": 9, "scarf": 2, "hat": 4, "hatc": 11, "eye": 3}, ["Never stand behind a ram. Or in front of one. Beside is also bad.", "Joss's camel ate my hat. I have decided to respect it.", "If you see a wagon with a purple roof, wave. He gives discounts for waving. He doesn't, but wave."]],
+	"zafira": ["Zafira Sandglass", "bazaar", "time", {"skin": 4, "hair": 1, "hairc": 1, "robe": 2, "cape": 4, "scarf": 7, "hat": 1, "hatc": 2, "eye": 5}, ["I sell hours. Slightly used.", "The dunes sing because something under them is humming along.", "You are early. Or I am. One of us will be on time tomorrow."]],
+	"orla": ["Sister Orla", "abbey", "light", {"skin": 1, "hair": 4, "hairc": 4, "robe": 7, "cape": 7, "scarf": 9, "hat": 3, "hatc": 7, "specs": 1, "eye": 1}, ["The roof fell in, so we took up stargazing.", "A knight knelt down in the Ring of Oaths and nobody told him he could stop.", "The trees come to the evening service. They're very quiet. Lovely posture."]],
+	"maren": ["Keeper Maren", "lighthouse", "water", {"skin": 5, "hair": 3, "hairc": 7, "robe": 1, "cape": 6, "scarf": 4, "hat": 4, "hatc": 1, "beard": 1, "eye": 0}, ["The light isn't for ships. There are no ships. It's for whatever is down there, so it knows we know.", "Eleven years alone. Well. Me and the gulls. Well. Alone.", "That whale goes over every day. I ring the bell. It has never once rung back."]],
+	"ivo": ["Ivo Parallax", "windgate", "arcane", {"skin": 2, "hair": 0, "hairc": 2, "robe": 5, "cape": 1, "scarf": 7, "hat": 1, "hatc": 5, "specs": 1, "beard": 2, "eye": 4}, ["I had an observatory. Then winter moved in. Literally. He's twelve metres tall.", "The stars are only holes in the dark, and somebody is looking through one of them.", "Captain Pomme lands here when the wind is polite."]],
+	"bess": ["Bess Barnacle", "shellcove", "metal", {"skin": 6, "hair": 3, "hairc": 5, "robe": 6, "cape": 2, "scarf": 2, "hat": 5, "eye": 6}, ["We're not smugglers. We're surprise importers.", "If a lantern in the bog blinks at you, it isn't a lantern.", "Hush was here last night. Bought a crate of nothing. Paid double."]],
+	"ketu": ["Ketu Tallroot", "tribe", "nature", {"skin": 5, "hair": 4, "hairc": 9, "robe": 3, "cape": 4, "scarf": 3, "hat": 3, "hatc": 4, "eye": 3}, ["We don't live in the trees. The trees live with us. They pay rent in fruit.", "Step where the frogs step. Not on the frogs.", "Snapdragons only bite people who walk like food."]],
+	"button": ["Button", "capwell", "poison", {"skin": 1, "hair": 2, "hairc": 6, "robe": 8, "cape": 2, "scarf": 7, "hat": 2, "hatc": 2, "eye": 6}, ["My house is still growing. I'm getting a second bathroom in spring!", "Don't eat the walls. Everyone asks. Don't.", "Mother Murk used to come to tea. Then she ate the table. And tea."]],
 }
 
 # giver: [ {id, kind, what, need, gold, text, say, gives, at, story} ... ] in the order they are asked
@@ -38,6 +46,8 @@ const ASK := {
 		{"id": "m3", "kind": "brew", "what": "legend", "need": 1, "gold": 120, "text": "Brew a legendary spell", "story": 1, "hint": true, "gives": "clocksnail", "say": "Some recipes were never written down, because the people who found them were on fire at the time. Three ingredients in the right company. I'll tell you one. Brew any of them and show me the smoke."},
 		{"id": "m4", "kind": "cleanse", "what": "any", "need": 3, "gold": 300, "text": "Cleanse the remaining hearts", "story": 1, "gives": "phoenixplume dragonscale", "say": "Three left. The peak, the mesa, the bog and the grove: you know which you've done. Take warm socks to at least one of them."},
 		{"id": "m5", "kind": "boss", "what": "dragon", "need": 1, "gold": 600, "text": "Face Cindermaw on Mount Cinder", "at": "volcano", "story": 1, "gives": "phoenixplume phoenixplume starshard starshard", "say": "The hearts were feeding something. It lives in the mountain, it is very old, and now it is hungry. I'd come with you, but I have a cough."},
+		{"id": "m6", "kind": "seal", "what": "any", "need": 4, "gold": 900, "text": "Break the four seals of the Last Door", "story": 1, "gives": "starshard starshard voidpearl", "say": "Now the real matter. The one who expelled you, Orrin Nocturne, founded the Academy, and one day he shut himself behind the Last Door so nothing would ever change again. Four terrors hold it closed: in the Elder Ring, the Frozen Observatory, under the Sitting Giant, and in the Drowned Hall. Any order. Bring lunch."},
+		{"id": "m7", "kind": "boss", "what": "nocturne", "need": 1, "gold": 1500, "text": "Open the Last Door and face the First Headmaster", "at": "lastdoor", "story": 1, "gives": "phoenixplume starshard voidpearl", "say": "I heard it from here, you know. The door. It sits north of the Fallen Keep, with its lamps lit. He was my teacher, once. He isn't wicked, he is only very, very sure. Go and change his mind. Loudly."},
 	],
 	"pippa": [
 		{"id": "p1", "kind": "gather", "what": "moonflower", "need": 3, "gold": 40, "text": "Pick 3 Moonflowers", "say": "Moonflowers! They like the dark of Rootwood and the edge of the lake. Three of them and I can finally sleep. Or stop sleeping. One of the two.", "gives": "honeycomb honeycomb"},
@@ -83,6 +93,38 @@ const ASK := {
 	"pell": [
 		{"id": "o1", "kind": "catch", "what": "crab", "need": 3, "gold": 60, "text": "Catch 3 Sidesteppers", "say": "Crabs have been at my nets. Catch three along the shore and give them a talking-to. They run sideways, so you should too.", "gives": "tidecoral clocksnail"},
 		{"id": "o2", "kind": "slay", "what": "boar", "need": 3, "gold": 80, "text": "Deal with 3 Bristlebacks", "say": "Boars ate the boat. Not the food on the boat. The boat. Rootwood's full of them. Three fewer would be neighbourly.", "gives": "tusk tusk"},
+	],
+	"jory": [
+		{"id": "j1", "kind": "slay", "what": "grub", "need": 5, "gold": 60, "text": "Chase off 5 Snagglers", "say": "Snagglers have been at the feed again. Little green fellows, big sticks, no manners. Five fewer and the horses might come back. We had horses.", "gives": "tusk rumblestone"},
+		{"id": "j2", "kind": "slay", "what": "ram", "need": 2, "gold": 110, "text": "Bring down 2 Thunder Rams", "at": "mesa", "say": "The rams up on the mesa have learned lightning, and now they're unbearable. Two of them. Stay out of the straight line between it and anywhere.", "hint_id": "zeus", "gives": "stormquartz stormquartz cloudpuff"},
+	],
+	"zafira": [
+		{"id": "z1", "kind": "slay", "what": "shark", "need": 3, "gold": 100, "text": "Hunt 3 Dune Sharks", "say": "There are fins in my desert. I did not order fins. Three of them, please. Let them jump, then argue.", "gives": "desertrose desertrose tusk"},
+		{"id": "z2", "kind": "slay", "what": "sentry", "need": 2, "gold": 160, "text": "Switch off 2 Runekeepers", "at": "mesa", "say": "The old machines on the red cliffs are still guarding a gate that fell down before my grandmother was born. When the light on you stops moving, you should start.", "hint_id": "timestop", "gives": "clocksnail clocksnail goldleaf"},
+	],
+	"orla": [
+		{"id": "r1", "kind": "gather", "what": "moonflower", "need": 3, "gold": 60, "text": "Bring 3 Moonflowers to the abbey", "say": "We leave moonflowers for the ones who don't come back. Three would do. They like the dark.", "gives": "sunpetal honeycomb"},
+		{"id": "r2", "kind": "boss", "what": "vesper", "need": 1, "gold": 400, "text": "Relieve Sir Vesper in the Ring of Oaths", "at": "arena", "say": "There's a knight in the Ring of Oaths, east of here. He swore to kneel until his king returned, and the king didn't. He will not let you pass kindly. Please tell him he can stop.", "hint_id": "cutter", "gives": "goldleaf goldleaf starshard"},
+	],
+	"maren": [
+		{"id": "k1", "kind": "slay", "what": "lurker", "need": 3, "gold": 110, "text": "Put out 3 Lantern Maws", "at": "docks", "say": "Something in the shallows has been copying my light. Badly. Three of them. Hit them while the mouth is open, that's most of the time.", "gives": "tidecoral voidpearl"},
+		{"id": "k2", "kind": "catch", "what": "fish", "need": 5, "gold": 90, "text": "Catch 5 Silverfins", "say": "I'd like fish for supper. I'd like five, because I'd like it to be a party. You could stay.", "gives": "silverfin tidecoral dewbell"},
+	],
+	"ivo": [
+		{"id": "i1", "kind": "slay", "what": "sprite", "need": 4, "gold": 100, "text": "Shatter 4 Frost Sprites", "at": "peak", "say": "Before the big one there were small ones. Frost Sprites, at the windows, laughing. Four, if you're passing the Frostcrown.", "gives": "frostfern cloudpuff"},
+		{"id": "i2", "kind": "boss", "what": "hoar", "need": 1, "gold": 500, "text": "Take the Frozen Observatory back from Old Hoar", "at": "observatory", "say": "His name is Old Hoar, and he's asleep against my telescope. Two hundred years of notes under there. If he wakes, and he will, keep moving. Fire is good. More fire is better.", "hint_id": "supernova", "gives": "starshard starshard"},
+	],
+	"bess": [
+		{"id": "b1", "kind": "slay", "what": "snapper", "need": 3, "gold": 80, "text": "Prune 3 Snapdragons", "say": "Lost two barrels to a flower last week. A flower! Teeth like a bear trap. Prune three for me and we'll call it trade.", "gives": "honeycomb nightshade paradisebloom"},
+		{"id": "b2", "kind": "element", "what": "metal", "need": 8, "gold": 120, "text": "Finish 8 creatures with metal", "say": "Steel's an honest sort of magic. Goes in, comes out. Show me eight.", "hint_id": "flurry", "gives": "ironroot ironroot goldleaf"},
+	],
+	"ketu": [
+		{"id": "e1", "kind": "slay", "what": "weaver", "need": 4, "gold": 90, "text": "Clear 4 Moss Weavers from the trees", "say": "The weavers have hung their beds across our bridges. We ask nicely every night. Now we ask you.", "gives": "wraithsilk oldamber"},
+		{"id": "e2", "kind": "slay", "what": "troll", "need": 1, "gold": 140, "text": "Wake a Moss Troll up, then put it down", "say": "A hill moved in Rootwood. Hills should not. It carries a log and has opinions. Go and disagree with it.", "hint_id": "punch", "gives": "heartwood heartwood oakheart"},
+	],
+	"button": [
+		{"id": "u7", "kind": "gather", "what": "pixiestool", "need": 5, "gold": 50, "text": "Pick 5 Pixiestools for Button", "say": "I'm building a shed! I need five pixiestools, the spotty ones. If they giggle they're ripe.", "gives": "pixiestool jestercap"},
+		{"id": "u8", "kind": "boss", "what": "murk", "need": 1, "gold": 500, "text": "Ask Mother Murk to leave the Drowned Hall", "at": "sunkenhall", "say": "Mother Murk got big. Too big for tea. She sits in the Drowned Hall and the whole bog goes down when she breathes in. She used to be nice! Mostly she used to be small.", "hint_id": "blackhole", "gives": "voidpearl ghostlily"},
 	],
 }
 var folk := {}           # id -> creature
@@ -211,11 +253,11 @@ func _camps() -> void:
 					c.queue_free()
 				camp_up.erase(i)
 				cp.day = -1
-		elif d < 62 and cp.day != G.day:
+		elif d < 62 and cp.day != G.day and (d > 46 or cp.day < 0):   # never around somebody who is standing in it
 			cp.day = G.day
 			camp_up[i] = []
 			for k in 5:
-				var c: Node3D = G.main.spawn(cp.k[k % 2], G.terrain.at(cp.p + Vector3(sin(k * 1.26), 0, cos(k * 1.26)) * 6.5), {"elite": k == 0})
+				var c: Node3D = G.main.spawn(cp.k[k % cp.k.size()], G.terrain.at(cp.p + Vector3(sin(k * 1.26), 0, cos(k * 1.26)) * 6.5), {"elite": k == 0})
 				c.keep = true
 				camp_up[i].append(c)
 
@@ -272,7 +314,7 @@ func _herd(first: bool) -> void:
 	for i in randi_range(q[1], q[2]):
 		var at: Vector3 = G.terrain.at(p + G.disc(2.0 + q[2]))
 		if at.y > .25:
-			G.main.spawn(q[0], at, {"team": 2, "scale": s * (.72 if i > 1 and q[0] in ["deer", "boar", "rabbit"] else 1.0)})
+			G.main.spawn(q[0], at, {"team": 2, "scale": s * (.72 if i > 1 and q[0] in ["deer", "boar", "rabbit", "sheep", "camel", "penguin", "ram"] else 1.0)})
 
 
 func catch_it(c) -> void:
@@ -350,6 +392,10 @@ func accept(id: String) -> void:
 		q.got = 1
 	elif w.kind == "brew" and w.what == "legend" and G.found.keys().any(func(k): return k.begins_with("L")):
 		q.got = 1
+	elif w.kind == "seal":
+		q.got = G.main.saga.FOUR.filter(func(k): return G.seals.has(k)).size()
+	elif w.kind == "boss" and G.seals.has(w.what):
+		q.got = 1
 	if q.got >= q.need:
 		q.got -= 1
 		G.quest_tick(w.kind, w.what)
@@ -376,6 +422,13 @@ func spot_of(q: Dictionary):
 			if h.visible and (best == null or h.global_position.distance_to(G.player.global_position) < best.distance_to(G.player.global_position)):
 				best = h.global_position
 		return best
+	if q.kind == "seal":
+		var b_ = null
+		for k in G.main.saga.FOUR:
+			var at_: Vector3 = G.main.saga.lair(k)
+			if not G.seals.has(k) and (b_ == null or at_.distance_to(G.player.global_position) < b_.distance_to(G.player.global_position)):
+				b_ = at_
+		return b_
 	if a == "volcano":
 		return Vector3(G.world.LAVA_P.x, 60, G.world.LAVA_P.y)
 	return G.world.spots.get(a)

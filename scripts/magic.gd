@@ -72,6 +72,11 @@ func power_of(s: Dictionary, k := 1.0) -> float:
 func strike(c, s: Dictionary, k := 1.0, push := Vector3.ZERO, quiet := false) -> void:
 	if ghost:
 		return
+	if G.main.stopped() and not s.has("npc"):   # it will hurt when time gets round to it
+		if G.main.owed.size() < 400:
+			G.main.owed.append([c, s, k, push])
+		G.fx.burst(c.mid(), s.el, 5, 3, .2, .4)
+		return
 	var tw: Array = s.tw
 	var d := power_of(s, k) * (1.2 if "pierce" in tw else 1.0)
 	if s.has("npc"):

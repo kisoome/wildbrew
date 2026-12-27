@@ -17,6 +17,7 @@ var soft := false        # small impacts only
 var quiet := false
 var hits := []
 var spin := 0.0
+var hang := 0.0
 var body: Node3D
 var target
 var mag                 # the spell engine that threw it
@@ -27,7 +28,12 @@ var t := 0.0
 
 
 func _process(dt: float) -> void:
-	dt *= G.ts
+	if not foe and hang < .5 and G.main.stopped():   # thrown in stopped time: it leaves your hand, slows, and waits
+		var near = mag.nearest(global_position, 3.4)
+		hang = 1.0 if near != null else hang + dt
+		dt *= clampf(1.0 - hang * 2.0, .0, 1.0)
+	else:
+		dt *= G.ts
 	if dt <= 0:
 		return
 	t += dt

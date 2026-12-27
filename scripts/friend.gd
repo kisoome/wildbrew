@@ -113,7 +113,7 @@ func replay(s0: Dictionary, _from: Vector3, a: Vector3, sd: int, el: String) -> 
 	s["res"] = true
 	na = a
 	aim = a
-	cast_t = .38
+	gesture(s)
 	yaw = ny
 	mg.rng.seed = sd
 	lg.rng.seed = sd
@@ -207,6 +207,8 @@ func _physics_process(dt: float) -> void:
 	if G.main == null or not G.main.playing or not is_inside_tree():
 		return
 	t += dt; age += dt
+	if G.main.stopped() and not G.main.stop_held and G.rules.ff:
+		return
 	ghost_t -= dt; cast_t -= dt; melee_t -= dt; land_t -= dt
 	plate.position.y = 2.25 * size + .1
 	bar.global_position = global_position + Vector3(0, 2.02 * size + .1, 0)

@@ -34,13 +34,26 @@ Ingredients grow where they live: flowers in meadows, coral on shores, crystals 
 
 Fire and lightning set grass, trees and houses alight, and it spreads. Water and ice put it out. Long falls hurt unless you brew something to soften them.
 
+### The adventure
+
+Four sleeping bosses hold the seals on the Last Door, north of the Fallen Keep: one each in Rootwood, the Frostcrown, the Singing Dunes and the Hollowbog. Break all four, open the door, and deal with what comes out. The corner of the screen counts the seals, and the journal (M) says where to look. The game carries on afterwards, and beaten bosses come back after a few days if you want a rematch.
+
+### Travelling merchants
+
+Four traders move around the land and show up as green marks on the compass when they are near.
+
+- **Dromedary Joss** walks the southern roads with a camel and a wagon, and sells rare ingredients.
+- **Madame Quill** rides a very large tortoise through the west, and sells legendary recipes.
+- **Captain Pomme** flies a balloon, and sells potions and rides to places you have not found.
+- **Hush** sets up a stall somewhere different each night, and also buys ingredients.
+
 The Wardrobe, on the title and pause screens, changes how you look. Pause also has separate volumes for sounds, music and nature.
 
 ## Crafting
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 51 legendary spells, in any order.
+Some trios make one of 61 legendary spells, in any order.
 
 ## Sandbox
 
@@ -77,6 +90,6 @@ Spells, ingredients and progress are saved. Damage to the land is not: the world
 
 ## Checks
 
-Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends2`, `new0` to `new6`. Each is independent.
+Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends2`, `new0` to `new6`, `live0` to `live4`. Each is independent.
 
-For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. Other pairs: `sandbox`, `legends0` to `legends3`.
+For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.

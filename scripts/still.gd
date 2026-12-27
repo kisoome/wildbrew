@@ -38,6 +38,7 @@ class Embers:
 
 class Things:
 	var fire := Embers.new()
+	var builds := []
 	var items := []
 	var LAVA_P: Vector2:
 		get:
@@ -58,6 +59,7 @@ class Things:
 	func hit_builds(_p, _r, _d, _q) -> void: pass
 	func rebuild(_p, _r) -> void: pass
 	func vanish(_e) -> void: pass
+	func wipe(_p, _a, _b, _d := Vector3.ZERO, _c := -1.0) -> void: pass
 	func fell(_e, _d) -> void: pass
 	func regrow(_e, _s := true) -> void: pass
 	func ignite(_e) -> void: pass

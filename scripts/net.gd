@@ -3,16 +3,16 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 2
+const VER := 3
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
 	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_"],
-	["hurt_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces"],
+	["hurt_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -202,7 +202,7 @@ func _on_hello(a: Array) -> void:
 	_make_pal(str(a[1]).left(16), a[2])
 	if G.sandbox and not G.rules_set:   # you came here to fight, didn't you
 		G.rules.hurt = true
-	tell("welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch])
+	tell("welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch, G.main.saga.lit.keys()])
 	tiles = G.terrain.mod.keys()
 	_send_things()
 	var l := []
@@ -231,7 +231,7 @@ func _on_welcome(a: Array) -> void:
 	live = true
 	me = multiplayer.get_unique_id()
 	other = 1
-	info = {"sandbox": a[3], "day": a[5], "day_t": a[6], "hearts": a[7], "at": a[8]}
+	info = {"sandbox": a[3], "day": a[5], "day_t": a[6], "hearts": a[7], "at": a[8], "seals": a[10]}
 	G.rules = a[4]
 	epoch = int(a[9])
 	G.main.begin("join")
@@ -252,7 +252,7 @@ func _make_pal(n: String, look) -> void:
 	pal = load("res://scripts/friend.gd").new()
 	pal.looks = look if look is Dictionary else {}
 	gmag = load("res://scripts/magic.gd").new()
-	gleg = load("res://scripts/grand.gd").new()
+	gleg = load("res://scripts/zenith.gd").new()
 	for q in [gmag, gleg]:
 		q.ghost = true
 		q.actor = pal
@@ -655,7 +655,7 @@ func _rec(c) -> Dictionary:
 	for k in c.st:
 		if c.st[k] > G.now:
 			st[k] = c.st[k] - G.now
-	return {"n": c.nid, "k": c.kind, "p": c.global_position, "ry": c.rotation.y, "v": c.vel, "air": c.air, "tm": 1 if c.team == 3 else c.team, "ow": _owner_out(c), "s": c.mk[0], "ti": c.mk[1], "hp": c.hp, "mx": c.maxhp, "el": c.elite, "b": c.boss, "g": c.guard.get_meta("id") if c.guard else "", "life": c.life, "prop": c.prop, "ph": c.phase, "id": c.get_meta("id", ""), "post": c.post, "keep": c.keep, "fr": c.friend, "st": st}
+	return {"n": c.nid, "k": c.kind, "p": c.global_position, "ry": c.rotation.y, "v": c.vel, "air": c.air, "tm": 1 if c.team == 3 else c.team, "ow": _owner_out(c), "s": c.mk[0], "ti": c.mk[1], "hp": c.hp, "mx": c.maxhp, "el": c.elite, "b": c.boss, "g": c.guard.get_meta("id") if c.guard else "", "life": c.life, "prop": c.prop, "ph": c.phase, "id": c.get_meta("id", ""), "post": c.post, "keep": c.keep, "fr": c.friend, "sl": c.get("asleep") == true, "st": st}
 
 
 func _owner_out(c) -> int:
@@ -671,12 +671,14 @@ func _on_born(a: Array) -> void:
 	for q in a:
 		if mobs.has(q.n) or not load("res://scripts/creature.gd").K.has(q.k):
 			continue
-		var c = load("res://scripts/creature.gd").new()
+		var c = load("res://scripts/creature.gd").make(q.k)
 		c.nid = q.n
 		c.own_ = _owner_in(q.ow)
 		c.team = side_of(c.own_) if q.tm == 1 else q.tm
 		c.elite = q.el
 		c.boss = q.b
+		if q.get("sl", false):
+			c.asleep = true
 		for h in G.world.hearts:
 			if h.get_meta("id") == q.g:
 				c.guard = h
@@ -704,8 +706,9 @@ func _on_born(a: Array) -> void:
 			c.set_meta("id", q.id)
 			c.dress_up(F[3])
 			G.life.folk[q.id] = c
-		if q.b and client:
+		if q.b and client and not q.get("sl", false):
 			G.ui.boss(c)
+		if q.b and client and q.k == "dragon":
 			G.ui.banner("Cindermaw, the Old Flame", "It would like its mountain back", Color("ff8a5a"))
 			Sfx.ui("roar", 2, .7)
 		c.settle_in()
@@ -822,6 +825,9 @@ func _on_act(a: Array) -> void:
 				c._attack(to, Vector2(to.x, to.z).length())
 				c.atk = 1.0
 		"angry": c.growl()
+		"move": c.move(str(a[3][0]), a[3][1], int(a[3][2]))
+		"bit": c.atk = 1.0
+		"land": c.land(a[3][0])
 		"text": G.fx.text(c.mid() + Vector3(0, c.hgt + .7, 0), str(a[3][0]), a[3][1], 1.5)
 
 
@@ -970,6 +976,10 @@ func _on_cleanse(a: Array) -> void:
 	for h in G.world.hearts:
 		if h.get_meta("id") == a[0] and h.visible:
 			G.main.cleanse_(h)
+
+
+func _on_saga(a: Array) -> void:
+	G.main.saga._on_net(a)
 
 
 func _on_camp(a: Array) -> void:

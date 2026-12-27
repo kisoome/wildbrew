@@ -1,0 +1,673 @@
+extends Node3D
+## What the whole adventure is about: four sealed terrors, the Last Door, and who is sitting behind it.
+## Also everybody who is always on the way somewhere: merchants, birds, and one very large whale.
+const FOUR := ["thornmother", "hoar", "wyrm", "murk"]
+# where they sleep: [place, off to the side of it, what their seal is made of, a hint of where]
+const LAIR := {
+	"thornmother": ["elderstone", Vector3(0, 0, 2), "nature", "The Elder Ring, deep in Rootwood"],
+	"hoar": ["observatory", Vector3(0, 0, 25), "ice", "The Frozen Observatory, on top of the Frostcrown"],
+	"wyrm": ["colossus", Vector3(-46, 0, -14), "fire", "The Sitting Giant, out in the Singing Dunes"],
+	"murk": ["sunkenhall", Vector3(-4, 0, 30), "poison", "The Drowned Hall, under the Hollowbog"],
+	"vesper": ["arena", Vector3.ZERO, "light", "The Ring of Oaths"],
+}
+const RELICS := {"thornmother": "phoenixplume paradisebloom", "hoar": "starshard phoenixplume", "wyrm": "dragonscale voidpearl", "murk": "voidpearl starshard", "vesper": "starshard goldleaf goldleaf"}
+var lit := {}            # who has fallen in this world
+var up := {}             # who is awake or asleep near a player: kind -> creature
+var again := {}          # kind -> the day it may come back
+var lamps := []
+var gate: Node3D         # what is behind the door
+var gate_k := 0.0
+var gate_goal := 0.0
+var master = null        # Orrin Nocturne, while he is out
+var slow_t := 0.0
+# ---- people on the road
+const ROUTES := {
+	"joss": [[143, 44, 1], [130, 60, 0], [210, 90, 0], [330, 40, 0], [460, 40, 0], [520, 80, 0], [530, 87.5, 1], [520, 80, 0], [460, 40, 0], [330, 40, 0], [212, 92, 0], [330, 220, 0], [452, 302, 1], [330, 220, 0], [210, 90, 0], [130, 60, 0]],
+	"quill": [[-478, -190, 1], [-330, -60, 0], [-262, 42, 0], [-262, 80, 0], [-330, 240, 0], [-344, 400, 1], [-330, 240, 0], [-262, 80, 0], [-122, 20, 1], [-250, 60, 0], [-330, -60, 0]],
+}
+const PORTS := [[-104, 274], [262, 664], [806, 398], [128, -318], [-272, -622], [-512, 78]]
+const HAUNTS := [["circle", Vector3(5, 0, 6)], ["aqueduct", Vector3(8, 0, 4)], ["campfire5", Vector3(-5, 0, 5)], ["shellcove", Vector3(6, 0, 4)], ["abbey", Vector3(-3, 0, 23)]]
+# id: [name, what is painted on the cart, look, magic, chatter]
+const SELLER := {
+	"joss": ["Dromedary Joss", "Goods from Places You Haven't Ruined Yet", {"skin": 3, "hair": 3, "hairc": 1, "robe": 4, "cape": 2, "scarf": 7, "hat": 4, "hatc": 4, "beard": 2, "eye": 5}, "fire", ["The camel sets the prices. I only shout them.", "I have walked every road in this land. Some of them were rivers.", "Rare, exotic, only slightly chewed."]],
+	"quill": ["Madame Quill", "Recipes, Rumours and Regret", {"skin": 1, "hair": 1, "hairc": 4, "robe": 5, "cape": 10, "scarf": 8, "hat": 1, "hatc": 5, "specs": 1, "eye": 4}, "arcane", ["The tortoise is called Hurry. He's heard all the jokes.", "Everything in these scrolls is true, except the parts that are helpful.", "I sell secrets, dear. Whose? That's extra."]],
+	"pomme": ["Captain Pomme", "Bottles, Ballast and Balloon Rides", {"skin": 5, "hair": 4, "hairc": 6, "robe": 2, "cape": 9, "scarf": 7, "hat": 5, "eye": 1}, "wind", ["Up is easy. It's the other one I'm still practising.", "Mind the basket. It bites. No, really, something lives in it.", "Anywhere on the map, dearie. Landing costs extra."]],
+	"hush": ["Hush", "The Night Stall", {"skin": 7, "hair": 0, "hairc": 8, "robe": 6, "cape": 10, "scarf": 6, "hat": 2, "hatc": 6, "eye": 6}, "shadow", ["You are awake. Good. So is everything else.", "I buy what you do not need. I sell what you should not have.", "Do not look at the rug for too long. It gets shy."]],
+}
+var sellers := {}        # id -> its people, beasts and carts
+var whale: Node3D
+var whale_b := {}
+var flocks := []
+
+
+func _ready() -> void:
+	_lights()
+	_company()
+	_skies()
+
+
+func begin() -> void:
+	lit = {}
+	for k in (G.net.info.get("seals", []) if G.net.client else G.seals.keys()):
+		lit[k] = true
+	up.clear()
+	again.clear()
+	master = null
+	gate_goal = 0.0
+	gate_k = 0.0
+	_show_lights()
+
+
+func count() -> int:
+	if G.sandbox:
+		return 4
+	return FOUR.filter(func(k): return lit.has(k)).size()
+
+
+func lair(k: String) -> Vector3:
+	return G.terrain.at(G.world.spots[LAIR[k][0]] + LAIR[k][1])
+
+
+# ------------------------------------------------------------ the four, and the knight
+## host only, a few times a second
+func tick(dt: float) -> void:
+	slow_t -= dt
+	if slow_t > 0:
+		return
+	slow_t = .4
+	for k in up.keys():
+		var c = up[k]
+		if not is_instance_valid(c) or c.dead:
+			up.erase(k)
+		elif G.net.gap(c.global_position) > 185:   # it goes back to sleep when nobody is looking
+			up.erase(k)
+			G.creatures.erase(c)
+			c.queue_free()
+	if master != null and (not is_instance_valid(master) or not master.dead and G.net.gap(master.global_position) > 150):
+		if is_instance_valid(master):
+			G.creatures.erase(master)
+			master.queue_free()
+		master = null
+		gate_goal = 0.0
+		G.net.tell("saga", ["shut"])
+	if G.sandbox or not G.rules.mobs:
+		return
+	for k in LAIR:
+		if up.has(k):
+			continue
+		if lit.has(k):   # beaten: it may want a rematch in a few days
+			if not again.has(k):
+				again[k] = G.day + 2
+			if G.day < again[k]:
+				continue
+		var p := lair(k)
+		if G.net.gap(p) < 115:
+			var c: Node3D = G.main.spawn(k, p, {"boss": true, "asleep": true})
+			c.keep = true
+			c.rotation.y = 0.0
+			up[k] = c
+
+
+## something with a name died. Runs on both computers.
+func fell(c) -> void:
+	var k: String = c.kind
+	if k == "nocturne":
+		_over(c.mid())
+		return
+	if not LAIR.has(k) or G.sandbox:
+		return
+	var first: bool = not G.seals.has(k)
+	lit[k] = true
+	again[k] = G.day + 3
+	G.seals[k] = true
+	_show_lights()
+	if first and k in FOUR:
+		G.quest_tick("seal", k)
+	if first:
+		for i in RELICS[k].split(" "):
+			G.add_ing(i)
+	var p: Vector3 = G.terrain.surf(c.global_position)
+	G.save()
+	await G.wait(1.6)
+	if k in FOUR and first:
+		G.fx.pillar(p, 2.4, 160, LAIR[k][2], 3.2, 1.8)
+		Sfx.ui("legend", -3)
+		if count() < 4:
+			G.ui.banner("A seal is broken", "%d of 4. The Last Door leans a little" % count(), D.EL[LAIR[k][2]].mid.lightened(.2))
+		else:
+			G.ui.banner("The last seal is broken", "The Last Door stands north of the Fallen Keep. It is awake", Color("ffe07a"))
+	elif k == "vesper" and first:
+		G.ui.banner("Sir Vesper has been relieved", "Two hundred years late, but politely", Color("ffe6a0"))
+
+
+# ------------------------------------------------------------ the door
+func door_at() -> Vector3:
+	return G.world.door.p
+
+
+func at_door(p: Vector3) -> bool:
+	return master == null and gate_goal == 0 and Vector2(p.x - door_at().x, p.z - door_at().z).length() < 11.0
+
+
+func door_text() -> String:
+	return "E   Open the Last Door" if count() == 4 else "E   Listen at the door"
+
+
+func knock() -> void:
+	if count() < 4:
+		var left := FOUR.filter(func(k): return not lit.has(k))
+		Sfx.ui("time", -4, .6)
+		G.ui.banner("%d of 4 seals are broken" % count(), "Still holding: " + LAIR[left[0]][3], Color("c8b0ff"))
+		G.fx.shake(.15, door_at())
+		return
+	if G.net.client:
+		G.net.tell("saga", ["knock"])
+	else:
+		open()
+
+
+## host only
+func open() -> void:
+	if master != null or gate_goal > 0 or count() < 4:
+		return
+	G.net.tell("saga", ["open"])
+	_open_show()
+	await G.wait(4.2)
+	if not G.main.playing or gate_goal == 0 or master != null:
+		return
+	var p: Vector3 = G.terrain.at(G.world.spots["lastdoor"] + Vector3(0, 0, -6))
+	master = G.main.spawn("nocturne", p, {"boss": true})
+	master.keep = true
+	master._start("wake", p)
+
+
+func _open_show() -> void:
+	gate_goal = 1.0
+	Sfx.at("rubble", door_at(), 10, .5)
+	Sfx.at("horn", door_at(), 6, .6)
+	G.fx.shake(.8, door_at())
+	G.fx.mood(Color(.30, .16, .55), .55, 6.0)
+	for i in 5:
+		G.fx.dust(door_at() + Vector3(-8 + i * 4, 1, 2), 3.0)
+		G.fx.puffs(door_at() + Vector3(-8 + i * 4, 2, 2), 1.4, "arcane", 6, 1.4, Color("9a8ac8"))
+	for s in ["\"Somebody is letting the cold in.\"", "\"Two hundred years. I had just finished the marking.\"", "\"Oh. It's the soup one.\""]:
+		await G.wait(1.25)
+		if gate_goal == 0:
+			return
+		G.ui.toast(s, Color("d8b8ff"), "voice")
+
+
+func _on_net(a: Array) -> void:
+	if str(a[0]) == "go":   # time again
+		if G.main.stop_held:
+			G.main.start_time()
+		return
+	match str(a[0]):
+		"knock":
+			if not G.net.client:
+				open()
+		"open": _open_show()
+		"shut": gate_goal = 0.0
+
+
+## the First Headmaster is no longer in office
+func _over(p: Vector3) -> void:
+	master = null
+	gate_goal = 0.0
+	var first: bool = not G.seals.has("nocturne")
+	if not G.sandbox:
+		lit["nocturne"] = true
+		G.seals["nocturne"] = true
+	G.fx.flash(Color(1, .95, 1), 1.0)
+	G.fx.wave_go()
+	G.fx.shake(1.0, p)
+	G.fx.dome(p, 60, Color("ffe6b0"), 1.8)
+	G.fx.boom(p, 12, "light", "arcane")
+	G.main.sky.starry(26.0)
+	Sfx.ui("nuke", -4, 1.2)
+	if first and not G.sandbox:
+		for i in ["phoenixplume", "starshard", "voidpearl"]:
+			G.add_ing(i, 2)
+		G.hints["supernova"] = true
+		G.gold += 1000
+		G.save()
+	await G.wait(1.6)
+	Sfx.ui("legend", 0)
+	G.ui.shout("Class dismissed", Color("ffe07a"))
+	await G.wait(1.4)
+	_party(G.terrain.at(G.world.spots["lastdoor"]))
+	if G.sandbox or not first:
+		return
+	await G.wait(5.0)
+	if G.main.playing and not G.player.dead:
+		G.ui.show_panel("ending")
+
+
+func _party(c: Vector3) -> void:
+	for i in 34:
+		var p: Vector3 = c + G.disc(46) + Vector3(0, randf_range(26, 52), 0)
+		var col := Color.from_hsv(fmod(i * .17, 1.0), .7, 1)
+		var from: Vector3 = G.terrain.surf(Vector3(p.x * .7 + c.x * .3, 0, p.z * .7 + c.z * .3))
+		G.fx.streaks(from + Vector3(0, 1, 0), "light", 8, 34, .7, .5, p - from)
+		await G.wait(.22)
+		G.fx.burst(p, "arcane", 90, 17, .55, 1.7, [0, 1, 8][i % 3], [Color.WHITE, col, col])
+		G.fx.streaks(p, ["fire", "arcane", "water", "nature", "light"][i % 5], 34, 26, 1.0, .7)
+		G.fx.light(p, col, 50, 5, .5)
+		Sfx.at("boom_m", p, 4, randf_range(1.1, 1.4))
+		await G.wait(randf_range(.15, .5))
+
+
+func _lights() -> void:
+	var dr: Dictionary = G.world.door
+	var bs := Basis(Vector3.UP, dr.ry)
+	for i in 4:
+		var c: Array = G.fx.pal(LAIR[FOUR[i]][2])
+		var n := Node3D.new()
+		add_child(n)
+		var a := deg_to_rad(45 + i * 90)
+		var hung: Vector3 = dr.p + bs * Vector3(cos(a) * 2.5, 5.2 + sin(a) * 2.5, .28) * dr.s
+		for q in [[G.world.seals[i], Vector3.ONE * .62], [hung, Vector3(1, 1, .34) * .95]]:
+			var m: MeshInstance3D = G.fx.mi(G.fx.sphere(), G.fx.orb_mat(c, 0.0, .10, 2.0), Vector3.ZERO, n)
+			m.transform = Transform3D(bs.scaled_local(q[1]), q[0])
+		var l := OmniLight3D.new()
+		l.light_color = c[1]
+		l.omni_range = 13
+		l.light_energy = 2.2
+		l.position = G.world.seals[i] + Vector3(0, .4, .8)
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 90
+		n.add_child(l)
+		lamps.append(n)
+	gate = Node3D.new()
+	add_child(gate)
+	gate.transform = Transform3D(bs, dr.p + bs * Vector3(0, 5.0, .85) * dr.s)
+	var qd := QuadMesh.new()
+	qd.size = Vector2(7.6, 9.4) * dr.s
+	G.fx.mi(qd, G.shader_mat("gate"), Vector3.ZERO, gate)
+	gate.visible = false
+
+
+func _show_lights() -> void:
+	for i in 4:
+		lamps[i].visible = lit.has(FOUR[i]) or G.sandbox
+
+
+# ------------------------------------------------------------ merchants
+## days since the beginning, without the jump at midnight. Both computers agree on it, so nobody has to send carts about.
+func moment() -> float:
+	return G.day + G.day_t + (1.0 if G.day_t < .25 else 0.0)
+
+
+func _bones(m: Node3D) -> Dictionary:
+	var o := {}
+	var s := m.find_children("*", "Skeleton3D", true, false)
+	if s.size() > 0:
+		o["sk"] = s[0]
+		for i in s[0].get_bone_count():
+			o[s[0].get_bone_name(i)] = i
+	return o
+
+
+func _b(o: Dictionary, n: String, x := 0.0, y := 0.0, z := 0.0) -> void:
+	if o.has(n):
+		o.sk.set_bone_pose_rotation(o[n], Quaternion.from_euler(Vector3(x, y, z)))
+
+
+func _thing(m: String, s: float) -> Node3D:
+	var n: Node3D = G.model(m)
+	n.scale = Vector3.ONE * s
+	add_child(n)
+	return n
+
+
+func _company() -> void:
+	for id in SELLER:
+		var m: Node3D = G.model("folk")
+		load("res://scripts/look.gd").apply(m, SELLER[id][2])
+		add_child(m)
+		m.scale = Vector3.ONE * 1.12
+		var e := {"id": id, "fig": m, "fb": _bones(m), "bits": [], "t": -1.0, "go": 0.0, "was": Vector3.ZERO, "on": true, "down": true}
+		sellers[id] = e
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("ffc070") if id != "hush" else Color("b08aff")
+		lamp.omni_range = 10
+		lamp.light_energy = 1.6
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 70
+		add_child(lamp)
+		e["lamp"] = lamp
+		match id:
+			"joss":
+				var c := _thing("camel", 1.25)
+				e["pull"] = _bones(c)
+				e.bits = [c, _thing("wagon", 1.0)]
+				_track(e, ROUTES.joss, 2.0)
+			"quill":
+				var c := _thing("tortoise", 1.05)
+				e["pull"] = _bones(c)
+				e.bits = [c]
+				var top: float = G.prop_aabb("tortoise").end.y
+				for z in [["tent", Vector3(0, .50, -1.15), .62, PI], ["lantern", Vector3(-1.0, .44, .9), .62, .3], ["pots", Vector3(.95, .47, .55), .8, 1.0], ["crate", Vector3(1.15, .45, -.5), .6, .4]]:   # she lives up there
+					var tn: Node3D = G.model(z[0])
+					c.add_child(tn)
+					tn.position = Vector3(z[1].x, z[1].y * top, z[1].z)
+					tn.scale = Vector3.ONE * z[2]
+					tn.rotation.y = z[3]
+				_track(e, ROUTES.quill, 3.0)
+			"pomme":
+				e.bits = [_thing("balloon", 1.35)]
+				e["legs"] = []
+				var pt := PORTS.map(func(z): return _room(z))
+				for i in pt.size():
+					var a: Vector3 = G.terrain.at(Vector3(pt[i][0], 0, pt[i][1]))
+					var q: Array = pt[(i + 1) % pt.size()]
+					var b: Vector3 = G.terrain.at(Vector3(q[0], 0, q[1]))
+					var hi := 0.0
+					for k in 60:
+						var w := a.lerp(b, k / 59.0)
+						hi = maxf(hi, G.terrain.h(w.x, w.z))
+					e.legs.append([a, b, hi + 34.0])
+			"hush":
+				for z in [["rug", 1.4], ["pots", 1.0], ["lantern", .8]]:
+					e.bits.append(_thing(z[0], z[1]))
+
+
+## a timetable: [when it starts, when it ends, from, to], waiting included
+func _track(e: Dictionary, r: Array, days: float) -> void:
+	r = r.map(func(q): return q if q[2] == 0 else _room(q))
+	var walk := 0.0
+	var stops := 0
+	for i in r.size():
+		var z: Array = r[(i + 1) % r.size()]
+		walk += Vector2(r[i][0], r[i][1]).distance_to(Vector2(z[0], z[1]))
+		stops += r[i][2]
+	var total := days * 720.0
+	var spd := 3.0 if e.id == "joss" else 2.1
+	var rest := (total - walk / spd) / stops
+	if rest < 90:
+		rest = 90.0
+		spd = walk / (total - rest * stops)
+	var t := 0.0
+	var tt := []
+	for i in r.size():
+		var z: Array = r[(i + 1) % r.size()]
+		var a := Vector2(r[i][0], r[i][1])
+		var b := Vector2(z[0], z[1])
+		if r[i][2] == 1:
+			tt.append([t, t + rest, a, a])
+			t += rest
+		var w := a.distance_to(b) / spd
+		tt.append([t, t + w, a, b])
+		t += w
+	e["tt"] = tt
+	e["loop"] = t
+	e["spd"] = spd
+
+
+## a parking place that is not inside anything
+func _room(q: Array) -> Array:
+	var c: Vector3 = G.terrain.at(Vector3(q[0], 0, q[1]))
+	var p := c
+	for k in 40:
+		p = G.terrain.at(c + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * k * .5)
+		if p.y > .6 and G.world.push_out(p, 2.6).distance_to(p) < .1 and G.terrain.normal(p.x, p.z).y > .9:
+			break
+	return [p.x, p.z, 1]
+
+
+## where a cart is after t seconds: [place, is it standing]
+func _along(e: Dictionary, t: float) -> Array:
+	t = fposmod(t, e.loop)
+	for q in e.tt:
+		if t <= q[1]:
+			if q[2] == q[3]:
+				return [q[2], true]
+			return [q[2].lerp(q[3], (t - q[0]) / (q[1] - q[0])), false]
+	return [e.tt[0][2], true]
+
+
+## this many metres behind the front of the train, not counting time spent standing about
+func _behind(e: Dictionary, t: float, back: float) -> Vector2:
+	var at_: Vector2 = _along(e, t)[0]
+	var s := t
+	for i in 40:
+		s -= .5
+		var q: Array = _along(e, s)
+		if q[1]:   # it was parked here: the rest of the train stands in line
+			var u := fposmod(s, e.loop)
+			for z in e.tt:
+				if u <= z[1]:
+					s -= u - z[0] + .01
+					break
+			continue
+		var l: float = at_.distance_to(q[0])
+		if l >= back:
+			return at_.lerp(q[0], back / l)
+		back -= l
+		at_ = q[0]
+	return at_
+
+
+## ground, or the bridge over it
+func _road(p: Vector2) -> Vector3:
+	var h: float = G.terrain.h(p.x, p.y)
+	if h < 1.6:
+		var rq := PhysicsRayQueryParameters3D.create(Vector3(p.x, h + 16, p.y), Vector3(p.x, h, p.y), 1)
+		var hit := get_viewport().world_3d.direct_space_state.intersect_ray(rq)
+		if not hit.is_empty():
+			return hit.position
+		h = maxf(h, .2)
+	return Vector3(p.x, h, p.y)
+
+
+func _put(e: Dictionary, n: Node3D, back: float, tilt: bool, dt: float) -> void:
+	var a := _behind(e, e.t, back)
+	var b := _behind(e, e.t, back + 1.6)
+	var p := _road(a)
+	n.global_position = n.global_position.lerp(p, 1.0 if n.global_position.distance_to(p) > 6 else minf(1, dt * 9))
+	var l := a.distance_to(b)
+	if l > .3:
+		var q := _road(b)
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(a.x - b.x, a.y - b.y), minf(1, dt * 5))
+		n.rotation.x = lerpf(n.rotation.x, -atan2(p.y - q.y, l) if tilt else 0.0, minf(1, dt * 5))
+
+
+func _walkers(dt: float) -> void:
+	var P: Vector3 = G.player.global_position
+	for id in ["joss", "quill"]:
+		var e: Dictionary = sellers[id]
+		var goal := moment() * 720.0
+		var near: bool = e.fig.visible and e.fig.global_position.distance_to(P) < 7.0
+		if e.t < 0 or absf(goal - e.t) > 90.0:
+			e.t = goal
+		elif not near:   # they stop for customers, and hurry after
+			e.t = move_toward(e.t, goal, dt * (1.0 if absf(goal - e.t) < .5 else 1.7))
+		var head: Array = _along(e, e.t)
+		var on: bool = Vector2(P.x, P.z).distance_to(head[0]) < 330
+		for n in [e.fig, e.lamp] + e.bits:
+			n.visible = on
+		if not on:
+			continue
+		var moving: bool = not head[1] and not near
+		e.go = lerpf(e.go, 1.0 if moving else 0.0, minf(1, dt * 4))
+		for i in e.bits.size():
+			_put(e, e.bits[i], [[3.6, 8.2], [6.0]][0 if id == "joss" else 1][i], true, dt)
+		var cart: Node3D = e.bits[-1]
+		var wk: float = e.go
+		if head[1]:   # standing: beside the goods, looking at whoever comes
+			var s := cart.global_position + cart.global_basis.x.normalized() * (2.6 if id == "joss" else 4.4)
+			s = _road(Vector2(s.x, s.z))
+			var gap_: float = e.fig.global_position.distance_to(s)
+			e.fig.global_position = s if gap_ > 14 else e.fig.global_position.move_toward(s, dt * 2.0)
+			wk = 1.0 if gap_ > .1 and gap_ < 14 else 0.0
+			_face(e, s + (s - e.fig.global_position) * 3.0 if wk > 0 else P, cart.rotation.y + PI / 2, dt)
+		else:
+			_put(e, e.fig, 0.0, false, dt)
+			if near:
+				_face(e, P, e.fig.rotation.y, dt)
+		e.lamp.global_position = e.fig.global_position + Vector3(0, 2.4, 0)
+		_stride(e.fb, wk, 6.0)
+		_plod(e.pull, e.go, 4.2 if id == "joss" else 2.4)
+
+
+func _face(e: Dictionary, P: Vector3, rest: float, dt: float) -> void:
+	var d: Vector3 = P - e.fig.global_position
+	e.fig.rotation.y = lerp_angle(e.fig.rotation.y, atan2(d.x, d.z) if d.length() < 12 else rest, minf(1, dt * 4))
+
+
+func _stride(o: Dictionary, go: float, rate: float) -> void:
+	var t: float = G.now
+	var p := t * rate
+	_b(o, "legL", sin(p) * .7 * go); _b(o, "legR", -sin(p) * .7 * go); _b(o, "shinL", maxf(0, -cos(p)) * .9 * go); _b(o, "shinR", maxf(0, cos(p)) * .9 * go)
+	_b(o, "armL", -sin(p) * .6 * go - .1, 0, .12); _b(o, "foreL", -.4); _b(o, "armR", sin(p) * .5 * go - .2 - .3 * maxf(0, sin(t * .7)) * (1 - go), 0, -.15); _b(o, "foreR", -.6)
+	_b(o, "chest", go * .08 + sin(t * 1.8) * .02); _b(o, "head", sin(t * .7) * .06, sin(t * .5) * .25); _b(o, "cape1", go * .25 + sin(t * 3) * .05); _b(o, "cape2", go * .2 + sin(t * 3 - .6) * .07); _b(o, "hat2", sin(t * 2) * .04); _b(o, "hat3", sin(t * 2 - .8) * .10)
+
+
+func _plod(o: Dictionary, go: float, rate: float) -> void:
+	var p: float = G.now * rate
+	for s in [["L", 0.0], ["R", PI]]:
+		_b(o, "legF" + s[0], sin(p + s[1]) * .40 * go); _b(o, "shinF" + s[0], maxf(0, -cos(p + s[1])) * .7 * go)
+		_b(o, "legB" + s[0], sin(p + s[1] + PI * .5) * .40 * go); _b(o, "shinB" + s[0], -maxf(0, cos(p + s[1] + PI * .5)) * .5 * go)
+	_b(o, "neck", .06 + sin(p * 2) * .05 * go + sin(G.now * .5) * .08); _b(o, "head", sin(G.now * .6) * .08, sin(G.now * .35) * .25); _b(o, "tail", 0, sin(G.now * 2.0) * .3)
+
+
+## two hops a day, and a good long rest before each
+func _flyer(dt: float) -> void:
+	var P: Vector3 = G.player.global_position
+	var e: Dictionary = sellers.pomme
+	var m := moment() * 2.0
+	var i := posmod(int(floor(m)), PORTS.size())
+	var u := clampf((m - floorf(m) - .45) / .55, 0, 1)
+	var L: Array = e.legs[i]
+	var p: Vector3 = L[0].lerp(L[1], smoothstep(.06, .94, u))
+	var up_ := smoothstep(0.0, .22, u) * smoothstep(1.0, .78, u)
+	p.y = lerpf(lerpf(L[0].y, L[1].y, u), L[2], up_)
+	var b: Node3D = e.bits[0]
+	var t: float = G.now
+	b.visible = Vector2(p.x - P.x, p.z - P.z).length() < 900
+	e.down = up_ < .01
+	b.global_position = p + Vector3(sin(t * .4) * 1.2, sin(t * .7) * .8 + .3, cos(t * .33) * 1.2) * (.1 + up_)
+	b.rotation = Vector3(sin(t * .5) * .03 * (.3 + up_), t * .02, cos(t * .43) * .03 * (.3 + up_))
+	e.fig.visible = b.visible and p.distance_to(P) < 260
+	e.lamp.visible = e.fig.visible
+	var s: Vector3 = b.global_position + Vector3(0, .15, 0)
+	if e.down:
+		s = G.terrain.at(b.global_position + Vector3(2.7, 0, .8))
+	e.fig.global_position = s
+	_face(e, P, 1.2, dt)
+	_stride(e.fb, 0.0, 5.0)
+	e.lamp.global_position = b.global_position + Vector3(0, 4.2, 0)
+
+
+## only after dark, somewhere different every night
+func _hush(dt: float) -> void:
+	var e: Dictionary = sellers.hush
+	var q: Array = HAUNTS[posmod(int(moment() + .4) * 7 + 2, HAUNTS.size())]
+	var p: Vector3 = G.terrain.at(G.world.spots[q[0]] + q[1])
+	var on: bool = G.main.is_night() and G.main.playing
+	if on != e.on:
+		e.on = on
+		if p.distance_to(G.player.global_position) < 150:
+			G.fx.puffs(p + Vector3(0, 1, 0), 1.6, "shadow", 14, 1.4, Color("4a3a7a"))
+			Sfx.at("shadow", p, -6, .8)
+	for n in [e.fig, e.lamp] + e.bits:
+		n.visible = on
+	if not on:
+		return
+	e.bits[0].global_position = p + Vector3(0, .03, 0)
+	e.bits[1].global_position = G.terrain.at(p + Vector3(1.5, 0, -.6))
+	e.bits[2].global_position = G.terrain.at(p + Vector3(-1.6, 0, -.8))
+	e.fig.global_position = G.terrain.at(p + Vector3(0, 0, -1.5)) + Vector3(0, .12 + sin(G.now * 1.3) * .08, 0)
+	e.lamp.global_position = p + Vector3(-1.6, 1.8, -.8)
+	_face(e, G.player.global_position, 0.0, dt)
+	_stride(e.fb, 0.0, 5.0)
+
+
+## whoever is selling within reach
+func seller(p: Vector3):
+	for id in sellers:
+		var e: Dictionary = sellers[id]
+		if e.fig.visible and e.down and e.fig.global_position.distance_to(p) < 4.2:
+			return id
+	return null
+
+
+func where(id: String) -> Vector3:
+	return sellers[id].fig.global_position
+
+
+# ------------------------------------------------------------ the sky has people in it too
+func _skies() -> void:
+	whale = _thing("whale", 2.0)
+	whale_b = _bones(whale)
+	for mi in whale.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in [-1.0, 1.0]:
+		var pts := [[Vector3(0, 0, .5), 0.0], [Vector3(0, 0, -.45), 0.0], [Vector3(.8 * s, 0, .32), .5], [Vector3(.8 * s, 0, -.22), .5], [Vector3(1.7 * s, 0, -.30), 1.0]]
+		for tr in [[0, 1, 2], [2, 1, 3], [2, 3, 4]]:
+			for k in tr:
+				st.set_uv(Vector2(pts[k][1], 0))
+				st.add_vertex(pts[k][0])
+	var m := st.commit()
+	m.surface_set_material(0, G.shader_mat("flock"))
+	for i in 7:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = m
+		mm.instance_count = 9 + i % 3 * 4
+		for k in mm.instance_count:
+			var side := (1 if k % 2 == 0 else -1) * ((k + 1) / 2)
+			mm.set_instance_transform(k, Transform3D(Basis(), Vector3(side * 2.6 + G.to(.5), G.to(.7), -absf(side) * 2.2 + G.to(.6))))
+			mm.set_instance_custom_data(k, Color(randf(), randf(), 0, 0))
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.extra_cull_margin = 20
+		add_child(n)
+		flocks.append([n, randf() * TAU, randf_range(60, 150), randf_range(9, 13), 60.0])
+
+
+func _swim(u: float) -> Vector3:
+	return Vector3(sin(u * .0052) * 640.0, 205.0 + sin(u * .021) * 18.0, sin(u * .0083 + 1.1) * 560.0)
+
+
+func _sky_life(dt: float) -> void:
+	var t: float = moment() * 720.0
+	var p := _swim(t)
+	var d := (_swim(t + 2.0) - p).normalized()
+	whale.global_position = p
+	whale.rotation = Vector3(-asin(d.y) * .8, atan2(d.x, d.z), sin(t * .1) * .08)
+	var w: float = G.now * .55
+	_b(whale_b, "body", sin(w) * .05); _b(whale_b, "tail1", sin(w - .7) * .13); _b(whale_b, "tail2", sin(w - 1.4) * .22); _b(whale_b, "tail3", sin(w - 2.1) * .34)
+	for s in [["L", 1.0], ["R", -1.0]]:
+		_b(whale_b, "fin" + s[0], 0, 0, s[1] * (sin(w * .8) * .28 - .05)); _b(whale_b, "ftip" + s[0], 0, 0, s[1] * sin(w * .8 - .9) * .32)
+	var c: Vector3 = G.player.cam.global_position
+	for i in flocks.size():
+		var f: Array = flocks[i]
+		var turn := 1.0 if i % 2 == 0 else -1.0
+		var a: float = f[1] + G.now * f[3] / f[2] * turn
+		var o := Vector3(snappedf(c.x, 400.0) + sin(i * 2.4) * 230.0 + cos(a) * f[2], 0, snappedf(c.z, 400.0) + cos(i * 2.4) * 230.0 + sin(a) * f[2] * .7)
+		var h: float = maxf(G.terrain.h(clampf(o.x, -1000, 1000), clampf(o.z, -1000, 1000)), 0) + 34.0 + i * 5.0
+		f[4] = h if absf(f[4] - h) > 90 else lerpf(f[4], h, minf(1, dt * .6))
+		o.y = f[4]
+		var dir := Vector3(-sin(a) * f[2], 0, cos(a) * f[2] * .7) * turn
+		f[0].global_position = o
+		f[0].rotation = Vector3(0, atan2(dir.x, dir.z), 0)
+		f[0].visible = not (G.main.is_night() and i % 3 != 0)
+
+
+func _process(dt: float) -> void:
+	if G.player == null or G.main.stopped():
+		return
+	_walkers(dt)
+	_flyer(dt)
+	_hush(dt)
+	_sky_life(dt)
+	gate_k = move_toward(gate_k, gate_goal, dt * .45)
+	gate.visible = gate_k > .01
+	gate.scale = Vector3(maxf(.02, smoothstep(.2, 1.0, gate_k)), maxf(.02, smoothstep(0, .35, gate_k)), 1)
+	if gate_goal > 0 and G.player.global_position.distance_to(door_at()) < 160:
+		G.main.sky.starry(1.5)

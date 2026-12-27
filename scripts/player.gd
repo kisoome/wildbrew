@@ -59,6 +59,17 @@ var die_t := 0.0
 var land_t := 0.0
 var last_cast := -9.0
 var drop_v := Vector3.ZERO
+var cast_k := "point"    # how this spell is thrown
+var cast_n := .38
+var flip_t := 0.0
+var flip_s := 1.0
+var spring := Vector4.ZERO   # squash, its speed, lean sideways, lean forward
+var lean_v := Vector2.ZERO
+var hip_q := Quaternion.IDENTITY   # how the hips are held before any leaning is added
+var pv := Vector3.ZERO
+var pry := 0.0
+var pair := false
+var still := 0.0
 var smats := []
 # what the creatures and a friend's spells need to know about you
 var mg                   # the magic you cast with
@@ -200,6 +211,8 @@ func has(s: String) -> bool:
 
 ## caught: no walking, no casting
 func stuck() -> bool:
+	if self == G.player and G.main.stop_held and G.main.stopped():
+		return true
 	return st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("dance") or has("poly") or has("shock"))
 
 
@@ -450,11 +463,11 @@ func try_cast(first: bool, tick := false) -> void:
 	var L = lg
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
-	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"]
+	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "kame"]
 	var holdable: bool = s.form == "beam" or held_leg
 	if held_leg and not first:
 		L.touch(s.leg)
-	if not first and (not holdable and s.cd > .6 or s.leg == "cleave"):
+	if not first and (not holdable and s.cd > .6 or s.leg in ["cleave", "kame"]):
 		return
 	if cds.get(s.id, 0.0) > t:
 		if first and cds[s.id] - t > .5:
@@ -471,7 +484,7 @@ func try_cast(first: bool, tick := false) -> void:
 	mana -= cost
 	last_cast = t
 	cds[s.id] = t + (minf(s.cd, .25) if G.rules.cool else s.cd * (.5 if has_buff("storm") else 1.0))
-	cast_t = .38
+	gesture(s)
 	if s.form == "beam":
 		G.net.know(s)
 		_beams(s, true)
@@ -499,6 +512,18 @@ func try_cast(first: bool, tick := false) -> void:
 		get_tree().create_timer(.8, false).timeout.connect(func(): states.erase("ambush"))
 	if G.tut == 1:
 		G.main.tut_next(2)
+
+
+## a dart is flicked, a boulder is heaved, a storm is called down with both arms
+func gesture(s: Dictionary) -> void:
+	cast_n = .38
+	if s.leg != "":
+		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
+	else:
+		cast_k = {"bolt": "point", "barrage": "point", "beam": "point", "nova": "slam", "wall": "slam", "rain": "raise", "orbit": "spread", "familiar": "raise", "vortex": "sweep", "trap": "slam", "wave": "push", "blade": "sweep", "bomb": "throw", "fangs": "slam", "serpent": "push", "dash": "point"}.get(s.form, "point")
+	if cast_k != "point":
+		cast_n = .56 if cast_k != "sweep" else .46
+	cast_t = cast_n
 
 
 func _beams(s: Dictionary, tick: bool) -> void:
@@ -687,6 +712,8 @@ func _physics_process(dt: float) -> void:
 	if G.main == null or not G.main.playing:
 		return
 	t += dt
+	if G.main.stop_held and G.main.stopped():   # not even a blink
+		return
 	var own := dt
 	ghost_t -= dt; cast_t -= dt; melee_t -= dt
 	streak_t -= dt; combo_t -= dt
@@ -973,7 +1000,9 @@ func _process(dt: float) -> void:
 		var hp_ := hand_at.global_transform
 		var up := Vector3.UP
 		var fw := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
-		if cast_t > 0:
+		if cast_t > 0 and cast_k in ["raise", "spread", "slam"]:
+			up = (Vector3.UP + fw * (.1 if cast_k != "slam" else -.25 + 1.0 * (1.0 - cast_t / cast_n))).normalized()
+		elif cast_t > 0:
 			up = ((aim - hp_.origin).normalized() * 1.0 + Vector3.UP * .45).normalized()
 		elif melee_t > 0:
 			var k := 1.0 - melee_t / .42
@@ -1019,8 +1048,114 @@ func _camera(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_pos", global_position)
 
 
+## momentum: lean into speed and turns, squash on landing, stretch on the way up
+func _spring(dt: float, sp: float, fly: bool, swim: bool) -> void:
+	dt = minf(dt, .04)
+	var acc := (vel - pv) / maxf(dt, .001)
+	acc.y = 0
+	var fc := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
+	var turn := wrapf(mdl.rotation.y - pry, -PI, PI) / maxf(dt, .001)
+	pry = mdl.rotation.y
+	if air and pair and vel.y - pv.y > 5.0 and not fly and has_state("dash") == false:   # the second jump is a somersault
+		flip_t = .5
+		flip_s = -1.0 if vel.dot(fc) < -1.0 else 1.0
+	if air and not pair and vel.y > 4:
+		spring.y += 3.4
+	if pair and not air and pv.y < -4:
+		spring.y -= minf(8.0, -pv.y * .55)
+	pair = air
+	pv = vel
+	flip_t = maxf(0.0, flip_t - dt)
+	var goal := Vector2.ZERO
+	if not fly and not swim:
+		goal = Vector2(clampf(-turn * .035 * minf(1, sp * .2), -.30, .30), clampf(fc.dot(acc) * .009, -.24, .26))
+	lean_v += ((goal - Vector2(spring.z, spring.w)) * 120.0 - lean_v * 14.0) * dt
+	spring.z += lean_v.x * dt
+	spring.w += lean_v.y * dt
+	spring.y += (-spring.x * 230.0 - spring.y * 15.0) * dt
+	spring.x = clampf(spring.x + spring.y * dt, -.26, .26)
+	still = still + dt if sp < .3 and not air and cast_t < -1 and not fly and not swim and melee_t <= 0 else 0.0
+
+
+func _weight(hips: Vector3) -> void:
+	sk.scale = Vector3(1 - spring.x * .5, 1 + spring.x, 1 - spring.x * .5)
+	var q: Quaternion = sk.get_bone_pose_rotation(bi.hips)
+	hip_q = q
+	var add_ := Quaternion.from_euler(Vector3(spring.w, 0, spring.z))
+	if flip_t > 0:
+		var u := 1.0 - flip_t / .5
+		add_ = Quaternion(Vector3.RIGHT, TAU * flip_s * smoothstep(0.0, 1.0, u)) * add_
+		var c := sin(u * PI)
+		b("legL", -1.7 * c, 0, 0, .6); b("legR", -1.6 * c, 0, 0, .6); b("shinL", 1.9 * c, 0, 0, .6); b("shinR", 1.9 * c, 0, 0, .6); b("chest", .6 * c, 0, 0, .6); b("head", .4 * c, 0, 0, .6)
+	sk.set_bone_pose_rotation(bi.hips, add_ * q)
+	sk.set_bone_pose_position(bi.hips, hips)
+
+
+## a: 0 when the spell leaves, 1 when the arms come down
+func _gesture_pose(a: float, q: float, k: float, go: float) -> void:
+	var over := 1.0 + .32 * exp(-a * 9.0) * cos(a * 22.0)   # snaps past, settles back
+	var out := 1.0 - smoothstep(.62, 1.0, a)
+	var pt := clampf(asin(clampf((aim - mid()).normalized().y, -1, 1)), -1, 1)
+	var plant := out * (1.0 - minf(1.0, go * 2.0)) * (0.0 if air else 1.0)
+	match cast_k:
+		"slam":
+			var h := smoothstep(.0, .26, a)
+			b("armR", lerpf(-2.8, -.75, h), 0, -.2, q); b("foreR", lerpf(-.7, -.1, h), 0, 0, q); b("armL", lerpf(-2.4, .35, h), 0, .5, q); b("foreL", -.4, 0, 0, k)
+			b("chest", lerpf(-.35, .55, h) * out, 0, 0, q); b("hips", lerpf(-.1, .35, h) * out, 0, 0, q); b("head", -.35 * h * out, 0, 0, k)
+			plant *= 1.5 * h
+		"raise":
+			b("armR", -2.75 * over, 0, -.25, q); b("foreR", -.12, 0, 0, q); b("armL", -2.55 * over, 0, .42, q); b("foreL", -.2, 0, 0, q)
+			b("chest", -.30 * out * over, 0, 0, q); b("head", -.35 * out, 0, 0, k); b("hips", -.06 * out, 0, 0, k)
+		"spread":
+			b("armR", -.75, 0, -1.25 * over, q); b("foreR", -.25, 0, 0, q); b("armL", -.75, 0, 1.25 * over, q); b("foreL", -.25, 0, 0, q); b("chest", -.32 * out * over, 0, 0, q); b("head", -.25 * out, 0, 0, k)
+		"push":
+			b("armR", (-1.5 - pt * .8) * over, -.18, .06, q); b("foreR", -.10, 0, 0, q); b("armL", (-1.5 - pt * .8) * over, .18, -.06, q); b("foreL", -.10, 0, 0, q)
+			b("chest", .22 * out * over, 0, 0, q); b("hips", .10 * out, 0, 0, k); b("head", -.15 * out, 0, 0, k)
+			plant *= 1.3
+		"sweep":
+			var h := smoothstep(.0, .34, a)
+			b("armR", -1.45 - pt * .6, lerpf(-1.1, .9, h), -.25, q); b("foreR", -.12, 0, 0, q); b("armL", .2, 0, lerpf(1.1, .5, h), q)
+			b("chest", .10, lerpf(.95, -.85, h) * out, 0, q); b("hips", 0, lerpf(.35, -.35, h) * out, 0, q); b("head", 0, lerpf(-.7, .6, h) * out, 0, q)
+		"throw":
+			var h := smoothstep(.0, .30, a)
+			b("armR", lerpf(-3.1, -.65, h), 0, -.2, q); b("foreR", lerpf(-1.3, -.05, h), 0, 0, q); b("armL", lerpf(-1.4, .6, h), 0, .4, q)
+			b("chest", lerpf(-.35, .42, h) * out, lerpf(.5, -.45, h) * out, 0, q); b("hips", lerpf(-.1, .18, h) * out, lerpf(.2, -.2, h) * out, 0, q)
+		"cup":      # both hands drawn back to the hip, holding something bright
+			b("armR", .35, 0, -.35, q); b("foreR", -1.15, -.3, 0, q); b("armL", -.55, -.95, .1, q); b("foreL", -1.05, 0, 0, q); b("chest", .18, -.75, 0, q); b("hips", .10, -.25, 0, q); b("head", .04, .80, 0, q)
+			plant = .9
+		"low":      # one hand dragging along the ground, all lean
+			b("armR", .55, 0, -.45, q); b("foreR", -.15, 0, 0, q); b("armL", -.9, .35, .2, q); b("foreL", -1.3, 0, 0, q); b("chest", .55, -.25, 0, q); b("hips", .35, 0, 0, q); b("head", -.60, .15, 0, q)
+			plant = 1.1
+		"wind":     # shoulder back, fist loaded
+			b("armR", .75, -.5, -.35, q); b("foreR", -1.9, 0, 0, q); b("armL", -1.35, .2, .1, q); b("foreL", -.25, 0, 0, q); b("chest", .10, -.95, 0, q); b("hips", .05, -.45, 0, q); b("head", 0, .95, 0, q)
+			plant = 1.2
+		"sign":   # one hand raised before the face
+			b("armR", -1.15, .25, -.15, q); b("foreR", -1.35 * over, 0, 0, q); b("armL", -1.0, -.35, .1, q); b("foreL", -1.45 * over, 0, 0, q); b("chest", .06, .12 * out, 0, q); b("head", .14 * out, 0, 0, q)
+		_:
+			b("armR", (-1.55 - pt * .8) * over, 0, -.12, q); b("foreR", -.10 - .5 * exp(-a * 12.0), 0, 0, q)
+			b("chest", -.06 * out, .42 * out * over, 0, q); b("hips", .02, .18 * out, 0, k); b("armL", .45, 0, .75, q); b("foreL", -.5, 0, 0, k); b("head", 0, -.35 * out, 0, k)
+	if go > .3 or air:
+		plant *= .0 if air else .2
+	if plant > .02:
+		b("legL", -.42 * plant, 0, .10, q); b("legR", .46 * plant, 0, -.10, q); b("shinL", .38 * plant, 0, 0, q); b("shinR", .30 * plant, 0, 0, q)
+
+
+## left alone, a wizard looks about, taps the staff, tips the hat
+func _fidget(k: float) -> void:
+	var c := fmod(still - 7.0, 15.0)
+	if c < 3.2:
+		var q := sin(clampf(c / 3.2, 0, 1) * PI)
+		b("head", -.05, sin(c * 2.1) * .75 * q, 0, k); b("chest", 0, sin(c * 2.1) * .22 * q, 0, k)
+	elif c > 6.0 and c < 8.0:
+		var q := sin((c - 6.0) / 2.0 * PI)
+		b("armL", -2.35 * q, -.35 * q, .15, k); b("foreL", -1.15 * q, 0, 0, k); b("head", .16 * q, 0, .1 * q, k)
+	elif c > 11.0 and c < 13.4:
+		var q := sin((c - 11.0) / 2.4 * PI)
+		b("armR", -.45 - .75 * q, 0, -.22 - sin(c * 9.0) * .10 * q, k); b("foreR", -.75 - .35 * q, 0, 0, k); b("legL", -.12 * q, 0, .05, k)
+
 # ------------------------------------------------------------ procedural animation
 func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
+	sk.set_bone_pose_rotation(bi.hips, hip_q)   # start from the plain pose, or yesterday's lean piles up on today's
 	var fc := yaw + PI
 	if sp > .6 and cast_t <= 0 and melee_t <= 0:
 		fc = atan2(vel.x, vel.z)
@@ -1071,17 +1206,22 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		b("legL", -.9 * q, 0, .05, k); b("legR", -.2 * q, 0, -.05, k); b("shinL", 1.1 * q, 0, 0, k); b("shinR", .7 * q, 0, 0, k)
 	if glide > 0:
 		b("armL", -2.75, 0, .35, minf(1, dt * 12)); b("foreL", -.15, 0, 0, k); b("legL", .25 + sin(t * 2.2) * .1, 0, .05, k); b("legR", .1 + sin(t * 2.2 + 1) * .1, 0, -.05, k); b("shinL", .3, 0, 0, k); b("shinR", .5, 0, 0, k)
+	_spring(dt, sp, fly, swim)
 	if cast_t > 0:
-		var a := clampf(cast_t / .38, 0, 1)
-		var pt := clampf(asin(clampf((aim - mid()).normalized().y, -1, 1)), -1, 1)
-		b("armR", -1.55 - pt * .8 - sin(a * PI) * .25, 0, -.15, minf(1, dt * 26)); b("foreR", -.15, 0, 0, k)
-		b("chest", -.05, .30, 0, k); b("armL", .35, 0, .7, k)
+		_gesture_pose(clampf(1.0 - cast_t / cast_n, 0, 1), minf(1, dt * 28), k, go)
 	elif melee_t > 0:
 		var a := 1.0 - melee_t / .42
-		b("armR", lerpf(-2.7, .3, smoothstep(.15, .65, a)), 0, -.3, minf(1, dt * 30)); b("foreR", -.2, 0, 0, k); b("chest", lerpf(-.2, .35, a), lerpf(.5, -.5, a), 0, k)
+		var h := smoothstep(.12, .42, a)
+		var q := minf(1, dt * 30)
+		b("armR", lerpf(-2.9, .45, h), lerpf(-.5, .3, h), lerpf(-.6, .1, h), q); b("foreR", lerpf(-1.1, -.1, h), 0, 0, q)
+		b("chest", lerpf(-.28, .45, h), lerpf(.8, -.8, h), 0, q); b("hips", lerpf(-.05, .22, h), lerpf(.3, -.35, h), 0, q); b("armL", lerpf(-.9, .7, h), 0, .5, q)
+		if go < .4:
+			b("legL", -.55 * h, 0, .06, q); b("legR", .5 * h, 0, -.06, q); b("shinL", .4 * h, 0, 0, q); b("shinR", .35 * h, 0, 0, q)
 	else:
 		b("armR", -.45 + sn * .28 * go - (.3 if air else 0.0), 0, -.22, k); b("foreR", -.75, 0, 0, k)
-	sk.set_bone_pose_position(bi.hips, hips)
+		if still > 7.0:
+			_fidget(k)
+	_weight(hips)
 	# hat and cape drag behind the motion
 	var loc := mdl.global_basis.orthonormalized().inverse() * vel
 	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, 1.15) + maxf(0, -loc.y) * .07, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))

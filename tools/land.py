@@ -89,8 +89,8 @@ fl = np.abs(np.sin(an * 7 + n2 * 2.5)) * 11 * ss(45, 110, dv) * ss(360, 200, dv)
 cone = 168 * np.exp(-np.maximum(dv - 38, 0) / 150) + 10 - fl
 H["volcano"] = np.where(dv < 38, 176 - (38 - dv) * 2.3, cone) + n2 * 7 * ss(30, 90, dv) + n3 * 2.5 * ss(38, 60, dv)
 cn = np.abs(fbm(300, 81, 3, X + n2 * 40, Z + n2 * 40))
-k = ss(.025, .21, cn + n3 * .02)
-H["canyon"] = 12 + terr(k * 58 + n1 * 5, 11.5, .74) + n3 * 1.2 + ss(.5, .75, fbm(95, 87, 2)) * 26 * k
+k = ss(.03, .15, cn + n3 * .02)
+H["canyon"] = 11 + terr(k * 66 + n1 * 5, 13, .80) + n3 * .8 + ss(.30, .40, fbm(95, 87, 2)) * 27 * k + ss(.44, .5, fbm(60, 88, 2)) * 18 * k
 q = (X * .8 + Z * .62 + fbm(160, 91, 3) * 70) / 74
 f = q - np.floor(q)
 dune = np.where(f < .74, ss(0, 1, f / .74), ss(0, 1, (1 - f) / .26))
@@ -132,14 +132,17 @@ for r in RIV:
 PADS = [("home", 0, 0, 24, 8.0), ("village", 44, 34, 42, 8.6), ("mill", -62, 34, 14, 10.0), ("castle", 74, -92, 34, 24.0), ("grove", -480, -210, 18, None), ("peak", -40, -560, 24, None), ("mesa", 780, 10, 24, None),
         ("bog", -470, 560, 18, 2.2), ("temple", 360, -430, 30, None), ("pyramid", 690, 600, 46, 13.0), ("camp1", 210, 90, 15, None), ("camp2", -250, 60, 15, None), ("camp3", 480, -300, 15, None), ("camp4", 560, 330, 15, None), ("hermit", 520, 520, 16, 10.0),
         ("jungleruin", -800, 130, 26, 17.0), ("circle", -240, -330, 17, None), ("igloos", -260, -640, 20, None), ("docks", 10, 430, 18, 2.4), ("stilts", -350, 430, 18, 2.0), ("watch1", 250, -170, 9, None), ("watch2", -560, 250, 9, None), ("forge", 500, -560, 20, None),
-        ("tree", -34, -34, 12, 15.0), ("bosslip", 610, -590, 1, None)]
+        ("tree", -34, -34, 12, 15.0), ("bosslip", 610, -590, 1, None),
+        # places added when the land woke up
+        ("stable", 150, 20, 22, None), ("colossus", 800, 660, 26, None), ("abbey", -330, -20, 26, None), ("aqueduct", 180, 250, 16, None), ("lighthouse", 250, 640, 14, None), ("bazaar", 560, 110, 26, None), ("observatory", 60, -640, 18, None), ("elderstone", -620, -330, 24, None),
+        ("sunkenhall", -560, 420, 22, 1.6), ("drakespine", 470, -720, 24, None), ("arena", 330, -190, 30, None), ("windgate", -90, 260, 14, None), ("shellcove", -470, 720, 16, 2.0), ("tribe", -700, 60, 22, None), ("lastdoor", 20, -300, 22, None), ("campfire5", 120, -330, 14, None), ("campfire6", -500, 60, 14, None), ("campfire7", 800, 380, 15, None)]
 
 
 def pads(h):
     for name, x, z, r, y in PADS:
         if r < 2:
             continue
-        d = np.hypot(X - x, Z - z)
+        d = np.hypot(X - x, Z - z) + (n2 * .30 + n3 * .16) * r   # nobody levels ground in a perfect circle
         if y is None:
             y = float(np.median(h[d < r * .8]))
             y = max(y, 3.0)
@@ -219,6 +222,75 @@ h = h.astype(np.float32)
 log("eroded, range", h.min(), h.max())
 
 
+# ---------------------------------------------------------------- cliffs and stone stacks. Worked out at both resolutions so that edges stay sharp
+PATHS = [[(4, 6), (20, 20), (44, 34)], [(4, 6), (-30, 22), (-62, 34)], [(44, 34), (64, -20), (74, -92)], [(44, 34), (130, 60), (210, 90), (330, 40), (460, 40), (620, 60), (780, 10)], [(-62, 34), (-122, 20), (-250, 60), (-330, -60), (-480, -210)],
+         [(74, -92), (160, -140), (250, -170), (330, -300), (360, -430)], [(360, -430), (480, -300), (500, -560)], [(500, -560), (560, -590), (600, -610)], [(4, 6), (-10, -60), (-70, -200), (-60, -330), (-40, -560)], [(-40, -560), (-140, -610), (-260, -640)],
+         [(44, 34), (50, 140), (20, 300), (10, 430)], [(-250, 60), (-330, 240), (-350, 430), (-470, 560)], [(-250, 60), (-430, 150), (-560, 250), (-700, 170), (-800, 130)], [(210, 90), (330, 220), (450, 300), (560, 330), (560, 440), (520, 520), (690, 600)], [(-70, -200), (-170, -290), (-240, -330)],
+         # tracks to the newer places
+         [(130, 60), (150, 20)], [(690, 600), (760, 640), (800, 660)], [(-250, 60), (-290, 20), (-330, -20)], [(460, 40), (520, 80), (560, 110)], [(-40, -560), (10, -620), (60, -640)], [(-480, -210), (-560, -280), (-620, -330)], [(250, -170), (330, -190)], [(-70, -200), (-20, -260), (20, -300)], [(-430, 150), (-500, 60)], [(-560, 250), (-640, 130), (-700, 60)], [(10, 430), (120, 540), (250, 640)]]
+road = np.full(X.shape, 1e9, np.float32)
+for p in PATHS:
+    road = np.minimum(road, seg_dist(X, Z, smooth_line(p)))
+calm = ss(9, 34, road) * ss(16, 40, rd) * ss(2.5, 7, h) * ss(985, 900, e)
+for name, x, z, r, y in PADS:
+    calm = np.minimum(calm, ss(r * 1.25 + 3, r * 1.9 + 16, np.hypot(X - x, Z - z)))
+calm = np.minimum(calm, ss(75, 140, dc))
+LEDGE = {"meadow": 15, "forest": 20, "peaks": 30, "volcano": 15, "canyon": 0, "lake": 11, "swamp": 2, "autumn": 17, "desert": 13, "jungle": 24}
+lift = sum(LEDGE[b] * W[i] for i, b in enumerate(BIO)) * calm
+rs = np.random.default_rng(77)
+STACK = []
+for _ in range(5000):   # (the falls keep their own cliffs)
+    x, z = rs.uniform(-880, 880, 2)
+    i, j = int((z + 1024) / 2), int((x + 1024) / 2)
+    b = BIO[biome[i, j]]
+    if calm[i, j] > .97 and h[i, j] > 4 and b not in ("canyon", "swamp") and all(np.hypot(x - q[0], z - q[1]) > (34 if q[4] > .55 else 118) for q in STACK) and rs.random() < {"meadow": .5, "lake": .8, "autumn": .7, "desert": .8, "volcano": .5, "forest": .5, "peaks": .25, "jungle": .8}[b]:
+        STACK.append((x, z, rs.uniform(4.5, 11), rs.uniform(9, 27) * (1.25 if b in ("jungle", "desert") else 1), rs.random()))
+log("stone stacks", len(STACK))
+
+
+FALLS = [(-190., -500., .28, -.96, 34., 34.), (700., -60., .89, .45, 27., 26.), (-640., 90., .67, -.74, 30., 28.)]
+pado = np.ones_like(X)
+for name, x, z, r, y in PADS:
+    pado = np.minimum(pado, ss(r * 1.1, r * 1.7 + 8, np.hypot(X - x, Z - z)))
+padonly = lambda up_: up_(pado)
+
+
+def crags(x, z, up_=lambda a: a):
+    """what cliffs add to the height at these points"""
+    w1, w2 = fbm(46, 311, 3, x, z), fbm(15, 321, 2, x, z)
+    o = np.zeros_like(x)
+    lf, cm_ = up_(lift), up_(calm)
+    for size, seed, part in ((330, 331, 1.0), (210, 341, .75), (150, 351, .55)):
+        f_ = fbm(size, seed, 2, x, z) + w1 * .045 + w2 * .014
+        a_ = np.clip(fbm(size * .62, seed + 7, 2, x, z) * 2.6 + .42, 0, 1)      # fades to nothing, which leaves a way up
+        s_ = 1.6 / size
+        o += lf * part * a_ * (.62 * ss(-s_, s_, f_) + .38 * ss(-s_, s_, f_ - .034 - w1 * .02))
+    for sx, sz, r_, H_, _ in STACK:
+        a, b_ = max(0, int(np.searchsorted(z[:, 0], sz - 26))), int(np.searchsorted(z[:, 0], sz + 26))
+        c_, d_ = max(0, int(np.searchsorted(x[0], sx - 26))), int(np.searchsorted(x[0], sx + 26))
+        sl = (slice(a, b_), slice(c_, d_))
+        q_ = np.hypot(x[sl] - sx, z[sl] - sz) + w1[sl] * 5 + w2[sl] * 2.2
+        o[sl] += H_ * (.55 * ss(r_ + 1.3, r_ - 1.0, q_) + .45 * ss(r_ * .62 + 1.2, r_ * .62 - 1.0, q_)) * cm_[sl]
+    # every river starts under a waterfall
+    for fx_, fz_, ux, uz, H_, wid in FALLS:
+        a_ = (x - fx_) * ux + (z - fz_) * uz
+        b__ = np.abs((x - fx_) * -uz + (z - fz_) * ux)
+        bend = b__ ** 2 / 95
+        m_ = ss(9, 13.5, a_ + bend + w1 * 3) * ss(wid + 34, wid, b__ + w1 * 9) * ss(92, 34, a_ + w1 * 14)
+        o += H_ * m_ * padonly(up_) - 2.2 * m_ * ss(3.4, 1.6, b__ + w2) * ss(60, 46, a_)
+    # the Split Twins: one mountain that the river cut in half
+    for sx, sz, r_, H_ in ((-226, -196, 56, 112), (-124, -192, 52, 98)):
+        q_ = np.hypot(x - sx, (z - sz) * .86) + w1 * 13 + w2 * 3
+        body = np.clip(1 - q_ / r_, 0, 1)
+        side = np.abs(x + 172 + (z + 195) * .22 + w1 * 6) - 17
+        o += H_ * (np.floor(body * 6 + w1) / 6 * .5 + body * .5).clip(0) ** .72 * ss(0, 5, side) * ss(8, 26, up_(road))
+    return o
+
+
+h0_ = h.copy()
+h = h + crags(X, Z).astype(np.float32)
+
+
 # ---------------------------------------------------------------- full resolution
 def up(a, m=2048):
     c = np.clip((np.arange(m) + .5) * n / m - .5, 0, n - 1.001)
@@ -233,7 +305,11 @@ def up(a, m=2048):
 N = 2048
 fx = np.arange(N, dtype=np.float32) - 1024
 FX, FZ = np.meshgrid(fx, fx)
-big = up(h).astype(np.float32)
+big = up(h0_).astype(np.float32) + crags(FX, FZ, lambda a: up(a.astype(np.float32))).astype(np.float32)
+# the mesa steps once more at full sharpness
+mw = up((np.clip(W[BIO.index("canyon")] * 1.4 - .2, 0, 1) * calm).astype(np.float32))
+q_ = big + fbm(40, 361, 3, FX, FZ) * 2.0
+big = mix(big, terr(q_, 6.5, .72), np.clip(mw, 0, 1)).astype(np.float32)
 slope = np.hypot(*np.gradient(h)) / (WS / n)
 S = up(slope.astype(np.float32))
 detail = fbm(11, 151, 3, FX, FZ)
@@ -243,11 +319,73 @@ for name, x, z, r, y in PADS:
     padk = np.minimum(padk, ss(r * .9, r * 1.6, np.hypot(X - x, Z - z)))
 big += detail * (.35 + ss(.5, 1.1, S) * 1.5) * rough * up(padk.astype(np.float32))
 big = np.maximum(big, -16)
-log("full resolution")
+# roads: nothing steeper than a cart can manage. Cut into the hill or banked up beside it, whichever is less
+def soft(a, k):
+    a = a.astype(np.float32)
+    for _ in range(k):
+        b = np.pad(a, 1, mode="edge")
+        a = (b[1:-1, 1:-1] * 2 + b[:-2, 1:-1] + b[2:, 1:-1] + b[1:-1, :-2] + b[1:-1, 2:]) / 6
+    return a
 
+
+def grade(p, gmax):
+    global big
+    l = np.array(smooth_line(p), float)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(l, axis=0).T))]
+    m = int(s[-1]) + 1
+    t = np.linspace(0, s[-1], m)
+    x, z = np.interp(t, s, l[:, 0]), np.interp(t, s, l[:, 1])
+    at = lambda: big[np.clip(np.rint(z + 1024).astype(int), 0, N - 1), np.clip(np.rint(x + 1024).astype(int), 0, N - 1)].astype(float)
+    raw = at()
+    wet = raw < .9
+    dry_ = np.maximum(raw, 1.8)
+    dist = np.abs(t[:, None] - t[None])
+    y = ((dry_[None] + gmax * dist).min(1) + (dry_[None] - gmax * dist).max(1)) / 2
+    pin = np.zeros(m, bool)
+    pin[[0, -1]] = True
+    for name, qx, qz, r, _ in PADS:
+        pin |= np.hypot(x - qx, z - qz) < r * .85
+    pin |= wet
+    if pin.any():
+        y = np.clip(y, (dry_[pin][None] - gmax * dist[:, pin]).max(1), (dry_[pin][None] + gmax * dist[:, pin]).min(1))
+    k = np.ones(9) / 9
+    y = np.where(pin, y, np.convolve(np.pad(y, 4, mode="edge"), k, "valid"))
+    if np.abs(raw - y)[~wet].max(initial=0) < .4:
+        return
+    R = 40
+    x0, x1, z0, z1 = [int(np.clip(v, 0, N)) for v in (x.min() + 1024 - R, x.max() + 1025 + R, z.min() + 1024 - R, z.max() + 1025 + R)]
+    D2 = np.full((z1 - z0, x1 - x0), 1e9)
+    Y = np.zeros_like(D2)
+    F = np.zeros_like(D2)
+    for i in range(m):
+        a0, a1, b0, b1 = max(int(x[i]) + 1024 - R, x0), min(int(x[i]) + 1025 + R, x1), max(int(z[i]) + 1024 - R, z0), min(int(z[i]) + 1025 + R, z1)
+        if a1 <= a0 or b1 <= b0:
+            continue
+        sl = (slice(b0 - z0, b1 - z0), slice(a0 - x0, a1 - x0))
+        q = (FX[b0:b1, a0:a1] - x[i]) ** 2 + (FZ[b0:b1, a0:a1] - z[i]) ** 2
+        c_ = q < D2[sl]
+        D2[sl] = np.where(c_, q, D2[sl])
+        Y[sl] = np.where(c_, y[i], Y[sl])
+        F[sl] = np.where(c_, float(not wet[i]), F[sl])
+    d = np.sqrt(D2)
+    old = big[z0:z1, x0:x1]
+    reach = np.clip(np.abs(old - Y) * .95, 3, R - 5)
+    w = ss(1, 0, np.clip((d - 3.4) / reach, 0, 1)) * soft(F, 1)
+    big[z0:z1, x0:x1] = (old * (1 - w) + Y * w).astype(np.float32)
+    log("road", p[0], p[-1], "moved", round(float(np.abs(raw - y)[~wet].max()), 1), "steepest now", round(float(np.abs(np.diff(at()))[~(wet[1:] | wet[:-1])].max(initial=0)), 2))
+
+
+before_ = big.copy()
+for p in PATHS:
+    if p[0] != (500, -560):      # the way up the volcano is meant to be a climb
+        grade(p, .50)
+st_ = N // n
+h = (h + (big - before_)[::st_, ::st_]).astype(np.float32)
+slope = np.hypot(*np.gradient(h)) / (WS / n)
+log("full resolution")
 # ---------------------------------------------------------------- colours (linear) : ground, grass amount, cliff, lushness
-G = {"meadow": (.20, .42, .05), "forest": (.07, .24, .05), "peaks": (.82, .89, 1.0), "volcano": (.115, .080, .078), "canyon": (.66, .33, .15), "lake": (.21, .46, .09), "swamp": (.13, .20, .07), "autumn": (.52, .33, .055), "desert": (.88, .62, .33), "jungle": (.06, .30, .045)}
-K = {"meadow": (.38, .35, .36), "forest": (.25, .25, .27), "peaks": (.33, .38, .52), "volcano": (.062, .044, .050), "canyon": (.62, .20, .11), "lake": (.48, .42, .35), "swamp": (.20, .19, .20), "autumn": (.44, .33, .27), "desert": (.74, .42, .22), "jungle": (.27, .30, .24)}
+G = {"meadow": (.235, .40, .065), "forest": (.075, .235, .055), "peaks": (.82, .89, 1.0), "volcano": (.115, .080, .078), "canyon": (.72, .36, .16), "lake": (.21, .46, .09), "swamp": (.13, .20, .07), "autumn": (.52, .33, .055), "desert": (.88, .62, .33), "jungle": (.06, .30, .045)}
+K = {"meadow": (.43, .40, .37), "forest": (.31, .31, .30), "peaks": (.36, .41, .53), "volcano": (.062, .044, .050), "canyon": (.66, .22, .10), "lake": (.52, .47, .39), "swamp": (.20, .19, .20), "autumn": (.44, .33, .27), "desert": (.74, .42, .22), "jungle": (.27, .30, .24)}
 gr = {"meadow": 1., "forest": .85, "peaks": 0., "volcano": 0., "canyon": .10, "lake": .95, "swamp": .85, "autumn": .95, "desert": .0, "jungle": .95}
 fe = {"meadow": .12, "forest": .85, "peaks": 0., "volcano": 0., "canyon": .06, "lake": .25, "swamp": .6, "autumn": .35, "desert": 0., "jungle": 1.}
 c = sum(np.array(G[b], np.float32) * Wc[i][..., None] for i, b in enumerate(BIO))
@@ -272,7 +410,13 @@ line = ss(62, 92, h + big_n * 34 - slope * 14)                      # snow line 
 put((.15, .33, .09), wi("peaks") * (1 - line), .8)
 put((.40, .43, .40), wi("peaks") * (1 - line) * ss(.5, .75, slope), .1)
 put((.70, .80, .95), wi("peaks") * line * ss(.05, .35, big_n))
-put((.30, .46, .07), wi("meadow") * ss(-.05, .35, big_n) * .8)
+put((.36, .45, .085), wi("meadow") * ss(-.05, .35, big_n) * .85)
+dry = fbm(150, 371, 3)
+put((.47, .44, .12), wi("meadow") * ss(.16, .34, dry) * .75)
+put((.10, .30, .085), wi("meadow") * ss(.10, .30, -dry) * ss(-.1, .2, fin) * .7)
+put((.13, .33, .06), wi("forest") * ss(.0, .3, dry) * .6)
+put((.70, .45, .07), wi("autumn") * ss(.12, .34, dry) * .6)
+put((.79, .50, .20), wi("desert") * ss(.12, .3, dry) * .55)
 put((.13, .36, .07), wi("meadow") * ss(.05, .4, -big_n) * .7)
 put((.62, .22, .04), wi("autumn") * ss(.02, .32, big_n) * .85)
 put((.34, .38, .06), wi("autumn") * ss(.10, .4, -big_n) * .8)
@@ -287,16 +431,13 @@ put((.03, .17, .05), wi("jungle") * ss(0, .35, big_n) * .7)
 put((.17, .13, .06), wi("forest") * ss(.12, .35, fin) * .55, .35)   # leaf litter
 sand = ss(2.6, 1.5, h + fin * .8) * (1 - wi("swamp") * .8) * (1 - wi("volcano")) * (1 - wi("peaks") * .6)
 put((.78, .62, .38), sand * ss(16, 40, rd + 40 * wi("lake") + 60 * ss(800, 900, e)) * .95, .05)
-PATHS = [[(4, 6), (20, 20), (44, 34)], [(4, 6), (-30, 22), (-62, 34)], [(44, 34), (64, -20), (74, -92)], [(44, 34), (130, 60), (210, 90), (330, 40), (460, 40), (620, 60), (780, 10)], [(-62, 34), (-122, 20), (-250, 60), (-330, -60), (-480, -210)],
-         [(74, -92), (160, -140), (250, -170), (330, -300), (360, -430)], [(360, -430), (480, -300), (500, -560)], [(500, -560), (560, -590), (600, -610)], [(4, 6), (-10, -60), (-70, -200), (-60, -330), (-40, -560)], [(-40, -560), (-140, -610), (-260, -640)],
-         [(44, 34), (50, 140), (20, 300), (10, 430)], [(-250, 60), (-330, 240), (-350, 430), (-470, 560)], [(-250, 60), (-430, 150), (-560, 250), (-700, 170), (-800, 130)], [(210, 90), (330, 220), (450, 300), (560, 330), (560, 440), (520, 520), (690, 600)], [(-70, -200), (-170, -290), (-240, -330)]]
 pd = np.full(X.shape, 1e9, np.float32)
 px, pz = X + n3 * 9 + fin * 2, Z + fbm(44, 181, 3) * 9
 for p in PATHS:
     pd = np.minimum(pd, seg_dist(px, pz, smooth_line(p)))
 onp = ss(3.4, 1.7, pd + fin * 1.1) * (h > .9)
 put((.56, .40, .23), onp * .92 * (1 - wi("peaks") * line * .7), 0.)
-g = np.where(h < 1.7, g * ss(.6, 1.7, h), g) * ss(.95, .6, slope)
+g = np.where(h < 1.7, g * ss(.6, 1.7, h), g) * ss(1.25, .85, slope)
 g *= 1 - ss(0, 1, 1 - padk) * 0
 fern = fern * ss(.12, -.25, fin) * ss(.8, .5, slope) * (1 - onp) * (h > 1)
 c = np.clip(c * (1 + big_n[..., None] * .10), 0, 1)
@@ -322,7 +463,7 @@ for b in P:
     for q in P[b][0]:
         if q[0] not in KIND:
             KIND.append(q[0])
-KIND += ["redrock_0", "redrock_1", "redrock_arch"]
+KIND += ["crag_0", "crag_1", "crag_2", "redrock_0", "redrock_1", "redrock_arch"]
 near_pad = np.full(X.shape, 1e9, np.float32)
 for name, x, z, r, y in PADS:
     near_pad = np.minimum(near_pad, np.hypot(X - x, Z - z) - r)
@@ -338,6 +479,16 @@ for x, z in zip(qx[ok], qz[ok]):
     k = KIND.index("redrock_arch" if rng.random() < .06 else rng.choice(["redrock_0", "redrock_1"]))
     rows.append((k, x, hat(np.array(x), np.array(z)) - .6, z, rng.uniform(.8, 1.9), rng.uniform(0, 6.28)))
     occ |= np.hypot(X - x, Z - z) < 8
+steep_near = np.maximum.reduce([np.roll(slope, (a, b), (0, 1)) for a in (-3, 0, 3) for b in (-3, 0, 3)])
+gx = np.arange(-960, 960, 9.)
+qx, qz = [a.ravel() + rng.uniform(-3.6, 3.6, a.size) for a in np.meshgrid(gx, gx)]
+sl_, bi_ = at(slope, qx, qz), at(biome, qx, qz)
+ok = (at(steep_near, qx, qz) > 1.25) & (sl_ < 1.0) & (at(near_pad, qx, qz) > 8) & (at(pd, qx, qz) > 7) & (hat(qx, qz) > 1) & ~at(occ, qx, qz) & (rng.random(len(qx)) < .42) & (np.hypot(qx - LAVA[0], qz - LAVA[1]) > 80)
+for x, z, b, s_ in zip(qx[ok], qz[ok], bi_[ok], sl_[ok]):
+    k = rng.choice(["crag_0", "crag_1", "crag_2"], p=[.42, .2, .38])
+    s = rng.uniform(.55, 1.25)
+    rows.append((KIND.index(k), x, hat(np.array(x), np.array(z)) - .5 * s - s_ * .8, z, s, rng.uniform(0, 6.28)))
+    occ |= np.hypot(X - x, Z - z) < 3.2 * s
 sp = 4.6
 gx = np.arange(-985, 985, sp)
 qx, qz = [a.ravel() + rng.uniform(-1.25, 1.25, a.size) for a in np.meshgrid(gx, gx)]
@@ -376,7 +527,7 @@ pc = np.clip(c, 0, 1) ** (1 / 2.2)
 pc = pc * .72 + np.array([.93, .84, .66]) * .28
 pc = np.where((slope > .75)[..., None], np.clip(cl, 0, 1) ** (1 / 2.2) * .8 + .12, pc) * lit[..., None]
 tr = np.zeros((n, n), np.float32)
-for r in rows[rows[:, 0] < KIND.index("redrock_0")]:
+for r in rows[rows[:, 0] < KIND.index("crag_0")]:
     if KIND[int(r[0])].startswith(("tree", "birch", "maple", "kapok", "palm", "willow", "mang", "mush", "acacia")):
         tr[min(n - 1, int((r[3] + 1024) / 2)), min(n - 1, int((r[1] + 1024) / 2))] = 1
 tr = np.clip(blur(tr, 1.1) * 5, 0, 1)
@@ -401,6 +552,6 @@ big = np.round(big * 100) / 100
 for nm, a in (("height", big.astype("<f4")), ("cmap", cmap), ("kmap", kmap), ("biome", biome[::2, ::2].astype(np.uint8)), ("props", rows.astype("<f4"))):
     b = a.tobytes()
     open(os.path.join(OUT, nm + ".gz"), "wb").write(gzip.compress(b, 5))
-json.dump({"kinds": KIND, "biomes": BIO, "count": len(rows), "centres": {b: CEN[b][:2] for b in BIO}, "pads": {q[0]: [q[1], q[2], q[3]] for q in PADS}, "lava": LAVA, "pools": [[x, z, r, float(np.median(big[int(z) + 1024 - 2:int(z) + 1026, int(x) + 1022:int(x) + 1026])) + 1.6] for x, z, r in POOLS], "rivers": RIV, "paths": PATHS},
+json.dump({"kinds": KIND, "biomes": BIO, "count": len(rows), "centres": {b: CEN[b][:2] for b in BIO}, "pads": {q[0]: [q[1], q[2], q[3]] for q in PADS}, "lava": LAVA, "pools": [[x, z, r, float(np.median(big[int(z) + 1024 - 2:int(z) + 1026, int(x) + 1022:int(x) + 1026])) + 1.6] for x, z, r in POOLS], "rivers": RIV, "falls": FALLS, "paths": PATHS},
           open(os.path.join(OUT, "land.json"), "w"))
 log("saved", {f: os.path.getsize(os.path.join(OUT, f)) // 1024 for f in os.listdir(OUT)})
