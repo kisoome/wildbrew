@@ -1,0 +1,1037 @@
+extends Node3D
+## Puts the world together and runs the adventure (and the sandbox).
+var playing := false
+var auto_in := Vector2.ZERO
+var hot = null
+var photo := false
+var legends: Node3D
+var slow := 1.0
+var stop_until := -1.0
+var biome_name := ""
+var offer_cache := []
+var offer_day := -1
+var sun: DirectionalLight3D
+var env: Environment
+var sky_m: ShaderMaterial
+var sky: Node3D
+var mobs: Node3D
+var spawn_t := 3.0
+var slow_t := 0.0
+var save_t := 30.0
+var title_t := 0.0
+var base_paint := PackedByteArray()
+var guards_up := {}
+var boss_day := -1
+var kills0 := 0
+var beams := {}
+var fight_t := 0.0
+var checks = null
+var lost_duel := false
+const DAY := 720.0
+const WINDY := ["peaks", "canyon", "desert", "volcano"]
+const BN := {"meadow": "Sunmeadow", "forest": "Rootwood", "peaks": "Frostcrown", "volcano": "Mount Cinder", "canyon": "Rust Mesa", "lake": "Mirrormere", "swamp": "Hollowbog", "autumn": "Emberleaf Hills", "desert": "The Singing Dunes", "jungle": "Tanglewild"}
+
+
+func _ready() -> void:
+	DisplayServer.window_set_title.call_deferred("Wildbrew")
+	G.main = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	randomize()
+	G.ui = load("res://scripts/pages.gd").new()
+	add_child(G.ui)
+	G.ui.setup()
+	var cr := ColorRect.new()
+	cr.color = Color("21173a")
+	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	G.ui.root.add_child(cr)
+	var l: Label = G.ui.lab("Growing the world...", 34, Color("ffe07a"), true)
+	cr.add_child(G.ui.place(l, .5, .5, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_build()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	cr.queue_free()
+	if G.test:
+		checks = load("res://scripts/checks.gd").new()
+		checks.run(self)
+	elif G.shot:
+		checks = load("res://scripts/checks.gd").new()
+		checks.shots(self)
+	else:
+		to_title()
+
+
+func _node(p: String, n: String) -> Node3D:
+	var q: Node3D = load("res://scripts/%s.gd" % p).new()
+	q.name = n
+	add_child(q)
+	return q
+
+
+func _build() -> void:
+	G.fx = _node("fx", "Fx")
+	G.fx.setup()
+	G.terrain = _node("terrain", "Terrain")
+	G.terrain.setup()
+	_lap("terrain")
+	G.magic = _node("magic", "Magic")
+	legends = _node("grand", "Legends")
+	G.magic.mag = G.magic
+	G.magic.legs = legends
+	legends.mag = G.magic
+	legends.legs = legends
+	mobs = Node3D.new()
+	add_child(mobs)
+	_sky()
+	G.world = _node("world", "World")
+	G.world.setup()
+	_lap("world")
+	base_paint = G.terrain.paint0.duplicate()
+	sky = _node("sky", "Weather")
+	sky.setup()
+	G.life = load("res://scripts/life.gd").new()
+	add_child(G.life)
+	_water()
+	_grass()
+	_far()
+	_lap("grass")
+	G.player = load("res://scripts/player.gd").new()
+	add_child(G.player)
+	G.player.setup()
+	_lap("player")
+	G.player.global_position = G.terrain.at(Vector3(1, 0, 6))
+	for h in G.world.hearts:
+		var f := func(t): return .35 + t * .9
+		var b: MeshInstance3D = G.fx.mi(G.fx.lathe("hbeam", f, 1.0, 20, 14), G.fx.swirl_mat([Color("ffd0f4"), Color("ff5ac8"), Color("7a1a8a")], {"rep": Vector2(2, 3), "scroll": Vector2(.15, -.5), "cut": .40, "fade_a": .02, "fade_b": .75, "power": 1.7}), h.global_position + Vector3(0, 3, 0))
+		b.scale = Vector3(1.4, 95, 1.4)
+		beams[h.get_meta("id")] = b
+	var cl := CanvasLayer.new()
+	cl.layer = 5
+	var pr := ColorRect.new()
+	pr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pr.material = G.shader_mat("post")
+	cl.add_child(pr)
+	add_child(cl)
+	G.fx.post = pr.material
+
+
+func _lap(s: String) -> void:
+	if G.test or G.shot:
+		print("built ", s, " ", Time.get_ticks_msec(), " ms")
+
+
+func _sky() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var s := Sky.new()
+	sky_m = G.shader_mat("sky")
+	s.sky_material = sky_m
+	s.radiance_size = Sky.RADIANCE_SIZE_32
+	s.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.sky = s
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(.4, .43, .6)
+	env.ambient_light_energy = .5
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.glow_enabled = true
+	env.glow_intensity = .42
+	env.glow_strength = .95
+	env.glow_bloom = .02
+	env.glow_hdr_threshold = 1.05
+	env.glow_hdr_scale = 1.6
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.fog_enabled = true
+	env.fog_density = .0028
+	env.fog_sky_affect = 0.0
+	env.fog_height = 5.0
+	env.fog_height_density = .002
+	env.fog_sun_scatter = .15
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.10
+	env.adjustment_contrast = 1.04
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	G.fx.env = env
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 130
+	sun.directional_shadow_split_1 = .07
+	sun.directional_shadow_split_2 = .2
+	sun.directional_shadow_split_3 = .5
+	sun.shadow_bias = .04
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_blur = .6
+	add_child(sun)
+
+
+func _water() -> void:
+	var m := MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = Vector2(9000, 9000)
+	p.subdivide_width = 220
+	p.subdivide_depth = 220
+	m.mesh = p
+	m.material_override = G.shader_mat("water")
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+
+
+func _tuft(blades: int, w: float, hh: float, spread: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in blades:
+		var a := i * TAU / blades + rng.randf() * .8
+		var o := Vector3(cos(a), 0, sin(a)) * spread * sqrt(rng.randf())
+		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(.10, .42) * hh
+		var sd := Vector3(-sin(a + .5), 0, cos(a + .5)) * w * rng.randf_range(.75, 1.25)
+		var h2 := hh * rng.randf_range(.62, 1.15)
+		var pts := []
+		for k in 3:
+			var t: float = [0.0, .5, 1.0][k]
+			pts.append([o + lean * t * t + Vector3(0, h2 * t, 0), sd * [1.0, .72, 0.0][k], t])
+		for k in 2:
+			var p0: Array = pts[k]; var p1: Array = pts[k + 1]
+			var q := [[p0[0] - p0[1], p0[2]], [p0[0] + p0[1], p0[2]], [p1[0] + p1[1], p1[2]], [p0[0] - p0[1], p0[2]], [p1[0] + p1[1], p1[2]], [p1[0] - p1[1], p1[2]]]
+			for z in (6 if k == 0 else 3):
+				st.set_color(Color.WHITE)
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(0, q[z][1]))
+				st.add_vertex(q[z][0])
+	return st.commit()
+
+
+func _bloom_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v := func(p: Vector3, u: float, c: Color):
+		st.set_color(c)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0, u))
+		st.add_vertex(p)
+	for q in [[Vector3(0, 0, 0), .62, 1.0], [Vector3(.28, 0, .12), .46, .75], [Vector3(-.16, 0, .26), .54, .85]]:
+		var o: Vector3 = q[0]
+		var top := o + Vector3(.02, q[1], .02)
+		for d in [Vector3(.014, 0, 0), Vector3(0, 0, .014)]:
+			v.call(o - d, 0.0, Color.WHITE); v.call(o + d, 0.0, Color.WHITE); v.call(top, .45, Color.WHITE)
+		var n := 5
+		for i in n:
+			var a := i * TAU / n
+			var r: float = .085 * q[2]
+			var c0 := top
+			var l := top + Vector3(cos(a - .5) * .85, .75, sin(a - .5) * .85) * r
+			var m := top + Vector3(cos(a) * 1.1, .85, sin(a) * 1.1) * r
+			var rr := top + Vector3(cos(a + .5) * .85, .75, sin(a + .5) * .85) * r
+			v.call(c0, .9, Color(.85, .85, .85)); v.call(l, .95, Color.WHITE); v.call(m, 1.0, Color.WHITE)
+			v.call(c0, .9, Color(.85, .85, .85)); v.call(m, 1.0, Color.WHITE); v.call(rr, .95, Color.WHITE)
+		for i in 6:
+			var a := i * TAU / 6
+			var b2 := (i + 1) * TAU / 6
+			var y := Color(1.0, .72, .08)
+			v.call(top + Vector3(0, .05, 0), .9, y); v.call(top + Vector3(cos(a), .55, sin(a)) * .04 * q[2], .9, y); v.call(top + Vector3(cos(b2), .55, sin(b2)) * .04 * q[2], .9, y)
+	return st.commit()
+
+
+## arching fronds for the forest floor
+func _fern_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v := func(p: Vector3, u: float):
+		st.set_color(Color.WHITE)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0, u))
+		st.add_vertex(p)
+	for i in 7:
+		var a := i * TAU / 7 + sin(i * 9.0) * .3
+		var f := Vector3(cos(a), 0, sin(a))
+		var s := Vector3(-sin(a), 0, cos(a))
+		var L := .85 + .25 * sin(i * 5.0)
+		var at_ := func(t: float) -> Vector3: return f * L * t * (1.0 - .18 * t) + Vector3(0, L * (1.05 * t - .95 * t * t), 0)
+		for k in 6:
+			var t := .12 + k * .145
+			var w := .27 * sin(PI * pow(t, .75)) + .03
+			var p0: Vector3 = at_.call(t - .06)
+			var p1: Vector3 = at_.call(t + .10)
+			for e in [-1.0, 1.0]:
+				v.call(p0, t); v.call(p1, t + .1); v.call(at_.call(t + .13) + s * e * w - Vector3(0, w * .25, 0), minf(1.0, t + .3))
+	return st.commit()
+
+
+func _layer(m: Mesh, n: int, span: float, inner: float, outer: float, tall: float, flower := 0.0, fern := 0.0) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = n
+	var side := int(ceil(sqrt(float(n))))
+	var st := span / side
+	for i in n:
+		var p := Vector3((i % side + randf()) * st, 0, (i / side + randf()) * st)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU), p))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = G.shader_mat("grass", {"span": span, "inner": inner, "outer": outer, "tall": tall, "flower": flower, "fern": fern})
+	mi.custom_aabb = AABB(Vector3(-1300, -100, -1300), Vector3(2600, 600, 2600))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _grass() -> void:
+	_layer(_tuft(7, .040, .62, .22), 29000, 50, 0, 24.5, 1.0)
+	_layer(_tuft(5, .092, .66, .46), 27000, 136, 21, 67, 1.12)
+	_layer(_bloom_mesh(), 3800, 84, 0, 41, 1.0, 1.0)
+	_layer(_fern_mesh(), 3400, 104, 0, 50, 1.0, 0.0, 1.0)
+
+
+func _far() -> void:
+	var nz := FastNoiseLite.new()
+	nz.seed = 9
+	nz.frequency = .012
+	nz.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	for ring in 2:
+		var R: float = [1900.0, 2700.0][ring]
+		var H: float = [170.0, 420.0][ring]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 150
+		var rows := 9
+		var pt := func(i: int, k: int) -> Vector3:
+			var a := (i % n) * TAU / n
+			var t := k / float(rows - 1)
+			var c := Vector2(cos(a), sin(a))
+			var big := smoothstep(-.35, .55, sin(a * 3.0 + ring * 2.0) * .6 + sin(a * 7.0 + 1.0) * .4)
+			var pk: float = maxf(nz.get_noise_2d(c.x * 190 + ring * 400, c.y * 190), -.4) * .6 + .55
+			var y := H * pk * (.18 + .82 * big) * sin(t * PI * .5) * (1.0 + nz.get_noise_2d(i * 13.0, k * 21.0) * .22)
+			return Vector3(c.x * (R + t * 520.0), y - 6.0, c.y * (R + t * 520.0))
+		for i in n:
+			for k in rows - 1:
+				for q in [[i, k], [i + 1, k], [i, k + 1], [i + 1, k], [i + 1, k + 1], [i, k + 1]]:
+					st.add_vertex(pt.call(q[0], q[1]))
+		st.generate_normals()
+		var m := MeshInstance3D.new()
+		m.mesh = st.commit()
+		m.material_override = G.shader_mat("far", {"col": [Color(.36, .50, .70), Color(.48, .60, .84)][ring], "haze": [.16, .42][ring], "top": H})
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+	# the academy that expelled you, far away on its rock
+	var c0 := Vector3(520, 0, -1420)
+	var stone: ShaderMaterial = G.shader_mat("far", {"col": Color(.62, .66, .82), "haze": .10, "top": 900.0})
+	var roof: ShaderMaterial = G.shader_mat("far", {"col": Color(.26, .30, .62), "haze": .08, "top": 900.0})
+	var cyl := func(p: Vector3, r0: float, r1: float, h: float, m: Material):
+		var c := CylinderMesh.new()
+		c.bottom_radius = r0; c.top_radius = r1; c.height = h; c.radial_segments = 20
+		var q := MeshInstance3D.new()
+		q.mesh = c
+		q.material_override = m
+		q.position = p + Vector3(0, h * .5, 0)
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(q)
+	cyl.call(c0 - Vector3(0, 10, 0), 190.0, 96.0, 130.0, G.shader_mat("far", {"col": Color(.38, .46, .62), "haze": .12, "top": 900.0}))
+	for q in [[0, 0, 13, 95], [26, 10, 8, 62], [-24, 12, 8, 70], [10, -22, 7, 78], [-14, -18, 6, 56], [38, -12, 6, 44], [-38, -6, 6, 48]]:
+		var p := c0 + Vector3(q[0] * 2, 105, q[1] * 2)
+		cyl.call(p, q[2] * 2.0, q[2] * 1.84, q[3] * 2.0, stone)
+		cyl.call(p + Vector3(0, q[3] * 2, 0), q[2] * 2.5, q[2] * 2.3, 8.0, stone)
+		cyl.call(p + Vector3(0, q[3] * 2 + 8, 0), q[2] * 2.4, .1, q[2] * 6.0, roof)
+
+
+# ------------------------------------------------------------ starting & stopping
+func to_title() -> void:
+	G.net.stop()
+	playing = false
+	photo = true
+	slow = 1.0
+	stop_until = -1.0
+	G.fx.grey_goal = 0
+	clear_mobs()
+	G.ui.hud.visible = false
+	G.sandbox = false
+	G.day_t = .34
+	G.ui.show_panel("title")
+	Sfx.play_music("music_day")
+
+
+func begin(mode: String) -> void:
+	var guest := mode == "join"   # a friend's world, your own hat, bag and book
+	G.sandbox = G.net.info.sandbox if guest else mode == "sandbox"
+	G.rules_set = guest
+	if not guest:
+		G.rules = (G.FREE if G.sandbox else G.STORY).duplicate()
+	G.reset()
+	if (mode == "load" or guest and not G.sandbox) and not G.load_save():
+		G.reset()
+	if guest:
+		G.net.own_day = G.day
+		G.day = int(G.net.info.day)
+		G.day_t = float(G.net.info.day_t)
+	if G.sandbox:
+		G.tut = 9
+		var set_ := [D.from_parts("fire", "bomb", "giant"), D.from_parts("water", "serpent", "homing", "ice"), D.from_parts("storm", "beam", "chain"), D.leg_spell("nuke"), D.leg_spell("tornado"), D.leg_spell("tidebind"), D.leg_spell("fly"), D.leg_spell("raise")]
+		for i in 8:
+			G.bar[i] = set_[i]
+	apply_world()
+	var p = G.player
+	p.restyle()
+	p.hp = G.max_hp(); p.mana = G.max_mana()
+	p.revive()
+	p.buffs.clear(); p.sides.clear(); p.cds.clear()
+	p.sel = 0
+	p.global_position = G.terrain.at(Vector3(1, 0, 6))
+	p.vel = Vector3.ZERO
+	p.yaw = .55; p.pitch = -.16
+	photo = false
+	playing = true
+	kills0 = G.tally.kills
+	offer_day = -1
+	G.ui.stock_day = -1
+	G.ui.rec = []; G.ui.last_made = null; G.ui.last_rec = []
+	G.ui.hud.get_node("keys").text = "C cauldron   Tab book   M map   Q potion   E use" + ("   X sandbox   N random spell   [ ] step" if G.sandbox else "")
+	G.ui.hud.visible = true
+	G.ui.close()
+	G.life.begin()
+	if guest:
+		var at: Vector3 = G.net.info.at   # step out next to your friend
+		var to: Vector3 = G.terrain.at(at + Vector3(2.5, 0, 1.0))
+		p.global_position = to if absf(to.y - at.y) < 3.0 and to.y > .3 else at
+		return
+	for i in 5:
+		spawn("chicken", G.terrain.at(Vector3(36, 0, 30) + G.disc(9)), {"team": 2})
+	if G.sandbox:
+		G.ui.banner("Sandbox", "Press X to build any spell. Nothing costs anything", Color("8af0b0"))
+		for i in 6:
+			spawn(["gloop", "shroom", "skeleton"][i % 3], G.terrain.at(Vector3(-8, 0, -24) + G.disc(7)))
+	elif mode == "load":
+		G.ui.banner("Welcome back", "Day %d" % G.day, Color("ffe07a"))
+	else:
+		G.ui.banner("Wildbrew", "You were expelled for \"unlicensed soup\". Prove them wrong", Color("ffe07a"))
+
+
+func clear_mobs() -> void:
+	for c in G.creatures.duplicate():
+		if c.kind != "player":
+			c.queue_free()
+			G.creatures.erase(c)
+	guards_up.clear()
+	G.ui.boss_c = null
+
+
+func reset_world() -> void:
+	var T = G.terrain
+	T.restore()
+	sky.reset()
+	legends.reset()
+	var W = G.world
+	W.debris.clear()
+	W.fire.clear()
+	W.burning.clear()
+	W.rebuild_(Vector3.ZERO, 3000)
+	for c in W.chests:
+		if not c.on:
+			c.on = true
+			c.lid.rotation.x = 0
+			c.n.position = T.at(c.p)
+
+
+func apply_world() -> void:
+	G.terrain.paint0 = base_paint.duplicate()
+	clear_mobs()
+	for id in G.world.late:   # nothing planted in another game
+		if G.world.late[id].on:
+			G.world.vanish_(G.world.late[id])
+		G.world.late[id]["gone"] = true
+	for h in G.world.hearts:
+		var id: String = h.get_meta("id")
+		var gone: bool = id in G.net.info.hearts if G.net.client else G.hearts.has(id)
+		h.visible = not gone
+		h.set_meta("hp", 900.0)
+		beams[id].visible = not gone
+		if gone:
+			_purge0(h.global_position)
+	reset_world()
+
+
+## which hearts of this world are already broken
+func world_hearts() -> Array:
+	return G.world.hearts.filter(func(h): return not h.visible).map(func(h): return h.get_meta("id"))
+
+
+func _purge0(p: Vector3) -> void:
+	var T = G.terrain
+	for z in range(-50, 51):
+		for x in range(-50, 51):
+			var i := (clampi(int(p.z + 1024) + z, 0, 2047) * 2048 + clampi(int(p.x + 1024) + x, 0, 2047)) * 4 + 3
+			T.paint0[i] = 0
+
+
+# ------------------------------------------------------------ creatures
+func spawn(k: String, p: Vector3, o := {}) -> Node3D:
+	var c = load("res://scripts/creature.gd").new()
+	c.team = o.get("team", 0)
+	c.own_ = G.net.me if c.team == 1 and k != "wizard" else 0
+	c.elite = o.get("elite", false)
+	c.boss = o.get("boss", false)
+	c.guard = o.get("guard", null)
+	c.life = o.get("life", -1.0)
+	c.prop = o.get("prop", [])
+	c.home = p
+	mobs.add_child(c)
+	c.global_position = p
+	c.setup(k, o.get("scale", 1.0) * (1.4 if c.elite else 1.0), o.get("tint", Color(1, .55, .2, .22) if c.elite else Color(1, 1, 1, 0)), 1 if G.sandbox or c.team != 0 else 1 + int(G.level * .5) + G.hearts.size())
+	return c
+
+
+func folk_down(c) -> void:
+	G.life.folk_down(c)
+
+
+func _director(dt: float) -> void:
+	G.life.tick(dt)
+	if G.net.client:
+		return
+	var both: Array = G.net.folk()
+	var pl: Vector3 = both.pick_random().global_position
+	for h in G.world.hearts:
+		var id: String = h.get_meta("id")
+		if h.visible and not guards_up.has(id) and G.net.gap(h.global_position) < 62 and G.rules.mobs:
+			guards_up[id] = true
+			var k: String = {"grove": "shroom", "peak": "wraith", "mesa": "golem", "bog": "skeleton"}[id]
+			for i in (3 if k == "golem" else 5):
+				var a := i * TAU / 5
+				spawn(k, G.terrain.at(h.global_position + Vector3(cos(a), 0, sin(a)) * 8), {"guard": h, "elite": i == 0})
+			G.ui.banner(h.get_meta("name"), "Defeat its guardians, then break it", Color("ff8ad8"))
+			G.net.tell("news", [h.get_meta("name"), "Defeat its guardians, then break it", Color("ff8ad8")])
+	if boss_day != G.day and Vector2(pl.x, pl.z).distance_to(G.world.LAVA_P) < 85 and not G.sandbox:
+		boss_day = G.day
+		var b := spawn("dragon", G.world.crater(12), {"boss": true})
+		G.ui.boss(b)
+		G.ui.banner("Cindermaw, the Old Flame", "It would like its mountain back", Color("ff8a5a"))
+		Sfx.ui("roar", 2, .7)
+	if G.sandbox or not G.rules.mobs:
+		return
+	spawn_t -= dt
+	if spawn_t > 0:
+		return
+	spawn_t = 2.2
+	var night := is_night()
+	var n := 0
+	for c in G.creatures.duplicate():
+		if c.team != 0:
+			continue
+		var far: float = G.net.gap(c.global_position)
+		if far > 125 and not c.boss and not c.keep:
+			if c.guard:
+				guards_up.erase(c.guard.get_meta("id"))
+			G.creatures.erase(c)
+			c.queue_free()
+		elif not c.guard and not c.keep:
+			n += 1
+	if n >= (15 if night else 9) * (1.6 if both.size() > 1 else 1.0):
+		return
+	var a := randf() * TAU
+	var p: Vector3 = G.terrain.at(pl + Vector3(cos(a), 0, sin(a)) * randf_range(30, 52))
+	if G.net.gap(p) < 24:   # not on top of the other one
+		return
+	if absf(p.x) > 1000 or absf(p.z) > 1000 or p.y < .5 or G.terrain.normal(p.x, p.z).y < .75:
+		return
+	if Vector2(p.x, p.z).length() < 27 or Vector2(p.x - 44, p.z - 34).length() < 55:
+		return
+	var t: Array = {
+		"meadow": ["gloop", "gloop", "gloop", "shroom"] if not night else ["skeleton", "skeleton", "gloop", "wraith"],
+		"forest": ["shroom", "shroom", "gloop", "skeleton"] if not night else ["shroom", "wraith", "wolf"],
+		"peaks": ["golem", "wraith", "wolf", "wolf"], "volcano": ["imp", "imp", "golem"], "canyon": ["golem", "skeleton", "scorpion", "scorpion"],
+		"lake": ["gloop", "gloop", "chicken"], "swamp": ["wraith", "skeleton", "shroom", "gloop"], "autumn": ["shroom", "skeleton", "gloop"], "desert": ["skeleton", "scorpion", "scorpion", "imp"], "jungle": ["shroom", "gloop", "gloop", "wraith"]}[G.terrain.biome_at(p.x, p.z)]
+	var k: String = t.pick_random()
+	if k == "chicken":
+		spawn(k, p, {"team": 2})
+		return
+	var el := randf() < .08 + G.level * .004
+	for i in (1 if k == "golem" or el else randi_range(2, 4)):
+		spawn(k, G.terrain.at(p + G.disc(3.5)), {"elite": el and i == 0})
+
+
+func cleanse(h: Node3D) -> void:
+	if not h.visible:
+		return
+	G.net.tell("cleanse", [h.get_meta("id")])
+	cleanse_(h)
+
+
+func cleanse_(h: Node3D) -> void:
+	var id: String = h.get_meta("id")
+	var mine: bool = not G.hearts.has(id)   # a guest may have broken this one at home already
+	G.hearts[id] = true
+	h.visible = false
+	beams[id].visible = false
+	var p := h.global_position
+	if G.net.gap(p) < 150:
+		G.fx.flash(Color(1, .95, .85), .8)
+	G.fx.boom(p + Vector3(0, 2, 0), 12, "light", "nature")
+	G.fx.ring(p, 46, "light", 1.6, .2)
+	G.fx.pillar(p, 4, 60, "light", 2.0)
+	Sfx.ui("legend")
+	_purge0(p)
+	for i in 6:
+		G.world.drop(G.world.rare_ing(.6), p + Vector3(0, 2, 0))
+	G.world.drop_gold(60, p + Vector3(0, 2, 0))
+	var n: int = G.hearts.size()
+	if mine:
+		if n == 1:
+			G.ui.banner("Fourth slot unlocked", "Add a fourth ingredient to fuse a second element", Color("ffe07a"))
+		elif n == 2:
+			G.ui.banner("Fifth slot unlocked", "Add a fifth ingredient for a second twist", Color("ffe07a"))
+		else:
+			G.ui.banner("The land breathes again", "%d of 4 hearts cleansed" % n, Color("a8ffb0"))
+		if n == 4:
+			G.ui.banner("The blight is gone", "Only Cindermaw remains, up on Mount Cinder", Color("ff9a5a"))
+		G.add_xp(220)
+		G.give_hint()
+	G.quest_tick("cleanse", id)
+	G.save()
+	for i in 12:
+		if not G.net.client:
+			G.terrain.daub(p, 8 + i * 4, 3, -1.0)
+		G.magic.sprout(p, 6 + i * 3, 6)
+		await G.wait(.08)
+
+
+func boss_down(c) -> void:
+	G.ui.shout("Cindermaw falls!", Color("ffb03a"))
+	G.fx.flash(Color(1, .8, .5), .8)
+	G.fx.boom(c.mid(), 14, "fire", "light")
+	for i in 8:
+		G.world.drop(G.world.rare_ing(.9), c.mid())
+	for i in 3:
+		G.give_hint()
+	G.hints["dragon"] = true
+	G.quest_tick("boss", "dragon")
+	G.save()
+
+
+# ------------------------------------------------------------ crafting
+func craft(rec: Array, pot: bool) -> Dictionary:
+	if not G.sandbox:
+		for id in rec:
+			G.bag[id] = G.bag.get(id, 0) - 1
+			if G.bag[id] <= 0:
+				G.bag.erase(id)
+	for i in rec.size():
+		if not G.known.has(rec[i]):
+			G.known[rec[i]] = [false, false, false]
+		G.known[rec[i]][[0, 1, 2, 0, 2][i]] = true
+	G.tally.crafted += 1
+	var s: Dictionary = D.brew(rec, pot)
+	Sfx.ui("brew", -4)
+	if pot:
+		var hit := false
+		for q in G.potions:
+			if q.spell.id == s.id:
+				q.n += 2
+				hit = true
+		if not hit:
+			G.potions.push_front({"spell": s, "n": 2})
+			G.player.psel = 0
+		if not G.found.has(s.id):
+			G.found[s.id] = true
+			G.add_xp(14 + s.rar * 12)
+			G.ui.banner(s.name, "New potion, two bottles. Q to drink", D.RCOL[s.rar])
+	else:
+		for b in G.book:
+			if b.id == s.id:
+				var r: int = b.get("rank", 0)
+				if r < 5:
+					b["rank"] = r + 1
+					b.dmg *= (1.0 + .12 * (r + 1)) / (1.0 + .12 * r)
+					G.ui.toast("%s: mastery %d" % [b.name, r + 1], D.RCOL[b.rar], "levelup")
+				else:
+					G.ui.toast("Already mastered", Color("d8c8f0"))
+				G.add_xp(8)
+				tut_next(3)
+				G.save()
+				return b
+		G.book.push_front(s)
+		G.found[s.id] = true
+		var put := false
+		for i in 8:
+			if G.bar[i] == null and not put:
+				G.bar[i] = s
+				G.player.sel = i
+				put = true
+		var c: Color = D.RCOL[s.rar]
+		G.ui.banner(s.name, "%s spell discovered!" % D.RAR[s.rar] if s.leg == "" else "A legendary spell! " + s.desc, c)
+		Sfx.ui("legend" if s.rar >= 4 else "discover", -2)
+		G.fx.flash(c, .25 + s.rar * .08)
+		G.fx.burst(G.world.cauldron.global_position + Vector3(0, 1.4, 0), s.el, 40 + s.rar * 15, 7, .35, 1.4)
+		G.add_xp(20 + s.rar * 25)
+		G.quest_tick("brew", "legend" if s.leg != "" else s.el)
+	tut_next(3)
+	G.changed.emit()
+	G.save()
+	return s
+
+
+# ------------------------------------------------------------ goals
+func tut_next(n: int) -> void:
+	if G.tut == n - 1:
+		G.tut = n
+		Sfx.ui("pickup", -6)
+		if n == 3:
+			kills0 = G.tally.kills
+		if n == 4:
+			G.give_hint()
+
+
+func _dir(p: Vector3) -> String:
+	var d: Vector3 = p - G.player.global_position
+	var a := wrapf(atan2(-d.x, -d.z) - G.player.yaw, -PI, PI)
+	var w := "ahead" if absf(a) < .4 else ("behind you" if absf(a) > 2.5 else ("to your left" if a > 0 else "to your right"))
+	return "%d m, %s" % [int(Vector2(d.x, d.z).length()), w]
+
+
+func goal_text() -> String:
+	if G.sandbox:
+		return ""
+	match G.tut:
+		0:
+			if G.tally.picked >= 3:
+				tut_next(1)
+			return "Pick flowers, mushrooms and other odd things (E)  %d/3" % mini(3, G.tally.picked)
+		1: return "Left-click to cast your first spell"
+		2: return "Press C and throw three ingredients in the cauldron"
+		3:
+			var k: int = G.tally.kills - kills0
+			if k >= 3:
+				tut_next(4)
+			return "Defeat creatures for rarer parts  %d/3" % mini(3, k)
+	if G.quests.is_empty() and G.life.ready("moss"):
+		return "Elder Moss in Thistledown would like a word"
+	return ""
+
+
+func offers() -> Array:
+	if offer_day != G.day:
+		offer_day = G.day
+		offer_cache = []
+		var ing: String = D.ING.keys().filter(func(i): return D.ING[i][1] <= 2 and D.ING[i][2] != "").pick_random()
+		var n := randi_range(3, 5)
+		offer_cache.append({"kind": "gather", "what": ing, "need": n, "got": 0, "gold": 18 + n * 6 * (1 + int(D.ING[ing][1])), "text": "Bring in %d %s" % [n, D.ING[ing][0]], "hint": false})
+		var k: String = ["gloop", "shroom", "skeleton", "wraith", "imp"].pick_random()
+		offer_cache.append({"kind": "slay", "what": k, "need": 6, "got": 0, "gold": 45, "text": "Defeat 6 %ss" % {"gloop": "Gloop", "shroom": "Shroomkin", "skeleton": "Rattlebones", "wraith": "Wraith", "imp": "Cinder Imp"}[k].trim_suffix("s"), "hint": false})
+		var e: String = ["fire", "ice", "storm", "water", "wind", "nature", "earth"].pick_random()
+		offer_cache.append({"kind": "element", "what": e, "need": 5, "got": 0, "gold": 40, "text": "Finish 5 creatures with %s magic, and hear a rumour" % D.EL[e].n, "hint": true})
+	return offer_cache
+
+
+# ------------------------------------------------------------ using things
+func _near_use() -> Array:
+	var p: Vector3 = G.player.global_position
+	if G.world.merchant.global_position.distance_to(p) < 4.2:
+		return ["shop", null, "E   Trade with Mogwort"]
+	if G.world.cauldron.global_position.distance_to(p) < 3.4:
+		return ["cauldron", null, "E   Brew"]
+	for c in G.world.chests:
+		if c.on and c.p.distance_to(p) < 3.0:
+			return ["chest", c, "E   Open"]
+	for s in G.world.shrines:
+		if s.global_position.distance_to(p) < 3.8 and G.now - float(s.get_meta("used")) > 240.0:
+			return ["shrine", s, "E   Listen to the shrine"]
+	var cr = null
+	var cd_ := 3.2
+	for c in G.creatures:
+		if c.dead or c.team == 0 or c.kind == "player" or not c.visible:
+			continue
+		var dd: float = c.global_position.distance_to(p)
+		if (c.kind == "wizard" or c.team == 2 and c.d.has("catch") and dd < 2.5) and dd < cd_:
+			cr = c
+			cd_ = dd
+	if cr:
+		return ["talk", cr, "E   Talk to " + cr.nm] if cr.kind == "wizard" else ["catch", cr, "E   Catch " + cr.d.n]
+	var w = G.world.pickable(p)
+	if w:
+		return ["pick", w, "E   Pick " + D.ING[w.id][0]]
+	return []
+
+
+func use_text() -> String:
+	if G.ui.open != "":
+		return ""
+	var u := _near_use()
+	return u[2] if u.size() > 0 else ""
+
+
+func use() -> void:
+	var u := _near_use()
+	if u.is_empty():
+		return
+	match u[0]:
+		"shop", "cauldron": G.ui.show_panel(u[0])
+		"chest": G.world.open_chest(u[1])
+		"pick": G.world.pluck(u[1])
+		"catch": G.life.catch_it(u[1])
+		"talk": G.life.talk(u[1])
+		"shrine":
+			var s: Node3D = u[1]
+			s.set_meta("used", G.now)
+			var e: String = D.EL.keys().pick_random()
+			G.fx.pillar(s.global_position, 1.6, 20, e, 1.4)
+			G.fx.burst(s.global_position + Vector3(0, 2, 0), e, 50, 6, .3, 1.3)
+			G.player.buffs[e] = G.now + 60.0
+			G.player.heal(200)
+			if not G.give_hint():
+				G.ui.banner("Shrine of " + D.EL[e].n, D.BUFF[e][1], D.EL[e].mid)
+			else:
+				G.ui.toast("Blessing: %s for a minute" % D.BUFF[e][0], D.EL[e].mid)
+
+
+func on_death(duel := false) -> void:
+	lost_duel = duel
+	if not duel:   # a friend does not rob you
+		G.gold = int(G.gold * .67)
+	await G.wait(3.2 if not duel else 2.2)
+	if playing and G.player.dead:
+		G.ui.show_panel("death")
+
+
+## step from one place you know to another
+func travel(n: String) -> void:
+	if fight_t > 0 and not G.sandbox:
+		G.ui.toast("Not while something is chasing you", Color("ffb0a0"), "deny")
+		return
+	var c: Vector3 = G.world.spots[n]
+	var p := c
+	for k in 24:
+		var q: Vector3 = c + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (5.0 + k * .8)
+		if G.life._clear(q) and G.world.push_out(q, .6).distance_to(q) < .1:
+			p = q
+			break
+	G.ui.close()
+	G.fx.puffs(G.player.mid(), 1.2, "arcane", 10, .7, Color("ffe0ff"))
+	G.fx.flash(Color(.9, .85, 1), .7)
+	Sfx.ui("whoosh_big", -4, 1.2)
+	G.player.vel = Vector3.ZERO
+	G.player.global_position = G.terrain.at(p) + Vector3(0, .1, 0)
+	G.player.yaw = atan2(-(c.x - p.x), -(c.z - p.z))
+	await G.wait(.15)
+	G.fx.puffs(G.player.mid(), 1.2, "arcane", 10, .7, Color("ffe0ff"))
+	G.fx.ring(G.player.global_position, 4, "arcane", .5)
+
+
+func respawn(here := false) -> void:
+	var p = G.player
+	p.revive()
+	if here:
+		p.global_position = G.terrain.at(p.global_position) + Vector3(0, .2, 0)
+	else:
+		p.global_position = G.terrain.at(Vector3(1, 0, 6))
+	p.ghost_t = 2.0
+	G.ui.close()
+
+
+# ------------------------------------------------------------ input
+func _input(e: InputEvent) -> void:
+	if not playing or G.player == null or G.test or G.shot:
+		return
+	var o: String = G.ui.open
+	if G.ui.chat_key(e):
+		get_viewport().set_input_as_handled()
+		return
+	if G.ui.typing and not e is InputEventMouseMotion:
+		return
+	if e is InputEventMouseMotion and o == "" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		G.player.look(e)
+	elif e is InputEventMouseButton and e.pressed and o == "" and not G.player.dead:
+		match e.button_index:
+			MOUSE_BUTTON_LEFT:
+				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				else:
+					G.player.try_cast(true)
+			MOUSE_BUTTON_RIGHT: G.player.melee()
+			MOUSE_BUTTON_WHEEL_UP: _sel(posmod(G.player.sel - 1, 8))
+			MOUSE_BUTTON_WHEEL_DOWN: _sel(posmod(G.player.sel + 1, 8))
+	elif e is InputEventKey and e.pressed and not e.echo:
+		var k: int = e.physical_keycode
+		if o == "death":
+			return
+		if k == KEY_ESCAPE:
+			if o != "":
+				G.ui.close()
+			else:
+				G.ui.show_panel("pause")
+		elif k == KEY_C and o in ["", "cauldron", "book"]:
+			G.ui.toggle("cauldron")
+		elif k in [KEY_TAB, KEY_B] and o in ["", "cauldron", "book"]:
+			G.ui.toggle("book")
+			get_viewport().set_input_as_handled()
+		elif k in [KEY_M, KEY_J] and o in ["", "map"]:
+			G.ui.toggle("map")
+		elif k == KEY_X and G.sandbox and o in ["", "sandbox"]:
+			G.ui.toggle("sandbox")
+		elif o != "" or G.player.dead:
+			return
+		elif k >= KEY_1 and k <= KEY_8:
+			_sel(k - KEY_1)
+		else:
+			match k:
+				KEY_SPACE: G.player.jump()
+				KEY_Q: G.player.drink()
+				KEY_R:
+					if G.potions.size() > 0:
+						G.player.psel = posmod(G.player.psel + 1, G.potions.size())
+						G.ui.toast(G.potions[G.player.psel].spell.name, Color("ffe07a"))
+				KEY_E: use()
+				KEY_H: G.ui.hud.visible = not G.ui.hud.visible
+				KEY_N:
+					if G.sandbox: G.ui.sb_random()
+				KEY_BRACKETRIGHT:
+					if G.sandbox: G.ui.sb_step(1)
+				KEY_BRACKETLEFT:
+					if G.sandbox: G.ui.sb_step(-1)
+
+
+func _sel(i: int) -> void:
+	G.player.sel = i
+	Sfx.ui("hover", -14)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and playing:
+		G.save()
+
+
+# ------------------------------------------------------------ time
+func is_night() -> bool:
+	return G.day_t < .23 or G.day_t > .78
+
+
+func _process(dt: float) -> void:
+	if G.player == null:
+		return
+	# time stop, hit-stop and slow motion
+	var goal := slow
+	if G.player.t < stop_until:
+		goal = .015
+	elif stop_until > 0:
+		stop_until = -1.0
+		G.fx.grey_goal = 0.0
+		Sfx.ui("time", 2, 1.3)
+	if G.net.live and goal > .1:   # a friend is not slowed down with you
+		goal = 1.0
+	if G.fx.hitstop > 0 and not G.net.live:
+		goal = minf(goal, .06)
+	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style"] and not G.test and not G.net.live
+	G.ts = 0.0001 if paused else goal
+	var d := dt * G.ts
+	G.now += d
+	RenderingServer.global_shader_parameter_set("fx_time", fmod(G.now, 3600.0))
+	G.day_t += d / DAY
+	if G.day_t >= 1.0:
+		G.day_t -= 1.0
+	if playing and G.day_t > .25 and G.day_t - d / DAY <= .25 and not G.net.client:
+		G.day += 1
+		G.net.tell("day", [G.day])
+		dawn()
+	_light()
+	G.fields = G.fields.filter(func(f): return f.until > G.now)
+	if photo and not playing and not G.shot:
+		title_t += dt
+		var a := sin(title_t * .05) * .5 + .75
+		var c := Vector3(-34, 0, -34)
+		var p := c + Vector3(cos(a) * 25, 0, sin(a) * 25)
+		p.y = G.terrain.h(p.x, p.z) + 3.0
+		var cam: Camera3D = G.player.cam
+		cam.global_position = p
+		cam.look_at(G.terrain.at(c) + Vector3(0, 6.5, 0) + (p - c).cross(Vector3.UP).normalized() * 7.0)
+		cam.fov = 58
+		RenderingServer.global_shader_parameter_set("player_pos", p + (c - p).normalized() * 12.0)
+	RenderingServer.global_shader_parameter_set("cam_pos", G.player.cam.global_position)
+	slow_t -= dt
+	if slow_t <= 0:
+		slow_t = .25
+		G.terrain.lod(G.player.cam.global_position)
+		if playing:
+			_slow()
+	if playing and not paused and not G.player.dead:
+		_director(d)
+		save_t -= dt
+		if save_t < 0:
+			save_t = 30
+			G.save()
+
+
+func dawn() -> void:
+	G.world.new_day()
+	G.ui.banner("Day %d" % G.day, "Mogwort has fresh stock and new bounties", Color("ffe0a0"))
+	G.save()
+
+
+func _slow() -> void:
+	var p: Vector3 = G.player.global_position
+	var b: String = BN[G.terrain.biome_at(p.x, p.z)]
+	if b != biome_name:
+		biome_name = b
+		if G.tut > 2 and not G.sandbox:
+			G.ui.toast(b, Color("ffe9c0"))
+	var fight := false
+	for c in G.creatures:
+		if c.team == 0 and (c.tgt != null or G.net.client and c.visible and not c.has("poly")) and c.global_position.distance_to(p) < 26:
+			fight = true
+	if G.net.at_war() and G.net.gap(G.player.global_position) < 1.0 and G.net.pal.global_position.distance_to(p) < 70:
+		fight = true
+	fight_t = 6.0 if fight else fight_t - .25
+	var town: bool = p.distance_to(G.world.spots["village"]) < (75.0 if Sfx.cur == "music_village" else 48.0)
+	Sfx.play_music("music_fight" if fight_t > 0 else ("music_night" if is_night() else ("music_village" if town else "music_day")))
+	# the place itself: birds, crickets, surf or wind, whichever is nearest
+	var id: String = G.terrain.biome_at(p.x, p.z)
+	var wet := 0
+	for i in 8:
+		var q := p + Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * 24.0
+		if G.terrain.h(q.x, q.z) < -.3:
+			wet += 1
+	var shore := clampf(wet / 3.0, 0, 1) * clampf(1.0 - (p.y - 6.0) / 25.0, 0, 1)
+	var high := clampf((p.y - 45.0) / 40.0, 0, 1)
+	if id in WINDY:
+		high = maxf(high, .75)
+	var nk: float = sky.night_k if sky else 0.0
+	if is_night():
+		nk = 1.0
+	var life := (1.0 - high) * (1.0 - shore * .55)
+	var jungle := 1.0 if id == "jungle" else 0.0
+	Sfx.nature({"amb_wind": high, "amb_shore": shore, "amb_jungle": life * jungle, "amb_night": life * nk * (1.0 - jungle), "amb_day": life * (1.0 - nk) * (1.0 - jungle)})
+
+
+func _light() -> void:
+	var a := (G.day_t - .25) * TAU
+	var nk: float = smoothstep(0.0, 1.0, sky.night_k)
+	var el := lerpf(sin(a), minf(sin(a), -.75), nk)
+	var sv := Vector3(cos(a) * .9, el * .85 + .06, .52).normalized()
+	var night := smoothstep(.06, -.16, el)
+	RenderingServer.global_shader_parameter_set("sun_vec", sv)
+	RenderingServer.global_shader_parameter_set("night", night)
+	var day_e := smoothstep(-.02, .22, el)
+	var mv: Vector3 = sky.moon_pos()
+	var use_sun := el > -.04
+	var v := sv if use_sun else mv
+	v.y = maxf(v.y, .20)
+	sun.look_at_from_position(v.normalized() * 10, Vector3.ZERO)
+	var mc: Color = G.fx.mood_c
+	var ma: float = G.fx.mood_a
+	if use_sun:
+		sun.light_color = Color(1.0, .60, .34).lerp(Color(1.0, .93, .78), smoothstep(.05, .5, el))
+		sun.light_energy = 1.18 * day_e
+	else:
+		sun.light_color = Color(.50, .62, 1.0)
+		sun.light_energy = .42 * smoothstep(-.04, -.2, el)
+	sun.light_energy *= 1.0 - ma * .55
+	var dusk := smoothstep(.45, .05, absf(sv.y))
+	var fog: Color = sky.fog_c.lerp(Color(.10, .11, .30), night).lerp(Color(1.0, .55, .34), dusk * .6 * (1 - night))
+	env.fog_light_color = fog.lerp(mc * .8, ma * .8)
+	env.fog_light_energy = 1.0
+	env.fog_density = sky.fog_d * lerpf(1.0, 1.5, maxf(night, dusk * .6)) + ma * .0012
+	sky_m.set_shader_parameter("eclipse", ma)
+	for l in get_tree().get_nodes_in_group("lamps"):
+		l.light_energy = 2.6 * smoothstep(.15, .6, maxf(night, dusk * .7))
+	RenderingServer.global_shader_parameter_set("wind_amt", 1.0 + ma * 1.2)

@@ -1,0 +1,642 @@
+"""Every sound in the game. Nothing here beeps: sounds are built from struck wood, stone and metal,
+bubbles, leaves, breath and plucked strings, the way the real things make noise.
+Run with a group name (magic, body, place, day, night, village, fight) so groups can be made side by side."""
+import numpy as np, wave, os, sys, zlib
+R = 32000
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sfx")
+rng = np.random.default_rng(1)
+TAU = 2 * np.pi
+T = lambda d: np.arange(int(d * R)) / R
+Z = lambda d: np.zeros(int(d * R))
+
+
+def filt(x, lo=None, hi=None, order=4):
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / R)
+    if hi: X = X / (1 + (f / hi) ** order)
+    if lo: X = X * (1 - 1 / (1 + (f / lo) ** order))
+    return np.fft.irfft(X, len(x))
+
+
+def noise(d, lo=None, hi=None, order=4):
+    return filt(rng.normal(size=int(d * R)), lo, hi, order)
+
+
+def unit(x):
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def drift(d, rate, lo=0., hi=1.):
+    """a slow, wandering value: nothing in nature holds still"""
+    n = max(4, int(d * rate) + 3)
+    k = rng.random(n)
+    t = np.linspace(0, n - 1.001, int(d * R))
+    i = t.astype(int)
+    f = t - i
+    f = f * f * (3 - 2 * f)
+    return lo + (hi - lo) * (k[i] * (1 - f) + k[np.minimum(i + 1, n - 1)] * f)
+
+
+def bump(d, a, p=1.):
+    """rise to the peak at a, then fall away"""
+    t = T(d)
+    return np.where(t < a, (t / a) ** p, np.maximum(0, 1 - (t - a) / (d - a)) ** 2)
+
+
+def air(d, f0, f1, q=.5, wander=.25):
+    """moving air: band-passed noise whose pitch wanders"""
+    x = rng.normal(size=int(d * R) + 2048)
+    n, B = len(x), 2048
+    out = np.zeros(n + B)
+    w = np.hanning(B)
+    f = np.maximum(np.fft.rfftfreq(B, 1 / R), 1)
+    dr = drift(d + .1, 5, -wander, wander)
+    for i in range(0, n - B, B // 4):
+        c = f0 * (f1 / f0) ** (i / n) * np.exp(dr[min(i, len(dr) - 1)])
+        out[i:i + B] += np.fft.irfft(np.fft.rfft(x[i:i + B] * w) * np.exp(-(np.log(f / c) / q) ** 2), B) * w
+    return unit(out[:int(d * R)])
+
+
+def add(o, x, at, v=1.):
+    s = int(at * R)
+    if s < len(o):
+        k = min(len(x), len(o) - s)
+        o[s:s + k] += x[:k] * v
+    return o
+
+
+def struck(fs, am, dec, d, soft=.0008):
+    """anything solid being hit: a handful of unrelated frequencies dying at their own pace"""
+    t = T(d)
+    x = sum(a * np.sin(TAU * f * t + p) * np.exp(-t / k) for f, a, k, p in zip(fs, am, dec, rng.random(len(fs)) * TAU))
+    return x * np.minimum(1, t / soft)
+
+
+def rock(size=1., d=.12):
+    n = 7
+    fs = rng.uniform(260, 2300, n) / size
+    x = struck(fs, rng.uniform(.3, 1, n), rng.uniform(.006, .022, n) * size, d)
+    return x + noise(d, 300 / size, 2600 / size) * np.exp(-T(d) * 130 / size) * 1.6
+
+
+def wood(f=300., d=.16, q=1.):
+    r = np.array([1, 1.53, 2.31, 3.4, 4.7, 6.2]) * rng.uniform(.96, 1.04, 6)
+    x = struck(f * r, [1, .7, .5, .32, .2, .12], np.array([.030, .024, .017, .012, .008, .006]) * q, d)
+    return x + noise(d, 200, 2500) * np.exp(-T(d) * 160) * .7
+
+
+def drop(f, k):
+    """one bubble"""
+    t = T(k * 6)
+    return np.sin(TAU * f * (t + t * t * rng.uniform(1.5, 7))) * np.exp(-t / k) * np.minimum(1, t / .0012)
+
+
+def bubbles(d, n, lo, hi, when=None, k=(.006, .03)):
+    o = Z(d)
+    for i in range(n):
+        at = (when() if when else rng.random() ** 1.2) * d * .92
+        f = np.exp(rng.uniform(np.log(lo), np.log(hi)))
+        add(o, drop(f, rng.uniform(*k) * (900 / f) ** .4), at, rng.lognormal(-1.1, .8))
+    return o
+
+
+def crackle(d, n, lo=900, hi=6000, when=None):
+    o = Z(d)
+    for i in range(n):
+        g = noise(.016, lo * rng.uniform(.6, 1.6), hi * rng.uniform(.5, 1.2)) * np.exp(-T(.016) * rng.uniform(250, 900))
+        add(o, unit(g), (when() if when else rng.random()) * (d - .02), rng.lognormal(-1.6, .9))
+    return o
+
+
+def leaves(d, n=90, shape=None):
+    o = Z(d)
+    for i in range(n):
+        k = rng.uniform(.008, .04)
+        add(o, unit(noise(k, rng.uniform(1500, 4200), rng.uniform(5000, 11000)) * np.hanning(int(k * R))), rng.random() * (d - .05), rng.lognormal(-1.5, .6))
+    return o * (shape if shape is not None else np.sin(np.pi * T(d)[:len(o)] / d) ** .8)
+
+
+def blast(d, size=1.):
+    """an explosion is air: the high end goes first, the low end rolls on"""
+    t = T(d)
+    x = np.sin(TAU * np.cumsum(30 / size + 58 * np.exp(-t * 11)) / R) * np.exp(-t * 4.2 / size) * 1.5
+    for lo, hi, v, k in ((None, 110, 7.5, 1.7), (90, 420, 4.0, 3.2), (350, 1500, 1.8, 7.5), (1300, 6000, 1.0, 20)):
+        x += noise(d, lo, hi) * v * np.exp(-t * k / size) * (1 + .6 * drift(d, 11, -1, 1))
+    x = np.tanh(x * .8) * np.minimum(1, t / .002)
+    for i in range(int(9 * size)):
+        add(x, rock(rng.uniform(.6, 1.5)), .12 + rng.random() ** 1.5 * d * .7, .10 * rng.random())
+    return x
+
+
+def creak(d, f0, f1):
+    """wood under strain: tiny slips, faster and faster"""
+    o = Z(d)
+    at = 0.
+    while at < d - .06:
+        k = at / d
+        add(o, wood(rng.uniform(380, 460), .05, .5), at, .5 + .5 * rng.random())
+        at += 1 / (f0 * (f1 / f0) ** k) * rng.uniform(.75, 1.3)
+    return filt(o, 250, 2600)
+
+
+def room(x, s=1.2, mix=.22, hi=4200, stereo=False):
+    n = int(s * R * 1.3)
+    t = np.arange(n) / R
+    out = []
+    for c in range(2 if stereo else 1):
+        w = rng.normal(size=n)
+        ir = filt(w, 120, 700) * np.exp(-t * 4.6 / s) * 1.7 + filt(w, 700, 2400) * np.exp(-t * 6 / s) + filt(w, 2400, hi) * np.exp(-t * 9.5 / s) * .8
+        ir = np.concatenate([np.zeros(int(.018 * R) + c * 90), ir, np.zeros(90 - c * 90)])
+        src = x[c] if x.ndim == 2 else x
+        L = len(src) + len(ir)
+        y = np.fft.irfft(np.fft.rfft(src, L) * np.fft.rfft(ir, L), L)
+        d = np.zeros(L)
+        d[:len(src)] = src
+        out.append((d, y))
+    ref = max(np.abs(q[0]).max() for q in out) + 1e-9
+    wet = max(np.abs(q[1]).max() for q in out) + 1e-9
+    res = [q[0] / ref * (1 - mix) + q[1] / wet * mix for q in out]
+    return np.array(res) if stereo else res[0]
+
+
+def save(name, x, vol=.6, fade=.03, loop=False):
+    x = np.atleast_2d(x)
+    x = x / (np.abs(x).max() + 1e-9) * vol
+    if not loop:
+        k = int(fade * R)
+        x[:, -k:] *= np.linspace(1, 0, k) ** 2
+        x[:, :16] *= np.linspace(0, 1, 16)
+    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+        w.setnchannels(x.shape[0]); w.setsampwidth(2); w.setframerate(R)
+        w.writeframes((np.clip(x.T, -1, 1) * 32000).astype("<i2").tobytes())
+
+
+def vary(name, n, fn, vol=.6, **k):
+    """several takes of the same thing; the game never plays the same one twice running"""
+    for i in range(n):
+        save(name if i == 0 else f"{name}@{i}", fn(), vol, **k)
+
+
+def looped(x, d):
+    n = int(d * R)
+    o = x[..., :n].copy()
+    m = x.shape[-1] - n
+    w = np.linspace(0, 1, m)
+    o[..., :m] = o[..., :m] * np.sqrt(w) + x[..., n:] * np.sqrt(1 - w)
+    return o
+
+
+# ------------------------------------------------------------ instruments
+def midi(n):
+    return 440 * 2 ** ((n - 69) / 12)
+
+
+def string(f, d=2., bright=.5, sus=1., pos=.21):
+    """harp or guitar string, plucked with a fingertip"""
+    t = T(d)
+    x = np.zeros(len(t))
+    for k in range(1, int(min(26, 9000 / f)) + 1):
+        a = abs(np.sin(np.pi * k * pos)) / k ** (1.75 - .7 * bright)
+        x += a * np.sin(TAU * f * k * np.sqrt(1 + .00009 * k * k) * t + .3 * k) * np.exp(-t * (1.1 + .45 * k ** 1.15) * (f / 220) ** .35 / sus)
+    x += noise(d, 300, 2200) * np.exp(-t * 170) * .10
+    return x * np.minimum(1, t / .0025)
+
+
+def piano(f, v=.4, d=4.):
+    t = T(d)
+    x = np.zeros(len(t))
+    B = .00035 * (f / 261) ** 1.4
+    k0 = .95 * (f / 261) ** .55
+    for k in range(1, int(min(22, 8500 / f)) + 1):
+        a = k ** -(1.05 + .9 * (1 - v)) * np.exp(-k * f / (900 + 5200 * v)) * (.55 + .45 * abs(np.sin(np.pi * k * .12)) * 1.6)
+        fk = f * k * np.sqrt(1 + B * k * k)
+        e = .72 * np.exp(-t * k0 * (2.2 + .28 * k)) + .28 * np.exp(-t * k0 * (.55 + .10 * k))
+        for dt in (-.00022, .00026):
+            x += .5 * a * np.sin(TAU * fk * (1 + dt) * t + k * .7) * e
+    x += filt(rng.normal(size=len(t)) * np.exp(-t * 95), 90, 850) * .55 * v
+    return x * np.minimum(1, t / (.0045 - .0025 * v)) * np.minimum(1, (d - t) / .35) * v
+
+
+def flute(f, d, v=.5):
+    t = T(d)
+    vib = 1 + .0045 * np.sin(TAU * 5.0 * t + rng.random() * 6) * np.minimum(1, t / .5)
+    p = TAU * np.cumsum(f * vib * (1 - .012 * np.exp(-t * 28))) / R
+    e = np.minimum(1, t / .085) ** 1.4 * np.minimum(1, (d - t) / .14) * (.92 + .08 * drift(d, 3, -1, 1))
+    x = np.sin(p) + .20 * np.sin(2 * p + .4) + .085 * np.sin(3 * p) + .02 * np.sin(4 * p)
+    br = filt(rng.normal(size=len(t)), f * .8, f * 2.6) * (.10 + .30 * np.exp(-t * 16))
+    return (x + br) * e * v
+
+
+def bows(f, d, v=.4, a=.9, hi=1700):
+    """a small string section"""
+    t = T(d)
+    x = np.zeros(len(t))
+    for q in range(4):
+        vib = 1 + (.0026 * np.sin(TAU * rng.uniform(4.6, 5.8) * t + rng.random() * 6) + rng.uniform(-.0024, .0024))
+        p = TAU * np.cumsum(f * vib) / R + rng.random() * 6
+        for k in range(1, int(min(14, 5000 / f)) + 1):
+            x += np.sin(k * p) / k ** 1.15 / (1 + (k * f / hi) ** 2)
+    x += filt(rng.normal(size=len(t)), 900, 3500) * .10
+    return x / 4 * np.minimum(1, t / a) ** 1.3 * np.minimum(1, (d - t) / min(1.1, d * .45)) * v
+
+
+def drum(f=62, d=.9, v=1., hard=.5):
+    t = T(d)
+    x = np.sin(TAU * np.cumsum(f * (1 + .75 * np.exp(-t * 34))) / R) * np.exp(-t * 6.5) + .35 * np.sin(TAU * f * 1.59 * t) * np.exp(-t * 11) + .2 * np.sin(TAU * f * 2.14 * t) * np.exp(-t * 15)
+    return (x + noise(d, 60, 480) * np.exp(-t * 20) * 1.6 + noise(d, 900, 4500) * np.exp(-t * 95) * hard) * v
+
+
+def glottal(d, f, forms, breath=.12):
+    """a throat: pulses through a mouth. f may move; forms = [(freq, width, gain)]"""
+    f = f * (1 + .02 * drift(d, 30, -1, 1))
+    p = np.cumsum(np.broadcast_to(f, int(d * R))) / R
+    x = np.maximum(0, np.sin(TAU * p)) ** 6 - .15
+    x = np.diff(x, prepend=0) * 6 + rng.normal(size=len(p)) * breath
+    X = np.fft.rfft(x)
+    w = np.fft.rfftfreq(len(x), 1 / R)
+    return np.fft.irfft(X * sum(g / (1 + ((w - c) / b) ** 2) for c, b, g in forms), len(x))
+
+
+# ------------------------------------------------------------ groups
+def magic():
+    def fire():
+        d = .95
+        return air(d, 170, 520, .8) * bump(d, .10) * 1.2 + noise(d, None, 200) * bump(d, .06) * 2.2 + crackle(d, 42, when=lambda: .06 + rng.random() ** 1.4 * .9) * .55
+    vary("fire", 3, fire, .62)
+    x = noise(5.0, 40, 260) * drift(5., 5, .5, 1.1) * 3 + air(5., 260, 300, .8) * drift(5., 4, .1, .5) + crackle(5., 150) * .95
+    save("fire_loop", looped(x, 4.4), .5, loop=True)
+    def water():
+        d = 1.0
+        return air(d, 1500, 480, .7) * bump(d, .09) * .75 + bubbles(d, 150, 350, 2600) * .5
+    vary("water", 3, water, .55)
+    def splash():
+        d = .9
+        return noise(d, 250, 3800) * bump(d, .012) ** 2 * .8 + air(d, 2600, 900, .8) * bump(d, .05) * .5 + bubbles(d, 80, 400, 2400, lambda: .08 + rng.random() * .8) * .5
+    vary("splash", 3, splash, .55)
+    def ice():
+        d = .9
+        o = noise(d, 1800, 7000) * np.exp(-T(d) * 30) * .5
+        for i in range(17):
+            f = rng.uniform(1700, 5200)
+            add(o, struck(f * np.array([1, 1.71, 2.42, 3.9]), [1, .5, .35, .15], rng.uniform(.012, .055, 4), .3), rng.random() ** 1.8 * .5, rng.lognormal(-1.5, .6))
+        return room(add(o, rock(.8), 0, .5), .7, .2, 7000)
+    vary("ice", 3, ice, .42)
+    def storm():
+        d = 2.6
+        o = Z(d)
+        for i in range(7):
+            k = rng.uniform(.02, .07)
+            add(o, noise(k, 500, 9000) * np.exp(-T(k) * 70), rng.random() ** 2 * .16, rng.uniform(.4, 1.) * 1.6)
+        t = T(d)
+        o += noise(d, None, 170) * 6 * np.exp(-t * 1.5) * drift(d, 9, .15, 1.2) + noise(d, 140, 800) * 1.3 * np.exp(-t * 3.4) * drift(d, 14, .2, 1.2)
+        return room(np.tanh(o * .8), 2., .25)
+    vary("storm", 3, storm, .72)
+    def earth():
+        d = .8
+        o = noise(d, None, 130) * np.exp(-T(d) * 9) * 6
+        for i in range(12): add(o, rock(rng.uniform(.8, 2.0)), rng.random() ** 2 * .4, rng.uniform(.25, .9))
+        return o
+    vary("earth", 3, earth, .68)
+    vary("wind", 3, lambda: air(1.1, 330, 900, .55, .5) * bump(1.1, .38, 1.4), .5)
+    def nature():
+        d = 1.0
+        o = leaves(d, 130) * .9
+        add(o, creak(.45, 22, 60), .05, .45)
+        for i, n in enumerate(rng.permutation([55, 62, 67])[:2]): add(o, string(midi(n), .9, .3), .05 + i * .11, .22)
+        return room(o, .8, .15)
+    vary("nature", 3, nature, .45)
+    def bowl(fs, d, a):
+        t = T(d)
+        return sum(np.sin(TAU * f * m * t + rng.random() * 6) * g * np.exp(-t * k) for f in fs for m, g, k in ((1, 1, 1.6), (1.004, .6, 1.5), (2.76, .20, 3.4), (5.4, .05, 7))) * np.minimum(1, t / a) ** 1.5
+    vary("light", 2, lambda: room(bowl([349, 523], 1.8, .09) + air(1.8, 1500, 3000, .5) * bump(1.8, .3) * .35, 1.8, .4), .42)
+    def shadow():
+        d = 1.4
+        return room((air(d, 480, 170, .45, .5) * 1.1 + noise(d, None, 110) * 1.8) * np.sin(np.pi * T(d) / d) ** 1.4, 1.6, .4, 2200)
+    vary("shadow", 2, shadow, .55)
+    def arcane():
+        d = 1.2
+        o = air(d, 700, 1500, .5) * bump(d, .16) * .38
+        for i in range(5):
+            f = midi(rng.choice([74, 76, 79, 81, 83, 86, 88]))
+            add(o, struck(f * np.array([1, 2.756, 5.40]), [1, .35, .08], [.24, .10, .035], .9, .003), .02 + i * .055 + rng.random() * .03, .16 * rng.uniform(.5, 1))
+        return room(o, 1.2, .35)
+    vary("arcane", 4, arcane, .36)
+    vary("poison", 3, lambda: bubbles(.9, 34, 110, 420, None, (.018, .05)) + noise(.9, 100, 700) * bump(.9, .1) * .35, .55)
+    def metal():
+        d = 1.1
+        n = 15
+        o = struck(np.sort(rng.uniform(620, 7200, n)), 1 / np.linspace(1, 3.4, n), rng.uniform(.05, .30, n), d, .001) * .5
+        return room(o + noise(d, 2000, 8000) * np.exp(-T(d) * 60) * 1.1 + air(d, 2600, 4200, .3) * bump(d, .06) * .4, .8, .2, 7000)
+    vary("metal", 3, metal, .42)
+    vary("blood", 2, lambda: noise(.5, 90, 900) * bump(.5, .03) + bubbles(.5, 26, 160, 700) * .8, .55)
+    def void():
+        d = 1.6
+        t = T(d)
+        x = (noise(d, None, 90) * 5 + air(d, 900, 130, .4) * 1.4) * (t / d) ** 1.6
+        return x * np.minimum(1, (d - t) / .12) + add(Z(d), noise(.25, None, 160) * np.exp(-T(.25) * 16) * 4, 1.32)
+    save("void", void(), .68)
+    def clock():
+        o = Z(1.5)
+        for i in range(5): add(o, wood([1050, 820][i % 2], .10, .45), i * .22, 1 - i * .13)
+        return room(o, 1.1, .3)
+    save("time", clock(), .42)
+    save("beam", looped((air(2.2, 420, 420, .7, .4) * .9 + noise(2.2, 50, 190) * 2.2 + air(2.2, 2400, 2400, .35) * .35) * drift(2.2, 9, .75, 1.0), 1.8), .42, loop=True)
+    vary("whoosh_big", 2, lambda: (air(1.7, 130, 620, .6, .4) + noise(1.7, None, 150) * 1.2) * np.sin(np.pi * T(1.7) / 1.7) ** 2, .62)
+    vary("boom_s", 3, lambda: blast(1.0, .8), .66)
+    vary("boom_m", 2, lambda: blast(1.9, 1.25), .8)
+    save("boom_l", room(blast(3.4, 2.0), 2.4, .25, 2600), .92)
+    d = 7.5; t = T(d)
+    x = add(Z(d), blast(5, 2.6), 0) + noise(d, None, 85) * 7 * np.minimum(1, t * 1.5) * np.exp(-t * .5) * drift(d, 6, .4, 1.2) + noise(d, 80, 420) * 1.5 * np.minimum(1, t) * np.exp(-t * .7) * drift(d, 9, .3, 1.2)
+    save("nuke", room(np.tanh(x * .7), 3.2, .3, 2000), .97, 1.5)
+
+
+def body():
+    vary("hit", 4, lambda: noise(.25, 60, 420) * np.exp(-T(.25) * 26) * 2.4 + noise(.25, 500, 2600) * np.exp(-T(.25) * 75) + wood(170, .25, .6) * .35, .5)
+    vary("crit", 3, lambda: noise(.45, 40, 300) * np.exp(-T(.45) * 14) * 3.4 + noise(.45, 700, 5000) * np.exp(-T(.45) * 48) * 1.2 + add(Z(.45), rock(1.6), .012, .8), .66)
+    def rubble():
+        o = noise(1.1, None, 160) * np.exp(-T(1.1) * 7) * 2.5
+        for i in range(26): add(o, rock(rng.uniform(.5, 1.8)), rng.random() ** 1.5 * .9, rng.uniform(.08, .7))
+        return o
+    vary("rubble", 3, rubble, .58)
+    def fall():
+        d = 2.3
+        o = add(Z(d), creak(.95, 12, 85), 0, .8)
+        for i in range(8): add(o, wood(rng.uniform(170, 420), .16), .8 + rng.random() * .3, rng.uniform(.4, .9))
+        add(o, leaves(1.1, 210), .75, .8)
+        return add(o, noise(.7, None, 150) * np.exp(-T(.7) * 9) * 5 + leaves(.7, 70), 1.38)
+    vary("treefall", 2, fall, .66)
+    vary("slash", 3, lambda: air(.34, 900, 2600, .5) * bump(.34, .10, 1.6), .45)
+    def growl(d, f, v):
+        t = T(d)
+        fr = f * (1 + .35 * np.sin(np.pi * t / d)) * (1 + .12 * drift(d, 25, -1, 1))
+        x = glottal(d, fr, [(330, 120, 1), (780, 170, .6), (1500, 300, .22), (120, 60, .7)], .55)
+        return np.tanh(unit(x) * 2.6) * np.sin(np.pi * np.minimum(1, t / d)) ** .7 * drift(d, 38, .45, 1.1) * v
+    save("roar", room(growl(2.0, 46, 1) + noise(2.0, None, 130) * 1.2 * np.sin(np.pi * T(2.0) / 2) ** .8, 2.2, .3, 3000), .9)
+    vary("growl", 3, lambda: growl(rng.uniform(.6, .85), rng.uniform(58, 72), 1), .45)
+    def squish(): return bubbles(.32, 15, 170, 650, None, (.012, .03)) + noise(.32, 120, 1100) * bump(.32, .03) * .6
+    vary("squish", 3, squish, .5)
+    def bones():
+        o = Z(.55)
+        for i in range(rng.integers(5, 8)): add(o, wood(rng.uniform(620, 1250), .08, .55), rng.random() * .4, rng.uniform(.35, 1))
+        return o
+    vary("bones", 3, bones, .4)
+    vary("hurt", 3, lambda: noise(.4, 60, 380) * np.exp(-T(.4) * 20) * 2 + add(Z(.4), air(.3, 650, 420, .4) * bump(.3, .04), .02, .8), .55)
+    save("gulp", sum(add(Z(.95), drop(f, .045) + np.pad(noise(.1, 150, 700) * np.exp(-T(.1) * 50) * .5, (0, int(.27 * R) - int(.1 * R))), a, v) for f, a, v in ((230, .02, 1), (260, .25, .9), (215, .48, .8))), .55)
+    # feet
+    vary("step", 5, lambda: crackle(.17, 26, 900, 5200, lambda: rng.random() ** 1.4 * .8) * .7 + noise(.17, 50, 300) * np.exp(-T(.17) * 48) * .8, .20)
+    vary("step_stone", 4, lambda: rock(1.3, .13) * .6 + noise(.13, 1500, 6000) * np.exp(-T(.13) * 60) * .25, .22)
+    vary("step_wood", 4, lambda: wood(rng.uniform(150, 190), .2, 1.3) + noise(.2, 60, 250) * np.exp(-T(.2) * 40), .24)
+    vary("step_sand", 4, lambda: noise(.20, 700, 4200) * bump(.20, .035) + noise(.20, 60, 220) * np.exp(-T(.20) * 45), .17)
+    vary("step_snow", 4, lambda: crackle(.24, 60, 500, 2600, lambda: rng.random() * .75) + noise(.24, 300, 1700) * bump(.24, .06) * .35, .24)
+    vary("step_water", 4, lambda: noise(.34, 300, 2600) * bump(.34, .03) * .6 + bubbles(.34, 16, 400, 1800) * .7, .28)
+    vary("jump", 3, lambda: air(.28, 500, 1000, .6) * bump(.28, .08) + crackle(.28, 16, 900, 4000, lambda: rng.random() * .3) * .5, .22)
+    # hands
+    def pluck():
+        o = add(Z(.42), unit(noise(.02, 900, 5000) * np.exp(-T(.02) * 260)), .035, .9)
+        add(o, wood(520, .08, .5), .038, .45)
+        return o + add(Z(.42), leaves(.34, 40), .02, .6)
+    vary("pluck", 4, pluck, .42)
+    def marimba(n, d=.7): return struck(midi(n) * np.array([1, 3.93, 9.2]), [1, .16, .03], [.19, .05, .015], d, .002) + noise(d, 300, 1800) * np.exp(-T(d) * 190) * .15
+    vary("pickup", 3, lambda: room(add(add(Z(.8), marimba(rng.choice([67, 69, 71])), 0), marimba(rng.choice([74, 76])), .085, .75), .7, .22), .26)
+    save("pickup_rare", room(sum(add(Z(2.2), string(midi(n), 1.7, .5), i * .075, .8 + i * .06) for i, n in enumerate((62, 67, 69, 74, 78))), 1.6, .35), .36)
+    save("xp", room(marimba(79, .4), .5, .2), .10)
+    vary("click", 3, lambda: wood(rng.uniform(560, 640), .09, .5), .26)
+    vary("hover", 3, lambda: filt(wood(rng.uniform(760, 860), .06, .35), None, 2200), .12)
+    save("deny", add(add(Z(.4), wood(190, .2, 1.1), 0), wood(160, .22, 1.1), .13), .34)
+    def page():
+        d = .38
+        return leaves(d, 55) + air(d, 1500, 3400, .6) * bump(d, .16) * .7
+    vary("page", 3, page, .24)
+    def coins():
+        o = Z(.7)
+        for i in range(3):
+            f = rng.uniform(2700, 3900)
+            add(o, struck(f * np.array([1, 1.48, 2.13, 2.9]), [1, .7, .4, .2], [.09, .06, .035, .02], .4), i * .055 + rng.random() * .03, .9 - i * .2)
+        return room(o, .5, .15, 7000)
+    vary("coin", 3, coins, .20)
+    def chest():
+        o = add(Z(1.9), wood(240, .2), .0, .8)
+        add(o, struck([820, 1540, 2600], [1, .6, .3], [.03, .02, .015], .2), .06, .5)
+        add(o, creak(.75, 26, 46), .18, .6)
+        add(o, wood(130, .3, 1.5), .95, 1)
+        for i, n in enumerate((62, 69, 74, 81)): add(o, string(midi(n), .9, .4), .90 + i * .06, .26)
+        return room(o, 1., .25)
+    save("chest", chest(), .48)
+    save("brew", bubbles(2.2, 120, 90, 520, lambda: rng.random(), (.015, .05)) + noise(2.2, 60, 400) * bump(2.2, .5) * .8 + crackle(2.2, 30) * .15, .55)
+    # small rewards, played on real strings
+    def phrase(notes, d, fn, wet=.35):
+        o = Z(d)
+        for at, n, v in notes: add(o, fn(n, v), at)
+        return room(o, 2., wet)
+    P = lambda n, v: piano(midi(n), v, 3.2)
+    H = lambda n, v: string(midi(n), 2.4, .45, 1.2) * v
+    save("discover", phrase([(0, 62, .32), (.13, 69, .36), (.26, 74, .42), (.62, 76, .40), (.62, 57, .25)], 4., P), .42)
+    save("quest", phrase([(0, 67, .6), (.16, 71, .6), (.32, 74, .7), (.62, 79, .8), (.62, 55, .6), (.62, 62, .5), (1.0, 78, .5), (1.25, 79, .6)], 4., H), .46)
+    o = phrase([(i * .055, n, .38 + i * .03) for i, n in enumerate((50, 57, 62, 66, 69, 74, 78, 81, 86))], 4., H, .3)
+    save("levelup", unit(o) + add(np.zeros(len(o)), sum(bows(midi(n), 2.6, .3, .5) for n in (50, 57, 62, 66)), .2, .22), .48)
+    d = 5.
+    o = Z(d) + sum(add(Z(d), bows(midi(n), 4.4, .32, 1.1, 2200), 0) for n in (38, 45, 50, 57, 62, 65)) * .35
+    for i in range(11): add(o, drum(55, .5, .25 + .06 * i, .1), i * .085, .5)
+    add(o, drum(48, 1.4, 1.3), .98)
+    for n in (38, 50, 57, 62, 69, 74): add(o, piano(midi(n), .75, 3.6), .98, .8)
+    save("legend", room(o, 2.6, .35), .62)
+    def horn():
+        t = T(2.3)
+        x = 0
+        for f, v in ((98, 1.), (147, .5)):
+            p = TAU * np.cumsum(f * (1 + .002 * np.sin(TAU * 4.6 * t)) * (1 - .03 * np.exp(-t * 12))) / R
+            x = x + v * sum(np.sin(k * p) / k ** 1.1 / (1 + (k * f / (380 + 900 * np.minimum(1, t / .5))) ** 2) for k in range(1, 12))
+        return x * np.minimum(1, t / .22) * np.minimum(1, (2.3 - t) / .8)
+    save("horn", room(horn(), 2.6, .4, 2400), .5)
+    # creatures
+    def cluck():
+        o = Z(.62)
+        for at, d, f, v in ((0, .07, 420, .5), (.13, .08, 440, .55), (.27, .22, 540, 1)):
+            t = T(d)
+            fr = f * (1 + .55 * np.sin(np.pi * np.minimum(1, t / d * 1.1)) ** 2)
+            add(o, unit(glottal(d, fr, [(1150, 200, 1), (2300, 350, .5), (560, 160, .5)], .10)) * np.sin(np.pi * t / d) ** .6, at + rng.random() * .02, v)
+        return o
+    vary("cluck", 4, cluck, .32)
+    def chirp():
+        o = Z(1.1)
+        base = rng.uniform(2700, 3900)
+        kind = rng.integers(3)
+        for i in range(rng.integers(2, 6)):
+            d = rng.uniform(.05, .13)
+            t = T(d)
+            f = base * (1 + [.35 * (t / d), .35 * (1 - t / d), .12 * np.sin(TAU * 26 * t)][kind] + rng.uniform(-.05, .05))
+            add(o, np.sin(TAU * np.cumsum(f) / R) * np.sin(np.pi * t / d) ** 1.3, i * rng.uniform(.10, .15), rng.uniform(.5, 1))
+        return room(o, 1.1, .3, 6000)
+    vary("chirp", 6, chirp, .20)
+    def croak():
+        d = rng.uniform(.28, .4); t = T(d)
+        x = glottal(d, 62 * (1 + .5 * t / d), [(720, 110, 1), (1500, 200, .4), (260, 90, .5)], .05)
+        return unit(x) * np.sin(np.pi * t / d) ** .5
+    vary("croak", 3, croak, .32)
+    vary("squeak", 3, lambda: glottal(.12, 900 * (1 + .3 * np.sin(np.pi * T(.12) / .12)), [(2600, 500, 1), (4200, 700, .4)], .25) * np.sin(np.pi * T(.12) / .12), .16)
+    vary("hoof", 3, lambda: sum(add(Z(.6), noise(.12, 60, 420) * np.exp(-T(.12) * 45) * 2 + rock(1.6, .12) * .25, a * rng.uniform(.95, 1.05), v) for a, v in ((0, .8), (.13, 1), (.31, .7), (.43, .9))), .38)
+    def voice():
+        o = Z(1.2)
+        at = 0.
+        vow = [[(620, 90, 1), (1150, 110, .5), (2500, 200, .16)], [(430, 80, 1), (1850, 140, .35), (2500, 200, .2)], [(380, 70, 1), (850, 100, .45), (2300, 200, .1)], [(300, 60, 1), (900, 200, .15)]]
+        for i in range(rng.integers(2, 5)):
+            d = rng.uniform(.12, .24); t = T(d)
+            f = 165 * (1 + .14 * np.sin(np.pi * t / d + rng.random() * 2) + rng.uniform(-.08, .08))
+            add(o, unit(glottal(d, f, vow[rng.integers(4)], .06)) * np.sin(np.pi * t / d) ** .55, at, rng.uniform(.6, 1))
+            at += d * rng.uniform(.9, 1.15)
+        return room(filt(o, 120, 3600), .5, .14)
+    vary("voice", 6, voice, .36)
+
+
+def place():
+    """the sound of simply being somewhere: seamless beds that fade into each other"""
+    def birdsong(d, n, lo=2400, hi=4300, far=.5):
+        o = np.zeros((2, int(d * R)))
+        for i in range(n):
+            base, kind, at, pan = rng.uniform(lo, hi), rng.integers(4), rng.random() * (d - 2), rng.random()
+            v = rng.uniform(.15, 1) ** 1.6
+            for k in range(rng.integers(2, 7)):
+                q = rng.uniform(.05, .17); t = T(q)
+                f = base * (1 + [.28 * t / q, .28 * (1 - t / q), .10 * np.sin(TAU * 21 * t), .2 * np.sin(np.pi * t / q)][kind] + rng.uniform(-.03, .03))
+                x = np.sin(TAU * np.cumsum(f) / R) * np.sin(np.pi * t / q) ** 1.3 * v
+                add(o[0], x, at, 1 - pan * .8); add(o[1], x, at, .2 + pan * .8)
+                at += rng.uniform(.09, .22)
+        return room(o, 2.4, far, 5200, True)[:, :int(d * R)]
+    D = 38.
+    d = D + 3
+    breeze = lambda v, lo=220, hi=520: np.array([air(d, lo, hi, .75, .6) * drift(d, .35, .15, 1) * v + leaves(d, 700, 1.) * drift(d, .35, .0, .5) * .22 for _ in (0, 1)])
+    save("amb_day", looped(breeze(.35) + birdsong(d, 26) * .55, D), .34, loop=True)
+    def crickets(v):
+        o = np.zeros((2, int(d * R)))
+        t = T(d)
+        for i in range(7):
+            f = rng.uniform(3600, 4700)
+            pulse = np.clip(np.sin(TAU * rng.uniform(17, 23) * t + rng.random() * 6), 0, 1) ** 2 * (np.sin(TAU * rng.uniform(.45, .9) * t + rng.random() * 6) > rng.uniform(-.2, .4))
+            pulse = filt(pulse.astype(float), None, 90)
+            x = np.sin(TAU * f * t) * pulse * rng.uniform(.2, 1) * v
+            pan = rng.random()
+            o += np.array([x * (1 - pan * .8), x * (.2 + pan * .8)])
+        return room(o, 1.4, .4, 6000, True)[:, :int(d * R)]
+    owl = np.zeros((2, int(d * R)))
+    for at, p in ((7, .2), (7.9, .2), (23, .8), (23.9, .8), (24.5, .8)):
+        t = T(.55); x = np.sin(TAU * np.cumsum(390 * (1 + .06 * np.sin(np.pi * t / .55))) / R) * np.sin(np.pi * t / .55) ** 1.5
+        add(owl[0], x, at, 1 - p); add(owl[1], x, at, p)
+    save("amb_night", looped(breeze(.22, 160, 320) + crickets(.28) + room(owl, 2.6, .6, 2500, True)[:, :int(d * R)] * .22, D), .26, loop=True)
+    def shore():
+        out = []
+        for c in (0, 1):
+            x = noise(d, 60, 500) * .5
+            at = -2.
+            while at < d:
+                k = rng.uniform(5.5, 7.5)
+                w = air(k, 1300, 420, .9) * bump(k, k * .35, 1.6) + bubbles(k, 90, 500, 2600, lambda: .35 + rng.random() * .6) * .12
+                if at > 0: add(x, w, at, rng.uniform(.7, 1))
+                at += rng.uniform(3.6, 5.2)
+            out.append(x)
+        return np.array(out)
+    save("amb_shore", looped(shore() + birdsong(d, 7, 1500, 2100, .7) * .16, D), .34, loop=True)
+    save("amb_wind", looped(np.array([air(d, 300, 420, .35, .75) * drift(d, .5, .1, 1) + air(d, 900, 1100, .16, .7) * drift(d, .4, 0, .4) + noise(d, 40, 200) * drift(d, .5, .2, 1.4) for _ in (0, 1)]), D), .34, loop=True)
+    save("amb_jungle", looped(breeze(.25) + birdsong(d, 34, 1300, 3600, .55) * .5 + crickets(.12) + np.array([bubbles(d, 160, 700, 2200) * .12 for _ in (0, 1)]), D), .34, loop=True)
+
+
+# ------------------------------------------------------------ music: a few notes, and room around them
+class Song:
+    def __init__(s, d):
+        s.d = d
+        s.o = np.zeros((2, int((d + 7) * R)))
+
+    def put(s, x, at, v=1., pan=.5):
+        add(s.o[0], x, at, v * np.cos(pan * np.pi / 2) * 1.35)
+        add(s.o[1], x, at, v * np.sin(pan * np.pi / 2) * 1.35)
+
+    def done(s, name, wet=.4, size=3., vol=.62):
+        n = int(s.d * R)
+        o = room(s.o, size, wet, 4200, True)
+        k = o.shape[1] - n
+        y = o[:, :n].copy()
+        while k > 0:   # let the last echoes ring over the start
+            m = min(k, n)
+            y[:, :m] += o[:, n:n + m]
+            o = o[:, n:]
+            k -= n
+        save(name, y, vol, loop=True)
+
+    def keys(s, notes, at, v=1.):
+        for t, n, q in notes:
+            s.put(piano(midi(n), min(.8, q * v), 5.), at + t + rng.uniform(0, .012), 1., .36 + (n - 48) / 110)
+
+
+def day():
+    A = [(0, 67, .30), (.13, 74, .34), (.26, 79, .44), (.95, 81, .38), (1.6, 78, .32), (2.7, 62, .30), (2.72, 55, .30), (2.75, 69, .22)]
+    B = [(0, 83, .36), (.38, 81, .32), (.76, 79, .32), (1.5, 74, .40), (1.52, 60, .28), (1.55, 67, .24), (2.7, 76, .28)]
+    C = [(0, 86, .27), (.02, 79, .25), (.55, 88, .32), (1.3, 83, .28), (2.4, 81, .24), (2.42, 57, .28), (2.44, 64, .24)]
+    E = [(0, 43, .34), (.17, 50, .28), (.34, 59, .28), (.51, 62, .28), (.68, 69, .34), (1.8, 71, .38), (2.35, 74, .32), (3.4, 66, .22)]
+    F = [(0, 74, .36), (.09, 76, .36), (.18, 74, .30), (.55, 71, .32), (1.15, 67, .32), (2.0, 69, .28), (2.02, 52, .30), (2.05, 59, .24)]
+    H = [(0, 64, .28), (0.02, 71, .28), (.04, 79, .38), (1.1, 78, .32), (2.2, 76, .28), (3.3, 74, .28), (3.32, 48, .30), (3.35, 55, .24)]
+    s = Song(112)
+    for at, p, v in ((1, A, 1), (8, C, .9), (13.5, B, 1), (23, E, 1), (30, F, .95), (34.5, C, .7), (45, H, 1), (52, A, .8), (56.5, F, .8), (68, E, .9), (75, B, 1), (80, H, .8), (92, C, .9), (97, A, 1), (103, F, .7)):
+        s.keys(p, at, v)
+    for at, ch in ((22, (43, 50, 59, 62)), (29.5, (48, 55, 64, 67)), (44, (45, 52, 60, 67)), (51, (43, 50, 59, 66)), (74, (48, 55, 62, 71)), (81, (50, 57, 62, 66))):
+        for i, n in enumerate(ch): s.put(bows(midi(n), 8., .11, 2.6, 1300), at, 1, .25 + i * .17)
+    for at, ns in ((58, ((0, 74, .9), (.9, 76, .5), (1.4, 79, 1.9))), (85, ((0, 81, .8), (.8, 79, .8), (1.6, 74, 2.)))):
+        for t, n, d in ns: s.put(flute(midi(n), d + .1, .10), at + t, 1, .62)
+    s.done("music_day", .42, 3.4, .55)
+
+
+def night():
+    s = Song(104)
+    for at, p in ((1, [(0, 45, .28), (.05, 52, .22), (1.2, 71, .28), (2.6, 72, .24), (4.4, 64, .20)]), (13, [(0, 76, .26), (1.0, 71, .24), (2.0, 69, .22), (3.4, 53, .26), (3.45, 60, .2)]),
+                  (26, [(0, 50, .28), (.06, 57, .22), (.9, 77, .26), (1.9, 76, .24), (3.3, 72, .22)]), (39, [(0, 83, .18), (.4, 79, .18), (.8, 76, .2), (2.4, 52, .26), (2.45, 59, .2), (3.8, 71, .2)]),
+                  (53, [(0, 45, .28), (.05, 52, .22), (1.4, 76, .28), (2.2, 79, .24), (3.6, 71, .22)]), (67, [(0, 72, .24), (1.3, 71, .24), (2.6, 67, .22), (4.0, 48, .26), (4.05, 55, .2)]), (82, [(0, 41, .26), (.05, 53, .2), (1.2, 69, .26), (2.4, 72, .22), (3.9, 76, .2)])):
+        s.keys(p, at)
+    for i, ch in enumerate(((45, 52, 59), (41, 48, 57), (38, 45, 53), (40, 47, 55), (45, 52, 60), (48, 55, 62), (41, 48, 55))):
+        for k, n in enumerate(ch): s.put(bows(midi(n), 13.5, .10, 4.5, 800), i * 14.4, 1, .25 + k * .25)
+    s.done("music_night", .5, 4.2, .46)
+
+
+def village():
+    q = 60 / 104
+    s = Song(48 * q * 2)
+    CH = [(48, 64, 67), (45, 60, 64), (41, 60, 65), (43, 59, 62), (48, 64, 67), (40, 59, 64), (41, 60, 65), (43, 59, 62), (45, 60, 64), (41, 60, 65), (48, 64, 67), (43, 59, 62), (41, 60, 65), (43, 59, 65), (48, 64, 67), (48, 60, 64)]
+    M = [((0, 76, 1.5), (1.5, 74, .5), (2, 72, 1)), ((0, 69, 2), (2, 72, 1)), ((0, 77, 1.5), (1.5, 76, .5), (2, 74, 1)), ((0, 74, 2.6),), ((0, 76, 1), (1, 79, 1), (2, 84, 1)), ((0, 83, 2), (2, 79, 1)), ((0, 81, 1.5), (1.5, 79, .5), (2, 77, 1)), ((0, 79, 2.6),),
+         ((0, 84, 1.5), (1.5, 83, .5), (2, 81, 1)), ((0, 81, 2), (2, 77, 1)), ((0, 79, 1), (1, 76, 1), (2, 72, 1)), ((0, 74, 2.6),), ((0, 72, 1), (1, 77, 1), (2, 81, 1)), ((0, 79, 1.5), (1.5, 77, .5), (2, 74, 1)), ((0, 72, 2.8),), ()]
+    for r in range(2):
+        for b in range(16):
+            at = (r * 48 + b * 3) * q
+            c = CH[b]
+            s.put(string(midi(c[0]), 2., .25, 1.3), at, .55, .40)
+            for k in (1, 2):
+                for j, n in enumerate(c[1:]): s.put(string(midi(n), 1.1, .35), at + k * q + j * .012 + rng.uniform(0, .01), .26, .45)
+            if b % 2: s.put(string(midi(c[2] + 5 if b % 4 == 3 else c[2]), .9, .4), at + 2.5 * q, .16, .5)
+            for t, n, d in M[b]:
+                if r == 0: s.put(flute(midi(n), d * q + .06, .26), at + t * q, 1, .60)
+                else: s.put(string(midi(n), 1.8, .5, 1.2), at + t * q, .55, .62); s.put(flute(midi(n - 12), d * q + .06, .09), at + t * q, 1, .35)
+    s.done("music_village", .28, 1.8, .46)
+
+
+def fight():
+    q = 60 / 132
+    s = Song(64 * q * 2)
+    CH = [38, 38, 34, 36, 38, 38, 43, 45] * 2
+    for r in range(2):
+        for b in range(16):
+            at = (r * 64 + b * 4) * q
+            c = CH[b]
+            for k in (0, 1.5, 3) if b % 4 != 3 else (0, .75, 1.5, 2.25, 3, 3.5): s.put(drum(54, .8, .9, .35), at + k * q, .8, .5)
+            for k in (.5, 1, 2, 2.5, 3.5): s.put(drum(96, .4, .4, .7), at + k * q, .5, .62)
+            for k in range(8):
+                n = c + 12 + (0, 0, 7, 0, 12, 0, 7, 3 if c == 38 else 4)[k]
+                s.put(bows(midi(n), q * .46, .55, .02, 1500), at + k * q * .5, .8, .32)
+            if b % 2 == 0:
+                for j, n in enumerate((c + 24, c + 31, c + 36)): s.put(bows(midi(n), 8 * q, .13, .8, 1900), at, 1, .3 + j * .2)
+            if b % 4 == 0: s.keys([(0, c, .6), (0, c + 12, .5)], at)
+            if r == 1 or b >= 8:
+                for t, n, d in ([(0, 74, 1.5), (1.5, 77, .5), (2, 76, 2)], [(0, 74, 1), (1, 69, 3)], [(0, 70, 1.5), (1.5, 74, .5), (2, 77, 2)], [(0, 76, 1), (1, 72, 1), (2, 73, 2)])[b % 4]:
+                    s.put(bows(midi(n), d * q, .30, .06, 2600), at + t * q, 1, .58)
+    s.done("music_fight", .24, 1.6, .6)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight"]:
+    rng = np.random.default_rng(zlib.crc32(name.encode()))
+    globals()[name]()
+    print("made", name)

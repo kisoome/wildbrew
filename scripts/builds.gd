@@ -1,0 +1,593 @@
+extends Node3D
+## Houses, towers, bridges and ruins, all made of loose pieces that hold each other up.
+const DCAP := 800
+const WOODY := ["p_beam", "p_door", "p_window", "p_shingle"]
+var list := []
+var debris := []
+var dmm := {}
+var shapes := {}
+var spin: Node3D
+
+
+func setup() -> void:
+	for k in ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window"]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = G.mesh(k)
+		mm.instance_count = DCAP
+		mm.visible_instance_count = 0
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.custom_aabb = AABB(Vector3(-1300, -60, -1300), Vector3(2600, 600, 2600))
+		add_child(n)
+		dmm[k] = mm
+
+
+func _new(p: Vector3, kind := "", lim := 2) -> Dictionary:
+	var b := {"p": p, "pc": [], "r": 0.0, "body": RID(), "mm": {}, "alive": 0, "kind": kind, "lim": lim, "burn": {}}
+	list.append(b)
+	return b
+
+
+func _pc(b: Dictionary, k: String, xf: Transform3D, half: Vector3, col := Color.WHITE) -> void:
+	var m := xf.basis.orthonormalized()
+	var e := Vector3(absf(m.x.x) * half.x + absf(m.y.x) * half.y + absf(m.z.x) * half.z, absf(m.x.y) * half.x + absf(m.y.y) * half.y + absf(m.z.y) * half.z, absf(m.x.z) * half.x + absf(m.y.z) * half.y + absf(m.z.z) * half.z)
+	b.pc.append({"k": k, "x": xf, "half": half, "e": e, "on": true, "col": col, "ch": 0.0})
+	b.r = maxf(b.r, (xf.origin - b.p).length() + maxf(1.0, half.x))
+
+
+func _finish(b: Dictionary, see := 0.0) -> void:
+	var by := {}
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_space(body, get_world_3d().space)
+	PhysicsServer3D.body_set_collision_layer(body, 1)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	b.body = body
+	var box := AABB(b.p, Vector3.ZERO)
+	var lay := {}
+	for i in b.pc.size():
+		var q: Dictionary = b.pc[i]
+		if not by.has(q.k):
+			by[q.k] = []
+		q["mi"] = by[q.k].size()
+		by[q.k].append(q)
+		var key := Vector3i(q.half * 200.0)
+		if not shapes.has(key):
+			var sh := BoxShape3D.new()
+			sh.size = q.half * 2.0
+			shapes[key] = sh
+		PhysicsServer3D.body_add_shape(body, shapes[key].get_rid(), Transform3D(q.x.basis.orthonormalized(), q.x.origin))
+		box = box.expand(q.x.origin)
+		var y := int((q.x.origin.y - b.p.y) / .5)
+		q["ly"] = y
+		lay[y] = lay.get(y, 0) + 1
+	b["lay"] = lay
+	for k in by:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = G.prop_mesh(k, 0.0)
+		mm.instance_count = by[k].size()
+		for i in by[k].size():
+			mm.set_instance_transform(i, by[k][i].x)
+			mm.set_instance_color(i, by[k][i].col)
+			mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.custom_aabb = box.grow(2.5)
+		n.visibility_range_end = see
+		add_child(n)
+		b.mm[k] = n
+	b.alive = b.pc.size()
+
+
+# ------------------------------------------------------------ architects
+func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), up := 0.0) -> Dictionary:
+	var b := _new(p, "house")
+	var base := p + Vector3(0, up, 0)
+	var R := Transform3D(Basis(Vector3.UP, ry), base)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p.x * 7 + p.z * 13)
+	var hw := w * .5 + .2
+	var hd := d * .5 + .2
+	var roof: Color = [Color(1, 1, 1), Color(.55, .75, 1.25), Color(.75, 1.1, .7), Color(1.2, .9, .5)][rng.randi() % 4]
+	if tint.a > 0:
+		roof = tint
+	if up > 0:  # on stilts above the water
+		for x in [-1.0, 0.0, 1.0]:
+			for z in [-1.0, 0.0, 1.0]:
+				_pc(b, "p_beam", R * Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(up + 3.0, 2, 2)), Vector3(x * hw * .92, -up * .5 - 1.4, z * hd * .92)), Vector3((up + 3.0) * .5, .2, .2))
+		for i in int(hw * 2 + 3):
+			_pc(b, "p_beam", R * Transform3D(Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(hd * 2 + 4, .9, 4.4)), Vector3(i - hw - 1, -.05, 1.0)), Vector3(hd + 2, .1, .5), Color(1, .95, .85))
+	for s in 4:  # four walls
+		var L := (hw if s % 2 == 0 else hd) * 2.0
+		var off := hd if s % 2 == 0 else hw
+		var B := Basis(Vector3.UP, s * PI / 2)
+		var n := int(round(L))
+		for c in 6:
+			var stone := c < 2
+			for i in n:
+				var x := (i + .5) * L / n - L / 2
+				if s == 0 and absf(x) < .72 and c < 4:
+					continue
+				if s != 0 and c in [2, 3] and absf(x) < .6:
+					continue
+				var o := B * Vector3(x, .25 + c * .5, off)
+				_pc(b, "p_stone%d" % (rng.randi() % 3) if stone else "p_plaster", R * Transform3D(B * Basis.from_scale(Vector3(L / n, 1, 1)), o), Vector3(L / n * .5, .25, .25 if stone else .12))
+		if s != 0:
+			_pc(b, "p_window", R * Transform3D(B * Basis(Vector3.UP, PI), B * Vector3(0, 1.5, off)), Vector3(.5, .5, .1))
+		for e in [-1, 1]:
+			_pc(b, "p_beam", R * Transform3D(B * Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.2, 1.5, 1.5)), B * Vector3(e * L / 2, 1.6, off)), Vector3(1.6, .16, .16))
+		_pc(b, "p_beam", R * Transform3D(B * Basis.from_scale(Vector3(L + .4, 1.5, 1.5)), B * Vector3(0, 3.1, off)), Vector3(L * .5, .16, .16))
+	_pc(b, "p_door", R * Transform3D(Basis(Vector3.UP, PI + .9), Vector3(-.62, .02, hd + .30)), Vector3(.5, 1.0, .06))
+	# gables and shingles; ridge runs along X
+	var rise := hd * 1.05
+	var sl := atan2(rise, hd + .45)
+	var len := sqrt(rise * rise + (hd + .45) * (hd + .45))
+	for e in [-1, 1]:
+		for c in int(rise / .5):
+			var hwid := hd * (1.0 - (c + .6) * .5 / rise)
+			var m := maxi(1, int(round(hwid * 2)))
+			for i in m:
+				_pc(b, "p_plaster", R * Transform3D(Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(hwid * 2 / m, 1, 1)), Vector3(e * hw, 3.45 + c * .5, (i + .5) * hwid * 2 / m - hwid)), Vector3(hwid / m, .25, .12))
+	var rows := int(ceil(len / .55))
+	var cols := int(ceil((hw * 2 + .9) / .62))
+	for e in [-1, 1]:
+		for r in rows:
+			var t := (r + .5) / rows
+			for i in cols:
+				var x := (i + .5) * (hw * 2 + .9) / cols - hw - .45 + (.15 if r % 2 == 0 else -.15)
+				var o := Vector3(x, 3.18 + rise * t + .12, e * (hd + .45) * (1.0 - t))
+				var B2 := Basis(Vector3.UP, 0.0 if e < 0 else PI) * Basis(Vector3.RIGHT, -sl + .10)
+				var v := rng.randf_range(.85, 1.12)
+				_pc(b, "p_shingle", R * Transform3D(B2, o), Vector3(.32, .06, .38), Color(roof.r * v, roof.g * v, roof.b * v))
+	_pc(b, "p_beam", R * Transform3D(Basis.from_scale(Vector3(hw * 2 + 1.1, 1.7, 1.7)), Vector3(0, 3.3 + rise, 0)), Vector3(hw + .5, .18, .18))
+	for c in 5:  # chimney
+		for i in 2:
+			_pc(b, "p_stone%d" % (c % 3), R * Transform3D(Basis(Vector3.UP, PI / 2 * (c % 2)) * Basis.from_scale(Vector3(.85, 1, .85)), Vector3(hw - .7, 3.4 + rise * .4 + c * .48, -.8) + Basis(Vector3.UP, PI / 2 * (c % 2)) * Vector3(0, 0, (i - .5) * .42)), Vector3(.42, .24, .22))
+	b["smoke"] = R * Vector3(hw - .7, 3.4 + rise * .4 + 2.5, -.8)
+	_finish(b, 520.0)
+	return b
+
+
+func tower(p: Vector3, rad: float, courses: int, mill := false, cap := false, tint := Color(.92, .95, 1.06), roof := Color(.55, .7, 1.25)) -> Dictionary:
+	var b := _new(p, "tower")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p.x * 3 + p.z * 5)
+	var tall := courses
+	for c in tall:
+		var rr := rad * (1.0 - c * (.022 if mill else .006))
+		if not mill and c >= tall - 2:
+			rr += .38
+		var n := int(round(TAU * rr / 1.12))
+		for i in n:
+			var a := (i + (.5 if c % 2 == 0 else 0.0)) * TAU / n
+			if c < 5 and absf(wrapf(a - PI / 2, -PI, PI)) * rr < .95:
+				continue
+			if c == tall - 1 and i % 2 == 0 and not mill and not cap:
+				continue
+			if not mill and not cap and tall < 15 and c > tall - 5 and sin(a + p.x) > .1 + (tall - c) * .25:
+				continue  # broken crown
+			if c % 9 in [7, 8] and i % 5 == 0:
+				continue
+			var v := rng.randf_range(.86, 1.08)
+			var col := Color(1.15 * v, 1.1 * v, .98 * v) if mill else Color(tint.r * v, tint.g * v, tint.b * v)
+			_pc(b, "p_stone%d" % (rng.randi() % 3), Transform3D(Basis(Vector3.UP, -a + PI / 2) * Basis.from_scale(Vector3(TAU * rr / n * 1.02, 1.0, 1.2)), p + Vector3(cos(a) * rr, .22 + c * .5, sin(a) * rr)), Vector3(.52, .25, .3), col)
+	if mill or cap:
+		var top := tall * .5
+		var rn := 7 if mill else 11
+		for r in rn:
+			var rr := (rad * (.72 if mill else 1.0) + (.5 if mill else .85)) * (1.0 - r / (rn + .5))
+			var n := maxi(4, int(TAU * rr / .6))
+			var pit := -.95 if mill else -1.12
+			for i in n:
+				var a := (i + r * .5) * TAU / n
+				_pc(b, "p_shingle", Transform3D(Basis(Vector3.UP, -a - PI / 2) * Basis(Vector3.RIGHT, pit), p + Vector3(cos(a) * rr, top + .15 + r * .48, sin(a) * rr)), Vector3(.32, .1, .36), Color(1.1, .8, .55) if mill else roof)
+	if mill:
+		b["mill"] = p + Vector3(0, tall * .5 - .6, rad * .85 + .4)
+		b["spin_y"] = tall * .5 - 2.0
+		_sail(b)
+	_finish(b)
+	return b
+
+
+func _sail(b: Dictionary) -> void:
+	spin = G.model("sail")
+	add_child(spin)
+	spin.position = b.mill
+	spin.scale = Vector3.ONE * 1.15
+	b["spin"] = spin
+
+
+func wall(a: Vector3, c: Vector3, courses: int, tint := Color(.92, .95, 1.06)) -> void:
+	var b := _new((a + c) * .5, "wall")
+	var d := c - a
+	d.y = 0
+	var L := d.length()
+	var n := int(L / 1.05)
+	var ry := atan2(-d.z, d.x)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(a.x + c.z * 9)
+	for i in n:
+		var q := a + d * ((i + .5) / n)
+		var y0: float = G.terrain.h(q.x, q.z) - .3
+		var hh := courses + int(round(G.terrain.nz[4].get_noise_2d(q.x * 3, q.z * 3) * 7.0))
+		for k in hh:
+			if k == hh - 1 and i % 2 == 0:
+				continue
+			var v := rng.randf_range(.86, 1.08)
+			_pc(b, "p_stone%d" % (rng.randi() % 3), Transform3D(Basis(Vector3.UP, ry) * Basis.from_scale(Vector3(1.05, 1, 1.5)), Vector3(q.x, y0 + .25 + k * .5, q.z) + d.normalized() * (.26 if k % 2 == 0 else -.26)), Vector3(.52, .25, .38), Color(tint.r * v, tint.g * v, tint.b * v))
+	_finish(b)
+
+
+## great sand-coloured blocks, hollow, with a doorway
+func pyramid(p: Vector3, side: float, levels: int, col: Color, step := 2.0) -> void:
+	var b := _new(p, "tower")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for l in levels:
+		var L := side - l * step * 1.25
+		if L < 2.0:
+			break
+		for s in 4:
+			var B := Basis(Vector3.UP, s * PI / 2)
+			var n := maxi(1, int(round(L / 2.2)))
+			for i in n:
+				var x := (i + .5) * L / n - L / 2
+				if s == 0 and l < 2 and absf(x) < 1.7:
+					continue
+				var v := rng.randf_range(.9, 1.08)
+				_pc(b, "p_stone%d" % (rng.randi() % 3), Transform3D(B * Basis.from_scale(Vector3(L / n, step * 2, 5.2)), p + B * Vector3(x, step * (l + .5) - .4, L / 2 - 1.0)), Vector3(L / n * .5, step * .5, 1.3), Color(col.r * v, col.g * v, col.b * v))
+	_pc(b, "p_stone0", Transform3D(Basis.from_scale(Vector3(3, 4, 6)), p + Vector3(0, step * (levels + .3), 0)), Vector3(1.5, 1, 1.5), Color(1.5, 1.15, .5))
+	_finish(b)
+
+
+## snow house
+func dome(p: Vector3, r: float, ry: float, col: Color) -> void:
+	var b := _new(p, "tower")
+	var R := Basis(Vector3.UP, ry)
+	for l in 8:
+		var a := l * PI / 2 / 8.0
+		var rr := r * cos(a)
+		var n := maxi(3, int(TAU * rr / .95))
+		for i in n:
+			var q := (i + l * .5) * TAU / n
+			if l < 4 and absf(wrapf(q - PI / 2, -PI, PI)) * rr < .75:
+				continue
+			_pc(b, "p_stone%d" % (i % 3), Transform3D(R * Basis(Vector3.UP, -q + PI / 2) * Basis(Vector3.RIGHT, -a - .1), p + R * Vector3(cos(q) * rr, r * sin(a) * 1.05 + .2, sin(q) * rr)) * Transform3D(Basis.from_scale(Vector3(TAU * rr / n * 1.03, 1.08, 1.0)), Vector3.ZERO), Vector3(TAU * rr / n * .5, .26, .25), col)
+	for k in 3:  # tunnel
+		for i in 7:
+			var a := i * PI / 6
+			_pc(b, "p_stone%d" % (i % 3), Transform3D(R * Basis(Vector3.BACK, a - PI / 2), p + R * Vector3(cos(a) * .95, sin(a) * 1.25 + .1, r + .1 + k * .55)), Vector3(.5, .25, .25), col)
+	_finish(b, 520.0)
+
+
+func bridge(a: Vector3, c: Vector3, wood: bool) -> void:
+	var b := _new((a + c) * .5, "bridge", 60)
+	var d := c - a
+	var L := Vector2(d.x, d.z).length()
+	var f := Vector3(d.x, 0, d.z).normalized()
+	var sd := f.cross(Vector3.UP)
+	var B := Basis(sd, Vector3.UP, -f) if false else Basis(Vector3.UP, atan2(-f.z, f.x))
+	var n := int(L / (.62 if wood else .52))
+	for i in n:
+		var t := (i + .5) / n
+		var o := a + d * t + Vector3(0, sin(t * PI) * (1.0 if wood else 1.7) + .05, 0)
+		if wood:
+			_pc(b, "p_beam", Transform3D(B * Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(3.4, 1.1, 2.7)), o), Vector3(1.7, .13, .32), Color(1, .95, .85) * (.9 + .2 * float(i % 3) / 2.0))
+			if i % 5 == 2:
+				for e in [-1, 1]:
+					var g: float = G.terrain.h(o.x + sd.x * e * 1.5, o.z + sd.z * e * 1.5) - .6
+					var top := o.y + 1.1
+					_pc(b, "p_beam", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(top - g, 1.4, 1.4)), Vector3(o.x + sd.x * e * 1.6, (top + g) * .5, o.z + sd.z * e * 1.6)), Vector3((top - g) * .5, .15, .15))
+		else:
+			for e in [-1, 0, 1]:
+				_pc(b, "p_stone%d" % ((i + e + 3) % 3), Transform3D(B * Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(1.25, 1.1, 1.15)), o + sd * e * 1.22 - Vector3(0, .1, 0)), Vector3(.62, .27, .29), Color(.95, .95, 1.0))
+			if i % 2 == 0:
+				for e in [-1, 1]:
+					_pc(b, "p_stone%d" % (i % 3), Transform3D(B * Basis.from_scale(Vector3(1.05, 1.1, .8)), o + sd * e * 1.75 + Vector3(0, .42, 0)), Vector3(.52, .27, .2), Color(.88, .88, .95))
+			if i % 6 == 3:
+				var g: float = G.terrain.h(o.x, o.z) - .5
+				var y := o.y - .6
+				while y > g:
+					for e in [-1, 1]:
+						_pc(b, "p_stone1", Transform3D(B * Basis.from_scale(Vector3(1.3, 1, 2.4)), Vector3(o.x, y, o.z) + sd * e * .85), Vector3(.65, .25, .6), Color(.8, .82, .9))
+					y -= .5
+	_finish(b)
+
+
+func dock(p: Vector3, f: Vector3, L: float) -> void:
+	bridge(p, p + f * L, true)
+
+
+# ------------------------------------------------------------ breaking
+func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
+	if dmg < 12 and el != "fire" and el != "storm":
+		return
+	var rr := r * clampf(dmg / 42.0, .25, 1.0)
+	for b in list:
+		if b.alive <= 0 or b.p.distance_to(p) > b.r + r:
+			continue
+		if el == "fire" or el == "storm":
+			G.world.fire.ignite_build(b, p, r)
+		if dmg < 12:
+			continue
+		var out := []
+		for i in b.pc.size():
+			var q: Dictionary = b.pc[i]
+			if q.on and q.x.origin.distance_squared_to(p) < rr * rr:
+				out.append(i)
+		if out.is_empty():
+			continue
+		for i in out:
+			break_piece(b, i, p, rr, push)
+		Sfx.at("rubble", p, 4)
+		G.fx.dust(p, minf(4.0, rr * .7))
+		settle(b)
+
+
+func settle(b: Dictionary) -> void:
+	if not b.has("chk"):
+		b["chk"] = true
+		_collapse(b)
+
+
+func _hide(b: Dictionary, i: int) -> void:
+	var q: Dictionary = b.pc[i]
+	q.on = false
+	b.alive -= 1
+	G.net.broke(b.n, i)
+	b.burn.erase(i)
+	# parked far underground: at zero size the ink outline alone would still draw a black dot
+	b.mm[q.k].multimesh.set_instance_transform(q.mi, Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(q.x.origin.x, -900, q.x.origin.z)))
+	PhysicsServer3D.body_set_shape_disabled(b.body, i, true)
+
+
+func break_piece(b: Dictionary, i: int, p: Vector3, r: float, push: Vector3) -> void:
+	var q: Dictionary = b.pc[i]
+	_hide(b, i)
+	var d: Vector3 = q.x.origin - p
+	var f := clampf(1.3 - d.length() / maxf(r, .5), .2, 1.2)
+	add_debris(q.k, q.x, d.normalized() * f * (5.0 + r * 1.3) + push * .5 + Vector3(0, 3.0 * f + randf() * 2, 0), q.col.lerp(Color(.09, .07, .08), q.ch))
+	_mill(b, q)
+
+
+## no longer held up: comes straight down
+func drop_piece(b: Dictionary, i: int) -> void:
+	var q: Dictionary = b.pc[i]
+	_hide(b, i)
+	add_debris(q.k, q.x, Vector3(G.to(.9), -1.5 - randf(), G.to(.9)), q.col.lerp(Color(.09, .07, .08), q.ch))
+	_mill(b, q)
+
+
+func _mill(b: Dictionary, q: Dictionary) -> void:
+	if b.has("spin") and is_instance_valid(b.spin) and q.x.origin.y - b.p.y > b.spin_y:
+		var s: Node3D = b.spin
+		b.erase("spin")
+		spin = null
+		var tw := create_tween()
+		tw.tween_property(s, "position:y", b.p.y + .5, .9).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(s, "rotation:x", 1.4, .9)
+		tw.tween_callback(func():
+			G.fx.dust(s.global_position, 4)
+			scatter("p_beam", s.global_position + Vector3(0, .5, 0), 14, 6.0)
+			s.queue_free())
+
+
+## who touches whom, and how well one carries the other. Worked out once per building, when first hit.
+func neighbours(b: Dictionary) -> Array:
+	if b.has("nb"):
+		return b.nb
+	var cells := {}
+	var nb := []
+	for i in b.pc.size():
+		var q: Dictionary = b.pc[i]
+		var lo: Vector3 = q.x.origin - q.e - Vector3.ONE * .08
+		var hi: Vector3 = q.x.origin + q.e + Vector3.ONE * .08
+		var seen := {}
+		var out := []
+		for y in range(int(floor(lo.y)), int(floor(hi.y)) + 1):
+			for z in range(int(floor(lo.z)), int(floor(hi.z)) + 1):
+				for x in range(int(floor(lo.x)), int(floor(hi.x)) + 1):
+					var c := Vector3i(x, y, z)
+					if not cells.has(c):
+						cells[c] = []
+					for j in cells[c]:
+						if not seen.has(j):
+							seen[j] = true
+							var o: Dictionary = b.pc[j]
+							var dv: Vector3 = o.x.origin - q.x.origin
+							var s: Vector3 = o.e + q.e + Vector3.ONE * .14
+							if absf(dv.x) < s.x and absf(dv.y) < s.y and absf(dv.z) < s.z:
+								# cost for i to hold up j, and for j to hold up i: 0 resting on top, 1 leaning, 3 hanging
+								var ij := 0 if dv.y - o.e.y > -.12 else (1 if absf(dv.y) < maxf(q.e.y, o.e.y) + .05 else 3)
+								var ji := 0 if -dv.y - q.e.y > -.12 else (1 if absf(dv.y) < maxf(q.e.y, o.e.y) + .05 else 3)
+								out.append([j, ij])
+								nb[j].append([i, ji])
+					cells[c].append(i)
+		nb.append(out)
+	b["nb"] = nb
+	return nb
+
+
+## indices of every piece with nothing sound underneath it
+func loose(b: Dictionary) -> Array:
+	var nb := neighbours(b)
+	var n: int = b.pc.size()
+	var out := []
+	# a storey that has lost most of its walls cannot carry what is above it
+	var cut_y := 1e9
+	if b.kind in ["house", "tower"]:
+		var cnt := {}
+		for q in b.pc:
+			if q.on:
+				cnt[q.ly] = cnt.get(q.ly, 0) + 1
+		for y in b.lay:
+			if b.lay[y] >= 6 and cnt.get(y, 0) < b.lay[y] * .40:
+				cut_y = minf(cut_y, y)
+	var bad := {}
+	for round_ in 4:
+		var cost := PackedInt32Array()
+		cost.resize(n)
+		cost.fill(99)
+		var lv := [[], [], [], [], []]
+		var lim: int = b.lim
+		if lim > 4:
+			lim = 1
+		for i in n:
+			var q: Dictionary = b.pc[i]
+			if q.on and not bad.has(i) and q.x.origin.y - q.e.y < b.p.y + 6.0 and q.x.origin.y - q.e.y < G.terrain.h(q.x.origin.x, q.x.origin.z) + .42:
+				cost[i] = 0
+				lv[0].append(i)
+		for c in lim + 1:
+			var st: Array = lv[c]
+			while st.size() > 0:
+				var i: int = st.pop_back()
+				if cost[i] != c:
+					continue
+				for e in nb[i]:
+					var j: int = e[0]
+					if not b.pc[j].on or bad.has(j) or b.pc[j].ly > cut_y:
+						continue
+					var w: int = 0 if b.lim > 4 else e[1]
+					if c + w <= lim and cost[j] > c + w:
+						cost[j] = c + w
+						lv[c + w].append(j)
+		# long beams need holding at both ends, or in the middle
+		var again := false
+		for i in n:
+			var q: Dictionary = b.pc[i]
+			if q.on and cost[i] < 99 and not bad.has(i) and q.k == "p_beam" and q.e.y < .45 and q.half.x > 1.2 and b.lim < 5:
+				var ax: Vector3 = q.x.basis.x.normalized()
+				var lo := 9.0
+				var hi := -9.0
+				for e in nb[i]:
+					var o: Dictionary = b.pc[e[0]]
+					if o.on and cost[e[0]] < 99 and o.x.origin.y < q.x.origin.y - .05:
+						var t: float = (o.x.origin - q.x.origin).dot(ax) / q.half.x
+						lo = minf(lo, t - .1)
+						hi = maxf(hi, t + .1)
+				if lo > .12 or hi < -.12:
+					bad[i] = true
+					again = true
+		if not again:
+			for i in n:
+				if b.pc[i].on and cost[i] == 99:
+					out.append(i)
+			return out
+	for i in bad:
+		if b.pc[i].on:
+			out.append(i)
+	return out
+
+
+func _collapse(b: Dictionary) -> void:
+	await G.wait(.12)
+	for pass_ in 30:
+		var fall := loose(b)
+		if fall.is_empty():
+			break
+		fall.sort_custom(func(x, y): return b.pc[x].x.origin.y < b.pc[y].x.origin.y)
+		if fall.size() > 110:
+			fall.resize(110)
+		for i in fall:
+			drop_piece(b, i)
+		if fall.size() > 4:
+			Sfx.at("rubble", b.p, 3)
+			G.fx.shake(.12, b.p)
+			G.fx.dust(b.pc[fall.pick_random()].x.origin, 2.2)
+		await G.wait(.07)
+	b.erase("chk")
+
+
+func rebuild(p: Vector3, r: float) -> void:
+	for b in list:
+		if b.p.distance_to(p) > r + b.r:
+			continue
+		var changed: bool = b.alive < b.pc.size()
+		b.burn.clear()
+		for i in b.pc.size():
+			var q: Dictionary = b.pc[i]
+			if q.ch > 0:
+				q.ch = 0.0
+				b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(0, 0, 0, 0))
+			if changed and not q.on:
+				q.on = true
+				b.mm[q.k].multimesh.set_instance_transform(q.mi, q.x)
+				PhysicsServer3D.body_set_shape_disabled(b.body, i, false)
+				if i % 9 == 0 and r < 500:
+					G.fx.burst(q.x.origin, "time", 3, 1.0, .25, .6)
+		b.alive = b.pc.size()
+		if b.has("mill") and not b.has("spin"):
+			_sail(b)
+
+
+## a friend who joins: this house as it stands now
+func catch_up(n: int, on: PackedByteArray) -> void:
+	if n < 0 or n >= list.size() or on.size() != list[n].pc.size():
+		return
+	var b: Dictionary = list[n]
+	for i in on.size():
+		var q: Dictionary = b.pc[i]
+		if on[i] & 1 == 0 and q.on:
+			_hide(b, i)
+		q.ch = (on[i] >> 1) / 100.0
+		if q.on and q.ch > 0:
+			b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(q.ch, 0, 0, 0))
+
+
+# ------------------------------------------------------------ flying rubble
+func add_debris(k: String, xf: Transform3D, v: Vector3, col := Color.WHITE) -> void:
+	if debris.size() >= DCAP:
+		debris.pop_front()
+	debris.append({"k": k, "p": xf.origin, "b": xf.basis, "v": v, "ax": G.rv().normalized(), "w": randf_range(2, 9), "t": randf_range(9, 15), "z": false, "c": col})
+
+
+func scatter(k: String, p: Vector3, n: int, sp: float, push := Vector3.ZERO, s := 1.0, col := Color.WHITE) -> void:
+	for i in n:
+		var b := Basis.from_euler(G.rv(3.0)).scaled(Vector3.ONE * s * randf_range(.35, .8))
+		var d: Vector3 = G.rv()
+		d.y = absf(d.y) + .5
+		add_debris(["p_stone0", "p_stone1", "p_stone2"].pick_random() if k == "p_stone0" else k, Transform3D(b, p + G.rv(.6)), d * sp + push, col)
+
+
+func _process(dt: float) -> void:
+	dt *= G.ts
+	if spin:
+		spin.rotation.z += dt * .5
+	var cnt := {}
+	for k in dmm:
+		cnt[k] = 0
+	var T = G.terrain
+	var forces: bool = G.fields.size() > 0
+	for i in range(debris.size() - 1, -1, -1):
+		var q: Dictionary = debris[i]
+		q.t -= dt
+		if q.t <= 0:
+			debris.remove_at(i)
+			continue
+		var f: Vector3 = G.magic.force(q.p) if forces else Vector3.ZERO
+		if q.z and f.length_squared() > 60.0:
+			q.z = false
+		if not q.z:
+			q.v += (f + Vector3(0, -22.0, 0)) * dt
+			q.p += q.v * dt
+			q.b = Basis(q.ax, q.w * dt) * q.b
+			var g: float = T.h(q.p.x, q.p.z) + .14
+			if q.p.y < g:
+				q.p.y = g
+				if q.v.y < -9 and randf() < .12:
+					G.fx.burst(q.p, "earth", 4, 2.0, .2, .4)
+				q.v = Vector3(q.v.x * .55, -q.v.y * .28, q.v.z * .55)
+				q.w *= .6
+				if q.v.length_squared() < 1.2:
+					q.z = true
+		var n: int = cnt[q.k]
+		dmm[q.k].set_instance_transform(n, Transform3D(q.b.scaled(Vector3.ONE * minf(1.0, q.t)) if q.t < 1.0 else q.b, q.p))
+		dmm[q.k].set_instance_color(n, q.c)
+		cnt[q.k] = n + 1
+	for k in dmm:
+		dmm[k].visible_instance_count = cnt[k]

@@ -1,0 +1,1120 @@
+extends CharacterBody3D
+## You. A witch's apprentice with very little supervision.
+var hp := 100.0
+var mana := 100.0
+var dead := false
+var rad := .4
+var vel := Vector3.ZERO
+var air := false
+var yaw := 0.0
+var pitch := -.18
+var cam: Camera3D
+var cam_d := 5.4
+var mdl: Node3D
+var sk: Skeleton3D
+var bi := {}
+var rest := {}
+var staff: Node3D
+var tip: Node3D
+var hand_at: BoneAttachment3D
+var sel := 0
+var psel := 0
+var cds := {}
+var cast_t := 0.0
+var melee_t := 0.0
+var t := 0.0
+var step_ph := 0.0
+var buffs := {}
+var sides := {}
+var states := {}
+var side_s := {}
+var side_cd := {}
+var shield := 0.0
+var jumps := 0
+var ghost_t := 0.0
+var streak_n := 0
+var streak_t := 0.0
+var combo := 0
+var combo_t := 0.0
+var lean := 0.0
+var size := 1.0
+var mats := []
+var aim := Vector3.ZERO
+var held := {}           # telekinesis / tidebinder style holds
+var clones := []
+var wings: Node3D
+var aura: Node3D
+var spin_f := 0.0
+var safe := Vector3.ZERO
+var last_hurt := -99.0
+var fall_from := 0.0
+var raincloud: Node3D
+var coyote := 0.0
+var reach_t := 0.0
+var cape := Vector3.ZERO
+var qs := 0.0            # quicksilver speed, yours to set
+var gas := false         # for checks: pretend the left button is held
+var glide := 0.0
+var die_t := 0.0
+var land_t := 0.0
+var last_cast := -9.0
+var drop_v := Vector3.ZERO
+var smats := []
+# what the creatures and a friend's spells need to know about you
+var mg                   # the magic you cast with
+var lg                   # and its legends
+var kind := "player"
+var team := 1
+var own_ := 0
+var nid := 0
+var boss := false
+var elite := false
+var friend := false
+var keep := true
+var guard = null
+var d := {"m": 1.0, "weak": [], "res": [], "n": "Wizard", "snd": ""}
+var st := {}             # what is wrong with you -> until when (your own time)
+var free_t := -9.0       # nobody can be held still over and over
+var held_from := 0.0
+var push_t := -9.0
+var ail_t := 0.0
+var foe_t := -99.0       # when your friend last hurt you
+var alt: Node3D
+var was_ill := false
+var hgt: float:
+	get:
+		return .85 * size
+## the longest each thing can last on a wizard
+const CAP := {"frozen": 1.3, "root": 1.2, "float": 1.8, "bubble": 1.9, "gold": 1.4, "dance": 1.8, "poly": 4.0, "shrink": 7.0, "shock": .3, "stag": .25, "dazzle": 1.6, "burn": 3.0, "wet": 6.0, "chill": 3.0, "slow": 3.0, "curse": 5.0, "venom": 4.0, "bleed": 3.0, "heavy": 2.0, "sunder": 4.0, "mark": 1.0, "charm": .1}
+const HOLD := ["frozen", "root", "float", "bubble", "gold", "dance", "poly"]
+
+
+func setup() -> void:
+	if mg == null:
+		mg = G.magic
+		lg = G.main.legends
+	collision_layer = 2
+	collision_mask = 1
+	floor_max_angle = 1.0
+	var c := CollisionShape3D.new()
+	var s := CapsuleShape3D.new()
+	s.radius = .34; s.height = 1.45
+	c.shape = s
+	c.position.y = .74
+	add_child(c)
+	mdl = G.model("hero")
+	add_child(mdl)
+	mdl.scale = Vector3.ONE * 1.12
+	sk = mdl.find_children("*", "Skeleton3D", true, false)[0]
+	for i in sk.get_bone_count():
+		bi[sk.get_bone_name(i)] = i
+		rest[sk.get_bone_name(i)] = sk.get_bone_rest(i).origin
+	restyle()
+	hand_at = BoneAttachment3D.new()
+	hand_at.bone_name = "handR"
+	sk.add_child(hand_at)
+	staff = G.model("staff")
+	add_child(staff)
+	staff.top_level = true
+	for mi in staff.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var q = mi.get_surface_override_material(i).duplicate()
+			mi.set_surface_override_material(i, q)
+			smats.append(q)
+	tip = Node3D.new()
+	tip.position = Vector3(.01, .68, 0)
+	staff.add_child(tip)
+	cam = Camera3D.new()
+	cam.fov = 68
+	cam.far = 5200
+	cam.near = .08
+	cam.top_level = true
+	add_child(cam)
+	cam.current = true
+	hp = G.max_hp()
+	mana = G.max_mana()
+
+
+func my_look() -> Dictionary:
+	return G.look
+
+
+## put on whatever was picked in the wardrobe
+func restyle() -> void:
+	load("res://scripts/look.gd").apply(mdl, my_look())
+	mats.clear()
+	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			mats.append(mi.get_surface_override_material(i))
+
+
+func mid() -> Vector3:
+	return global_position + Vector3(0, .85 * size, 0)
+
+
+func hand() -> Vector3:
+	return tip.global_position if tip and tip.is_inside_tree() else mid()
+
+
+func facing() -> Vector3:
+	return Vector3(sin(yaw), 0, cos(yaw)) * -1.0
+
+
+func aim_pos() -> Vector3:
+	return aim
+
+
+func has_buff(e: String) -> bool:
+	return buffs.get(e, 0.0) > G.now
+
+
+func has_side(e: String) -> bool:
+	return sides.get(e, 0.0) > G.now
+
+
+func has_state(e: String) -> bool:
+	return states.get(e, 0.0) > G.now
+
+
+func hidden() -> bool:
+	return has_buff("shadow") or has_state("invis") or has_state("mist")
+
+
+func dmg_mul() -> float:
+	return (1.5 if has_buff("fire") else 1.0) * (1.6 if has_state("giant") else 1.0)
+
+
+func streak() -> int:
+	return streak_n
+
+
+func b(n: String, x := 0.0, y := 0.0, z := 0.0, k := 1.0) -> void:
+	var q := Quaternion.from_euler(Vector3(x, y, z))
+	sk.set_bone_pose_rotation(bi[n], sk.get_bone_pose_rotation(bi[n]).slerp(q, k))
+
+
+# ------------------------------------------------------------ damage & rewards
+func has(s: String) -> bool:
+	return st.get(s, 0.0) > t
+
+
+## caught: no walking, no casting
+func stuck() -> bool:
+	return st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("dance") or has("poly") or has("shock"))
+
+
+## something a creature would suffer from, in a dose a wizard can live with
+func put(s: String, dur: float) -> void:
+	if dead or not CAP.has(s) or has_state("mist") or has_state("phoenix_burst"):
+		return
+	dur = minf(dur, CAP[s])
+	if s in HOLD:
+		if has(s):
+			if t - held_from > CAP[s]:
+				return
+		else:
+			if t < free_t:
+				return
+			held_from = t
+			var w := {"frozen": "Frozen!", "root": "Rooted!", "gold": "Solid gold!", "bubble": "Bubbled!", "dance": "You can't stop dancing!", "poly": "You are a chicken!"}
+			if w.has(s) and self == G.player:
+				G.ui.toast(w[s], Color("ffd8f8"))
+		free_t = maxf(free_t, t + dur + 2.5)
+		if s == "poly":
+			G.fx.puffs(mid(), .8, "arcane", 7, .6, Color("ffe0f8"))
+			Sfx.at("cluck", mid(), 3)
+	elif s == "dazzle" and self == G.player and not has(s):
+		G.fx.flash(Color(1, 1, .9), .75)
+	st[s] = maxf(st.get(s, 0.0), t + dur)
+
+
+## each school leaves its mark, the same as on creatures
+func ail(e: String) -> void:
+	match e:
+		"fire": st.erase("chill"); put("burn", 2.5)
+		"water": st.erase("burn"); put("wet", 5)
+		"ice":
+			if has("chill") or has("wet"):
+				put("frozen", 1.2)
+			put("chill", 3)
+		"storm": put("shock", .28)
+		"earth": put("stag", .25)
+		"wind": st.erase("burn")
+		"nature": put("root", 1.0)
+		"light": put("dazzle", 1.4)
+		"shadow": put("curse", 5)
+		"poison": put("venom", 4)
+		"metal": put("sunder", 4)
+		"blood": put("bleed", 3)
+		"void": put("heavy", 2)
+		"time": put("slow", 3)
+
+
+## hit by your friend
+func struck(n: float, el: String, push: Vector3, el2: String, quiet: bool) -> void:
+	if dead or not G.rules.ff or has_state("mist") or has_state("phoenix_burst"):
+		return
+	if not G.rules.hurt:
+		vel += Vector3(push.x, 0, push.z) * .3
+		return
+	foe_t = t
+	if n > 0:
+		if has("frozen") and el in ["earth", "metal", "wind", "fire", "void", "storm"]:
+			st.erase("frozen")
+			n *= 1.6
+			G.fx.burst(mid(), "ice", 40, 10, .35, .9)
+			Sfx.at("ice", mid(), 4)
+		if has("wet") and "storm" in [el, el2]:
+			n *= 1.4
+		n = G.net.soften(n, G.max_hp()) * (1.2 if has("curse") else 1.0) * (1.15 if has("sunder") else 1.0)
+		var was := hp + shield
+		damage(n * (.5 if quiet else 1.0), el, push * .8, quiet)
+		if hp + shield >= was and not dead:   # rolled clear of it
+			return
+	for e in [el, el2]:
+		if e != "":
+			ail(e)
+
+
+## thrown, dragged or lifted by a spell
+func shoved(v: Vector3) -> void:
+	if dead or has_state("mist") or v.is_finite() == false:
+		return
+	vel = v.limit_length(42.0)
+	push_t = t + .18
+	if v.length() > 20:
+		st.erase("float")
+	if v.y > 1:
+		air = true
+
+
+func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
+	if not G.rules.hurt:
+		vel += Vector3(push.x, 0, push.z) * .3
+		return
+	if dead or (ghost_t > 0 and not quiet) or has_state("dash") or has_state("mist") or has_state("phoenix_burst") or G.ts < .1:
+		return
+	if has_buff("earth"): n *= .5
+	if has_side("wall"): n *= .75
+	if has_state("giant"): n *= .6
+	if shield > 0:
+		var a := minf(shield, n)
+		shield -= a
+		n -= a
+		G.fx.dome(mid(), 1.6, Color("b8d0ff"), .25)
+	hp -= n
+	last_hurt = G.now
+	vel += push * (.3 if has_state("giant") or has_state("titan") else 1.0)
+	if push.y > 1:
+		air = true
+	if not quiet:
+		ghost_t = .35
+	G.fx.hurt = maxf(G.fx.hurt, minf(1, (.35 if not quiet else .12) + n / 60.0))
+	G.fx.shake(minf(.5, (.15 if not quiet else .04) + n / 90.0))
+	if not quiet or randf() < .3:
+		Sfx.ui("hurt", -6)
+	streak_n = 0
+	if has_buff("ice"):
+		for c in mg.foes(global_position, 4):
+			c.put("frozen", 2.0)
+		G.fx.ring(global_position, 4, "ice", .4)
+	if has_side("nova"):
+		var s: Dictionary = side_s.nova.duplicate()
+		s.form = "nova"
+		mg.impact(mid(), s, 1.4, 4.5)
+	if hp <= 0:
+		if has_state("phoenix"):
+			states.erase("phoenix")
+			hp = G.max_hp()
+			states["phoenix_burst"] = G.now + 2.0
+			lg.phoenix_burst()
+			return
+		die()
+
+
+func heal(n: float, show := true) -> void:
+	if dead or n <= 0:
+		return
+	hp = minf(G.max_hp(), hp + n)
+	if show and n >= 2:
+		G.fx.text(mid() + Vector3(0, .9, 0), "+%d" % int(n), Color("8aff9a"), .7)
+
+
+func die() -> void:
+	dead = true
+	die_t = 0.0
+	hp = 0.0
+	streak_n = 0
+	mg.stop_beam()
+	if not G.net.live:
+		G.main.slow = .28   # the world holds its breath
+		get_tree().create_timer(.7, false).timeout.connect(func(): G.main.slow = 1.0)
+	st.clear()
+	G.fx.boom(mid(), 2.0, "arcane")
+	G.fx.shake(.7)
+	Sfx.ui("hurt", 0, .6)
+	drop_v = Vector3(G.to(2), 5.0, G.to(2)) + vel * .3
+	G.net.fallen(t - foe_t < 6.0)
+	G.main.on_death(G.net.live and t - foe_t < 6.0)
+
+
+## buckle, topple, lie still, and let the little light go
+func _death(dt: float) -> void:
+	var was := die_t
+	die_t += dt * (G.ts if G.ts > .05 else 1.0)
+	var np := global_position
+	vel.x = lerpf(vel.x, 0, minf(1, dt * 3)); vel.z = lerpf(vel.z, 0, minf(1, dt * 3))
+	vel.y -= 24 * dt
+	np += vel * dt
+	var g: float = maxf(G.terrain.walk(np.x, np.z), -.6)
+	if np.y < g:
+		np.y = g
+		vel.y = 0
+	global_position = np
+	var a := clampf(die_t / .45, 0, 1)
+	var fall := clampf((die_t - .38) / .62, 0, 1)
+	fall = fall * fall
+	if die_t > 1.0:   # one small bounce when the back meets the ground
+		fall = 1.0 - .07 * absf(sin((die_t - 1.0) * 9.0)) * exp(-(die_t - 1.0) * 5.0)
+	if was < 1.0 and die_t >= 1.0:
+		G.fx.dust(np, 1.2)
+		G.fx.shake(.25)
+		Sfx.at("boom_s", np, -8, .7)
+	mdl.rotation.x = -fall * 1.48
+	mdl.position.y = fall * .16 * size
+	var k := minf(1, dt * 12)
+	b("hips", .30 * a * (1 - fall), 0, .12 * a, k); b("chest", .25 * a * (1 - fall) - .12 * fall, .15 * a, .1 * a, k); b("head", .45 * a * (1 - fall) - .1, .5 * fall, .3 * fall, k)
+	b("legL", -.75 * a * (1 - fall) - .12, 0, .22 * a, k); b("legR", -.5 * a * (1 - fall) - .30 * fall, 0, -.26 * a, k); b("shinL", 1.2 * a * (1 - fall) + .2, 0, 0, k); b("shinR", .9 * a * (1 - fall) + .75 * fall, 0, 0, k)
+	b("armL", -.5 * a, 0, 1.45 * fall + .3, k); b("foreL", -.35, 0, .2, k); b("armR", -.7 * a, 0, -1.6 * fall - .3, k); b("foreR", -.5, 0, -.3, k)
+	b("hat2", -.3 * fall, 0, .3 * fall, k); b("hat3", -.5 * fall, 0, .5 * fall, k); b("cape1", .4 * fall, 0, .3 * fall, k); b("cape2", .2, 0, .3 * fall, k)
+	if was < 1.5 and die_t >= 1.5:
+		var w := Node3D.new()
+		G.fx.add_child(w)
+		w.global_position = np + Vector3(0, .5, 0)
+		G.fx.mi(G.fx.sphere(), G.fx.orb_mat([Color(2, 2, 2), Color("b8fff0"), Color("4ac8d8")], 1.5, .25, 2.0), Vector3.ZERO, w).scale = Vector3.ONE * .16
+		G.fx.trail(w, "light", .10, 40, 1.1)
+		var rise := func(v): w.global_position = np + Vector3(sin(v * 9.0) * .35 * v, .5 + v * v * 5.0, cos(v * 9.0) * .35 * v)
+		var tw = G.fx.create_tween()
+		tw.tween_method(rise, 0.0, 1.0, 2.2)
+		tw.tween_callback(w.queue_free)
+		if self == G.player:
+			G.fx.grey_goal = .55
+		Sfx.at("shadow", np, 0, .7)
+	if self != G.player:
+		return
+	yaw += dt * .22
+	pitch = lerpf(pitch, -.62, minf(1, dt * .8))
+
+
+func revive() -> void:
+	dead = false
+	die_t = 0.0
+	mdl.rotation.x = 0
+	mdl.position.y = 0
+	qs = 0.0
+	glide = 0.0
+	hp = G.max_hp()
+	mana = G.max_mana()
+	states.clear()
+	st.clear()
+	foe_t = -99.0
+	vel = Vector3.ZERO
+	G.fx.grey_goal = 0.0
+	G.main.slow = 1.0
+
+
+func on_kill(over: bool) -> void:
+	combo += 1
+	combo_t = 5.0
+	mana = minf(G.max_mana(), mana + 8)
+	if combo in [3, 6, 10, 15, 25, 40]:
+		var w := {3: "Triple!", 6: "Rampage!", 10: "Unstoppable!", 15: "Cataclysm!", 25: "Archmage!", 40: "Illegal!"}
+		G.ui.shout(w[combo], Color("ffd23a"))
+		G.world.drop_gold(combo * 2, mid() + facing() * 2)
+
+
+# ------------------------------------------------------------ casting
+func spell():
+	return G.bar[sel]
+
+
+func try_cast(first: bool, tick := false) -> void:
+	if stuck():
+		return
+	var s = spell()
+	if s == null:
+		if first:
+			Sfx.ui("deny", -8)
+			G.ui.toast("Empty slot. Brew something in the cauldron (C)", Color("ffb0a0"))
+		return
+	var L = lg
+	if s.leg == "haste" and has_state("quick"):
+		return   # the button is a throttle now
+	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"]
+	var holdable: bool = s.form == "beam" or held_leg
+	if held_leg and not first:
+		L.touch(s.leg)
+	if not first and (not holdable and s.cd > .6 or s.leg == "cleave"):
+		return
+	if cds.get(s.id, 0.0) > t:
+		if first and cds[s.id] - t > .5:
+			Sfx.ui("deny", -14)
+		if holdable and s.form == "beam":
+			_beams(s, false)
+		return
+	var cost: float = 0.0 if G.rules.mana else s.mana * (.5 if has_buff("arcane") else 1.0)
+	if mana < cost:
+		if first:
+			Sfx.ui("deny", -8)
+			G.ui.shake_mana()
+		return
+	mana -= cost
+	last_cast = t
+	cds[s.id] = t + (minf(s.cd, .25) if G.rules.cool else s.cd * (.5 if has_buff("storm") else 1.0))
+	cast_t = .38
+	if s.form == "beam":
+		G.net.know(s)
+		_beams(s, true)
+	else:
+		var sd := randi()
+		mg.rng.seed = sd
+		lg.rng.seed = sd
+		if G.net.live:
+			var id = s.id
+			s = mg.resolve(s)
+			s.id = id
+			G.net.cast(s, hand(), aim, sd)
+		G.fx.light(hand(), D.EL[s.el].mid, 8, 4, .2)
+		L.free = false
+		mg.cast(s, hand(), aim)
+		if L.free:   # only half a spell so far: no charge yet
+			mana += cost
+			cds[s.id] = t + .2
+		else:
+			for i in clones.size():
+				if is_instance_valid(clones[i]):
+					L.mimic(s, clones[i], i, aim)
+	if s.leg != "invis" and (has_state("invis") or has_state("ambush")):
+		states.erase("invis")
+		get_tree().create_timer(.8, false).timeout.connect(func(): states.erase("ambush"))
+	if G.tut == 1:
+		G.main.tut_next(2)
+
+
+func _beams(s: Dictionary, tick: bool) -> void:
+	mg.do_beam(s, hand(), aim, tick)
+	for i in clones.size():
+		if is_instance_valid(clones[i]):
+			var o: Dictionary = s.duplicate()
+			o.dmg *= .5
+			mg.do_beam(o, clones[i].global_position + Vector3(0, 1.4, 0), aim, tick, i + 1)
+
+
+func melee() -> void:
+	if melee_t > 0 or has_state("quick") or stuck():
+		return
+	G.net.tell("swing", [])
+	melee_t = .42
+	cast_t = 0
+	var f := facing()
+	Sfx.at("slash", mid(), -4)
+	await G.wait(.12)
+	var titan := has_state("titan")
+	var p := mid() + f * (1.4 if not titan else 2.0) * size
+	var reach := (1.9 if not titan else 3.4) * size
+	var got := false
+	for c in mg.foes(p, reach):
+		got = true
+		var pw := 12.0 * G.power()
+		if titan:
+			c.damage(140 * G.power(), "earth", (f + Vector3(0, .55, 0)) * 60 * maxf(1, c.d.m * .6))
+			G.fx.boom(c.mid(), 3.2, "earth")
+		else:
+			c.damage(pw, "", f * 6 + Vector3(0, 2.5, 0))
+			G.fx.burst(c.mid(), "light", 12, 7, .25, .4)
+			mana = minf(G.max_mana(), mana + 6)
+	for c in G.creatures:
+		if c.team == 2 and c.mid().distance_to(p) < reach + .4:
+			c.damage(12, "", f * 6 + Vector3(0, 4, 0))
+	if titan:
+		G.fx.shake(.4)
+		G.fx.ring(G.terrain.surf(p), 5, "earth", .4)
+		G.world.hurt(p, 3.6, 200, "earth", f * 22)
+	else:
+		G.world.hurt(p, 1.0, 16, "", f * 3)
+		var m: MeshInstance3D = G.fx.mi(G.fx.crescent(), G.fx.swirl_mat(G.fx.pal("light"), {"cut": .25, "fade_a": .2, "fade_b": .2}), mid() + f * .5)
+		m.rotation = Vector3(.2, yaw, .5)
+		m.scale = Vector3.ONE * 1.5
+		G.fx.free_later(m, .12)
+
+
+func dash(dir: Vector3, s: Dictionary, k: float) -> void:
+	var from := global_position
+	ghost_t = .5
+	var v := dir * 44.0
+	v.y = clampf(v.y, -8, 22) + 2
+	vel = v
+	air = true
+	states["dash"] = G.now + .30
+	var tr = G.fx.trail(tip, s.el, .9 * s.size, 26, .55, true, G.fx.pal2(s.el, s.el2))
+	G.fx.puffs(mid(), 1.2, s.el, 8, .6, D.EL[s.el].edge)
+	var hit := []
+	for i in 9:
+		await G.wait(.034)
+		for c in mg.foes(mid(), 1.7 * s.size):
+			if not hit.has(c):
+				hit.append(c)
+				mg.strike(c, s, k, dir * 8 + Vector3(0, 6, 0))
+				G.fx.burst(c.mid(), s.el, 18, 8, .3, .5)
+		mg.ground(global_position + Vector3(0, .3, 0), 1.7 * s.size, s.el)
+	vel *= .35
+	if is_instance_valid(tr):
+		tr.dead = true
+	mg.impact(mid(), s, k * .8, 2.6)
+
+
+func drink() -> void:
+	if G.potions.is_empty():
+		G.ui.toast("No potions. Switch the cauldron to Potion mode (C)", Color("ffb0a0"))
+		return
+	if stuck():
+		return
+	psel = posmod(psel, G.potions.size())
+	var p: Dictionary = G.potions[psel]
+	var s: Dictionary = p.spell
+	p.n -= 1
+	if p.n <= 0:
+		G.potions.remove_at(psel)
+	var dur = (26.0 + s.rar * 5) * (1.5 if "linger" in s.tw or "giant" in s.tw else 1.0)
+	Sfx.ui("gulp", 0)
+	for e in [s.el, s.el2]:
+		if e == "":
+			continue
+		buffs[e] = G.now + dur
+		match e:
+			"light": heal(G.max_hp() * .6)
+			"metal": shield = 90.0 + G.level * 5
+	G.net.tell("drink", [s])
+	sides[s.form] = G.now + dur
+	side_s[s.form] = s
+	side_cd[s.form] = 0.0
+	if "giant" in s.tw:
+		states["giant"] = G.now + dur * .6
+	match s.form:
+		"orbit", "blade":
+			var o := s.duplicate()
+			o.form = "orbit"
+			if s.form == "blade": o.el = "metal"
+			mg._orbit(o, .8)
+			for q in mg.orbits: q.end = G.now + dur
+		"familiar": mg._pet(s, .8)
+	G.fx.pillar(global_position, 1.0, 5, s.el, .7)
+	G.fx.burst(mid(), s.el, 40, 5, .3, 1.0)
+	G.ui.toast("%s: %s" % [s.name, s.desc], D.EL[s.el].mid)
+	G.changed.emit()
+
+
+func _sides(dt: float) -> void:
+	for f in sides:
+		if sides[f] < G.now:
+			continue
+		side_cd[f] = side_cd.get(f, 0.0) - dt
+		if side_cd[f] > 0:
+			continue
+		var s: Dictionary = side_s[f]
+		var c = mg.nearest(mid(), 16)
+		match f:
+			"bolt":
+				side_cd[f] = .8
+				if c:
+					mg.shoot(mid() + Vector3(0, .5, 0), (c.mid() - mid()).normalized() * 34, s, .6, 1.4, .2).soft = true
+			"barrage":
+				side_cd[f] = 2.6
+				if c:
+					var o := s.duplicate(); o.form = "barrage"
+					mg._form(o, mid(), c.mid(), .8)
+			"beam":
+				side_cd[f] = .3
+				if c:
+					for e in [-.06, .06]:
+						G.fx.bolt(mid() + Vector3(e, .35, 0), c.mid(), s.el, .06, .2, 0, .01)
+					mg.strike(c, s, 1.6, Vector3.ZERO, true)
+			"trap":
+				side_cd[f] = 3.0
+				var o := s.duplicate(); o.form = "trap"
+				mg._form(o, mid(), global_position - facing(), .8)
+			"serpent":
+				side_cd[f] = 5.0
+				if c:
+					var o := s.duplicate(); o.form = "serpent"
+					mg._form(o, mid(), c.mid(), .8)
+			"rain":
+				side_cd[f] = .7
+				heal(2, false)
+				G.fx.burst(global_position + Vector3(0, 3, 0), "water", 8, 2, .2, .8)
+				for q in mg.foes(global_position, 4):
+					q.put("wet", 4)
+			_:
+				side_cd[f] = 1.0
+	if has_buff("poison") and fmod(G.now, 1.0) < dt:
+		for c in mg.foes(global_position, 5):
+			c._status("poison", 1)
+		G.fx.burst(mid(), "poison", 12, 4, .3, .8)
+
+
+## burning, bleeding and the rest, twice a second
+func _ails(dt: float) -> void:
+	ail_t -= dt
+	if ail_t > 0:
+		return
+	ail_t = .5
+	for q in [["burn", .016, "fire"], ["venom", .013, "poison"], ["bleed", .011, "blood"]]:
+		if has(q[0]) and not dead and G.rules.hurt:
+			G.fx.burst(mid(), q[2], 6, 2, .26, .6)
+			damage(G.max_hp() * q[1] * float(G.rules.duel), "", Vector3.ZERO, true)
+	for k in st.keys():
+		if st[k] < t:
+			st.erase(k)
+
+
+# ------------------------------------------------------------ moving
+func look(e: InputEventMouseMotion) -> void:
+	yaw -= e.relative.x * .0026
+	pitch = clampf(pitch - e.relative.y * .0024, -1.35, 1.15)
+
+
+func _physics_process(dt: float) -> void:
+	if G.main == null or not G.main.playing:
+		return
+	t += dt
+	var own := dt
+	ghost_t -= dt; cast_t -= dt; melee_t -= dt
+	streak_t -= dt; combo_t -= dt
+	if combo_t < 0: combo = 0
+	if streak_t < 0: streak_n = 0
+	land_t -= dt; reach_t -= dt
+	if dead:
+		_death(dt)
+		return
+	var iv := Vector2.ZERO
+	var ui: bool = G.ui.open != "" or G.ui.typing
+	if not ui:
+		iv = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+		iv = iv.limit_length(1)
+	if G.main.auto_in != Vector2.ZERO:
+		iv = G.main.auto_in
+	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not ui
+	var pinned: bool = st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("root") or has("float") or has("shock"))
+	if st.size() > 0:
+		_ails(dt)
+		if dead:
+			return
+	if pinned:
+		iv = Vector2.ZERO
+		sprint = false
+	var f := facing()
+	var rgt := Vector3(-f.z, 0, f.x)
+	var wish := (f * -iv.y + rgt * iv.x)
+	var fly := has_state("fly")
+	var sp := (8.6 if sprint else 5.8) * (1.45 if has_buff("wind") else 1.0) * (2.1 if has_state("haste") else 1.0) * (1.0 + (size - 1) * .45)
+	if st.size() > 0:
+		sp *= (.6 if has("chill") or has("slow") else 1.0) * (.7 if has("heavy") else 1.0) * (.8 if has("shrink") else 1.0) * (.4 if has("dance") else 1.0)
+	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
+	var gnd: float = G.terrain.walk(global_position.x, global_position.z)
+	var surf_walk: bool = has_side("wave") or has_state("haste")
+	if surf_walk and gnd < .05:
+		gnd = .06
+	var deep := gnd < -.95
+	var swim := deep and global_position.y < -.55
+	var quick := has_state("quick")
+	if quick:
+		var mouse := not ui and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var go: bool = gas or mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and spell() != null and spell().leg == "haste"
+		if mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			qs = move_toward(qs, 3.0, dt * 60)
+		elif go:
+			qs = move_toward(qs, 90.0, dt * 24)
+		if wish.length() < .1 and (go or qs > 20):
+			wish = f
+		sp = qs
+	glide = move_toward(glide, 1.0 if has_state("feather") and air and vel.y < 1.0 and not ui and (Input.is_physical_key_pressed(KEY_SPACE) or gas) else 0.0, dt * 5)
+	if glide > 0:
+		sp = maxf(sp, 12.0)
+	size = lerpf(size, 3.4 if has_state("giant") else (.45 if has("shrink") else 1.0), minf(1, dt * 4))
+	mdl.scale = Vector3.ONE * 1.12 * size
+	if G.fields.size() > 0:
+		vel += mg.force(global_position, true, false) * dt * .10
+		if G.rules.ff and G.rules.hurt:   # a friend's whirlwind means it
+			var pull: Vector3 = mg.force(global_position, false, true) * dt * .55
+			vel += pull
+			if pull.y > .12:
+				air = true
+	if fly:
+		var up := 0.0
+		if not ui:
+			up = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL))
+		var look3 := Vector3(f.x * cos(pitch), sin(pitch), f.z * cos(pitch))
+		var w3 := (look3 * -iv.y + rgt * iv.x) * (26.0 if sprint else 15.0) + Vector3(0, up * 11, 0)
+		vel = vel.lerp(w3, minf(1, dt * 3.5))
+		air = true
+	else:
+		var ac := 11.0 if not air else 3.2
+		if quick:
+			ac = lerpf(11.0, 5.0, qs / 90.0)
+		if glide > 0:
+			ac = 2.2
+		if has_state("dash") or t < push_t:
+			ac = 0.0
+		if swim:
+			sp *= .62
+		var hv := Vector3(vel.x, 0, vel.z).lerp(wish * sp, minf(1, dt * ac))
+		vel.x = hv.x
+		vel.z = hv.z
+		if swim:
+			vel.y = lerpf(vel.y, (-.62 + sin(t * 2) * .05 - global_position.y) * 5.0, minf(1, dt * 6))
+			air = false
+			coyote = .1
+		elif has("float") or has("bubble"):
+			air = true
+			if t > push_t:
+				vel.y = lerpf(vel.y, 2.4 if global_position.y < gnd + 6 else 0.0, minf(1, dt * 4))
+		elif not has_state("dash"):
+			vel.y = maxf(vel.y - grav * dt, -62.0)
+			if glide > 0:
+				vel.y = maxf(vel.y, lerpf(vel.y, -2.3, minf(1, dt * 9)))
+	var fv := vel.y   # how fast we were falling, before the ground had its say
+	velocity = vel
+	move_and_slide()
+	vel = velocity
+	var np := global_position
+	np = G.world.push_out(np, .35 * size) if not has_state("mist") else np
+	gnd = G.terrain.walk(np.x, np.z)
+	if surf_walk and gnd < .05:
+		gnd = .06
+	var nrm: Vector3 = G.terrain.normal(np.x, np.z)
+	var was := air
+	if np.y <= gnd or (not air and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
+		if np.y < gnd - .01 or not air:
+			if was and fv < -2:
+				_land(-fv)
+			np.y = gnd
+			vel.y = 0.0 if not fly else maxf(vel.y, 0)
+			air = false
+			coyote = .12
+			if nrm.y < .62 and not surf_walk and not quick:   # too steep: slide
+				var dn := Vector3(nrm.x, 0, nrm.z).normalized()
+				np += dn * dt * 7.0 * (.75 - nrm.y) * 4
+	elif is_on_floor():
+		if was and fv < -2:
+			_land(-fv)
+		air = false
+		coyote = .12
+	elif not swim:
+		air = true
+		coyote -= dt
+	np.x = clampf(np.x, -1015, 1015)
+	np.z = clampf(np.z, -1015, 1015)
+	if np.y < -18 or is_nan(np.x):
+		np = safe
+		vel = Vector3.ZERO
+	var lv = G.world.lava_at(np)
+	if lv:   # hot feet: a yelp, a scorch and a big hop out
+		np.y = lv[3]
+		vel = Vector3(np.x - lv[0], 0, np.z - lv[1]).normalized() * 6.0 + Vector3(0, 15, 0)
+		air = true
+		G.fx.burst(np, "fire", 22, 9, .5, .8)
+		if not has_buff("fire"):
+			damage(14, "fire")
+	global_position = np
+	if not air and gnd > .3:
+		safe = np
+		jumps = 2 if has_side("dash") else 0
+	if has_state("giant") and not air and Vector2(vel.x, vel.z).length() > 2:
+		spin_f += dt
+		if spin_f > .42:
+			spin_f = 0
+			G.terrain.crater(np, 2.4, .7)
+			G.fx.shake(.3, np)
+			G.fx.dust(np, 2.2)
+			Sfx.at("boom_s", np, 0, .8)
+			G.world.hurt(np + Vector3(0, 1, 0), 2.6, 90, "earth")
+			for c in mg.foes(np, 3.0):
+				c.damage(60 * G.power(), "earth", (c.global_position - np).normalized() * 9 + Vector3(0, 8, 0))
+	hp = minf(G.max_hp(), hp + dt * ((1.2 if G.now - last_hurt > 6 else 0.0) + (7.0 if has_buff("nature") else 0.0)))
+	# mana trickles while you fight and pours back once you stop to breathe
+	mana = minf(G.max_mana(), mana + dt * (4.5 + G.level * .3) * (3.4 if t - last_cast > 2.2 else 1.0) * (3.2 if has_buff("water") else 1.0))
+	_sides(dt)
+	_aim()
+	if not ui and not G.main.photo:
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			try_cast(false)
+	_pose(own, Vector2(vel.x, vel.z).length(), swim, fly)
+
+
+func jump() -> void:
+	if dead or has_state("fly") or has("root") or has("frozen") or has("gold") or has("bubble"):
+		return
+	if coyote > 0 or jumps > 0:
+		if coyote <= 0:
+			jumps -= 1
+			G.fx.ring(global_position + Vector3(0, .1, 0), 1.6, "wind", .3)
+		coyote = 0
+		air = true
+		vel.y = 9.4 * (1.5 if has_buff("wind") else 1.0) * (1.7 if has_state("titan") else 1.0) * (1.0 + (size - 1) * .3)
+		Sfx.at("jump", global_position, -9)
+
+
+## what is underfoot, for footsteps
+func _ground_snd() -> String:
+	var p := global_position
+	if is_on_floor() and p.y > G.terrain.h(p.x, p.z) + .3:
+		return "step_wood" if G.world.near(p, 1.0).is_empty() and p.y < 4.0 else "step_stone"
+	if p.y < .12:
+		return "step_water"
+	if G.terrain.frost(p.x, p.z) > .4:
+		return "step_snow"
+	match G.terrain.biome_at(p.x, p.z):
+		"peaks":
+			return "step_snow"
+		"desert":
+			return "step_sand"
+		"canyon", "volcano":
+			return "step_stone"
+	if p.y < 1.6 and G.terrain.grass(p.x, p.z) < .2:
+		return "step_sand"
+	return "step"
+
+
+func soft_fall() -> bool:
+	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash"]:
+		if has_state(q):
+			return true
+	if has_buff("void") or has_side("bomb"):
+		return true
+	for z in lg.bounce:
+		if global_position.distance_to(z.p) < 15:
+			return true
+	return false
+
+
+func _land(v: float) -> void:
+	if v > 6:
+		G.fx.dust(global_position, minf(2.4, v * .08))
+		Sfx.at(_ground_snd(), global_position, minf(4.0, -4 + v * .5), .8)
+	if v > 15:
+		land_t = .4
+	if v > 18.5 and G.terrain.h(global_position.x, global_position.z) > -.5:
+		if soft_fall():
+			if has_state("feather"):
+				G.fx.burst(global_position, "wind", 30, 5, .3, 1.2, 2)
+				G.fx.puffs(global_position, 1.6, "wind", 8, .7, Color.WHITE)
+		else:   # about seven metres is where it starts to hurt
+			G.fx.ring(global_position, 3.0, "earth", .3, .15)
+			G.fx.shake(minf(.8, v * .02))
+			var was := ghost_t
+			ghost_t = 0
+			damage((v - 18.5) * 5.0 * (.5 if has_buff("wind") else 1.0))
+			if hp > 0:
+				ghost_t = maxf(was, .2)
+	if v > 9:
+		if has_side("bomb"):
+			mg.impact(global_position + Vector3(0, .4, 0), side_s.bomb, 1.0, 4.5)
+		if has_side("fangs"):
+			for i in 3:
+				mg._fangs(side_s.fangs, global_position, facing().rotated(Vector3.UP, i * TAU / 3), .7)
+	if v > 12 and has_state("titan") or v > 16 and has_state("giant"):
+		var r := clampf(v * .34, 4, 11)
+		G.fx.boom(global_position + Vector3(0, .5, 0), r, "earth")
+		G.terrain.crater(global_position, r * .8, r * .4)
+		G.world.hurt(global_position, r, 220, "earth")
+		for c in mg.foes(global_position, r):
+			c.damage(90 * G.power(), "earth", (c.global_position - global_position).normalized() * 10 + Vector3(0, 12, 0))
+
+
+func _aim() -> void:
+	var o := cam.global_position
+	var dv := -cam.global_basis.z
+	var g: Vector3 = G.terrain.ray(o, dv, 220.0)
+	var best := o.distance_to(g)
+	var rq := PhysicsRayQueryParameters3D.create(o, o + dv * best, 1)
+	var h := get_world_3d().direct_space_state.intersect_ray(rq)
+	if h and o.distance_to(h.position) > cam_d * .8:
+		best = o.distance_to(h.position)
+	G.main.hot = null
+	for c in G.creatures:
+		if c.team == 1:
+			continue
+		var k: float = (c.mid() - o).dot(dv)
+		if k > cam_d * .7 and k < best + 1.0:
+			var q := o + dv * k
+			if q.distance_to(c.mid()) < c.rad + .35 + k * .012:
+				best = k
+				G.main.hot = c
+	aim = o + dv * best
+
+
+func _process(dt: float) -> void:
+	if cam == null:
+		return
+	_camera(dt)
+	if hand_at and staff and dead:   # it clatters down beside you
+		drop_v.y -= 18 * dt * G.ts
+		var q := staff.global_position + drop_v * dt * G.ts
+		var fl: float = maxf(G.terrain.h(q.x, q.z), 0.0) + .06
+		if q.y < fl:
+			if drop_v.y < -3: Sfx.at("bones", q, -6, 1.3)
+			q.y = fl
+			drop_v = Vector3(drop_v.x * .4, -drop_v.y * .25, drop_v.z * .4)
+		staff.global_position = q
+		var flat := Vector3(sin(mdl.rotation.y + 1.2), .02, cos(mdl.rotation.y + 1.2)).normalized()
+		var lie := Basis(flat.cross(Vector3.UP).normalized(), flat, Vector3.UP).orthonormalized()
+		staff.global_basis = Basis(staff.global_basis.orthonormalized().get_rotation_quaternion().slerp(lie.get_rotation_quaternion(), minf(1, dt * 5))).scaled(Vector3.ONE * 1.12 * size)
+	elif hand_at and staff:
+		var hp_ := hand_at.global_transform
+		var up := Vector3.UP
+		var fw := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
+		if cast_t > 0:
+			up = ((aim - hp_.origin).normalized() * 1.0 + Vector3.UP * .45).normalized()
+		elif melee_t > 0:
+			var k := 1.0 - melee_t / .42
+			up = (Vector3.UP * cos(k * 3.4) + fw * sin(k * 3.4)).normalized()
+		else:
+			up = (Vector3.UP * 1.0 + fw * .18).normalized()
+		var z := fw.slide(up).normalized()
+		if z.length() < .5:
+			z = Vector3.UP.slide(up).normalized()
+		var bb := Basis(up.cross(z), up, z)
+		var cur := staff.global_basis.orthonormalized()
+		staff.global_basis = Basis(cur.get_rotation_quaternion().slerp(bb.get_rotation_quaternion(), minf(1, dt * 18))).scaled(Vector3.ONE * 1.12 * size)
+		staff.global_position = hp_.origin + hp_.basis.orthonormalized() * Vector3(-.02, -.05, .02) * size
+
+
+func _camera(dt: float) -> void:
+	if G.main.photo:
+		return
+	var want := (5.2 if not has_state("fly") else 7.0) * lerpf(1.0, size, .8)
+	cam_d = lerpf(cam_d, want, minf(1, dt * 4))
+	var q := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var piv := global_position + Vector3(0, 1.55 * size, 0) + q.x * .55 * size
+	var back := q.z
+	var d := cam_d
+	var rq := PhysicsRayQueryParameters3D.create(piv, piv + back * (d + .3), 1)
+	var h := get_world_3d().direct_space_state.intersect_ray(rq)
+	if h:
+		d = maxf(.7, piv.distance_to(h.position) - .3)
+	var p := piv + back * d
+	for i in 12:
+		if p.y > G.terrain.h(p.x, p.z) + .35:
+			break
+		d *= .88
+		p = piv + back * d
+	p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z), 0.0) + .3)
+	var sh: float = G.fx.trauma * G.fx.trauma
+	var tt := Time.get_ticks_msec() * .001
+	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)
+	cam.global_basis = q * Basis.from_euler(Vector3(sin(tt * 41) * sh * .035, sin(tt * 37) * sh * .035, sin(tt * 43) * sh * .05))
+	var sp := vel.length()
+	cam.fov = lerpf(cam.fov, 68 + clampf(sp - 7, 0, 26) * .85, minf(1, dt * 5))
+	G.fx.post.set_shader_parameter("speed", clampf((sp - 13) / 16.0, 0, 1))
+	RenderingServer.global_shader_parameter_set("player_pos", global_position)
+
+
+# ------------------------------------------------------------ procedural animation
+func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
+	var fc := yaw + PI
+	if sp > .6 and cast_t <= 0 and melee_t <= 0:
+		fc = atan2(vel.x, vel.z)
+	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 else 20)))
+	var k := minf(1, dt * 14)
+	var go := clampf(sp / 6.0, 0, 1.25)
+	var run := clampf((sp - 6.0) / 3.0, 0, 1)
+	step_ph += dt * (3.0 + sp * 1.55 / size)
+	var p := step_ph
+	var sn := sin(p)
+	var cs := cos(p)
+	if not air and not swim and go > .3 and absf(sn) > .96 and fmod(p, PI) < .3 + dt * 12 and streak_t < 9:
+		if randf() < .5:
+			Sfx.at(_ground_snd(), global_position, -5)
+	var hips: Vector3 = rest.hips
+	if fly:
+		var tilt := clampf(-pitch * .4 + sp / 22.0, 0, 1.25)
+		b("hips", tilt, 0, 0, k); b("chest", .10, 0, 0, k); b("head", -tilt * .85, 0, 0, k)
+		b("legL", .25 + sin(t * 3) * .08, 0, .05, k); b("legR", .10 + sin(t * 3 + 1) * .08, 0, -.05, k); b("shinL", .35, 0, 0, k); b("shinR", .6, 0, 0, k)
+		b("armL", .3, 0, .5, k); b("foreL", -.2, 0, 0, k)
+		hips.y += sin(t * 2.5) * .03
+	elif air and not swim:
+		var up := clampf(vel.y / 9.0, -1, 1)
+		b("hips", .08, 0, 0, k); b("chest", .10 - up * .12, 0, 0, k); b("head", -.05 + up * .2, 0, 0, k)
+		b("legL", -.7 - up * .4, 0, .05, k); b("legR", .35 + up * .2, 0, -.05, k); b("shinL", 1.0, 0, 0, k); b("shinR", .7, 0, 0, k)
+		b("armL", -.3, 0, 1.3 - up * .4, k); b("foreL", -.5, 0, 0, k)
+	elif swim:
+		b("hips", .9 * minf(go * 2, 1), 0, 0, k); b("chest", 0, sn * .2, 0, k); b("head", -.6 * minf(go * 2, 1), 0, 0, k)
+		b("legL", sn * .5, 0, 0, k); b("legR", -sn * .5, 0, 0, k); b("shinL", .3, 0, 0, k); b("shinR", .3, 0, 0, k); b("armL", -1.5 + cs, 0, .6, k); b("foreL", -.3, 0, 0, k)
+	else:
+		var br := sin(t * 2.0) * (1 - minf(go, 1))
+		hips.y += absf(cs) * .035 * go - .015 * go + br * .004
+		hips.x += sn * .008 * go
+		b("hips", .06 * go + .16 * run, sn * .14 * go, -cs * .03 * go, k); b("chest", .05 * go + .12 * run + br * .015, -sn * .26 * go, cs * .03 * go, k)
+		b("head", -.06 * go - .18 * run + br * .02 + clampf(-pitch * .3, -.3, .3) * (1 - minf(go, 1)), sn * .10 * go, sin(t * .9) * .03, k)
+		b("legL", sn * (.75 + .25 * run) * go, 0, .02, k); b("legR", -sn * (.75 + .25 * run) * go, 0, -.02, k)
+		b("shinL", (maxf(0, -cs) * 1.1 + .1) * go, 0, 0, k); b("shinR", (maxf(0, cs) * 1.1 + .1) * go, 0, 0, k)
+		b("footL", -maxf(0, sn) * .3 * go, 0, 0, k); b("footR", -maxf(0, -sn) * .3 * go, 0, 0, k)
+		b("armL", -sn * .75 * go, 0, .10 + br * .02, k); b("foreL", -.35 * go - .55 * run, 0, 0, k)
+	if land_t > 0 and not air:
+		var q := sin(clampf(land_t / .4, 0, 1) * PI)
+		hips.y -= .13 * q
+		b("hips", .55 * q, 0, 0, k); b("chest", .3 * q, 0, 0, k); b("legL", -1.0 * q, 0, .1, k); b("legR", -.7 * q, 0, -.1, k); b("shinL", 1.5 * q, 0, 0, k); b("shinR", 1.5 * q, 0, 0, k)
+	if reach_t > 0:   # bend down for the flower
+		var q := sin(clampf(reach_t / .45, 0, 1) * PI)
+		hips.y -= .10 * q
+		b("hips", .75 * q, 0, 0, minf(1, dt * 24)); b("chest", .45 * q, -.2 * q, 0, minf(1, dt * 24)); b("armL", -1.7 * q, 0, .1, minf(1, dt * 24)); b("foreL", -.1, 0, 0, k)
+		b("legL", -.9 * q, 0, .05, k); b("legR", -.2 * q, 0, -.05, k); b("shinL", 1.1 * q, 0, 0, k); b("shinR", .7 * q, 0, 0, k)
+	if glide > 0:
+		b("armL", -2.75, 0, .35, minf(1, dt * 12)); b("foreL", -.15, 0, 0, k); b("legL", .25 + sin(t * 2.2) * .1, 0, .05, k); b("legR", .1 + sin(t * 2.2 + 1) * .1, 0, -.05, k); b("shinL", .3, 0, 0, k); b("shinR", .5, 0, 0, k)
+	if cast_t > 0:
+		var a := clampf(cast_t / .38, 0, 1)
+		var pt := clampf(asin(clampf((aim - mid()).normalized().y, -1, 1)), -1, 1)
+		b("armR", -1.55 - pt * .8 - sin(a * PI) * .25, 0, -.15, minf(1, dt * 26)); b("foreR", -.15, 0, 0, k)
+		b("chest", -.05, .30, 0, k); b("armL", .35, 0, .7, k)
+	elif melee_t > 0:
+		var a := 1.0 - melee_t / .42
+		b("armR", lerpf(-2.7, .3, smoothstep(.15, .65, a)), 0, -.3, minf(1, dt * 30)); b("foreR", -.2, 0, 0, k); b("chest", lerpf(-.2, .35, a), lerpf(.5, -.5, a), 0, k)
+	else:
+		b("armR", -.45 + sn * .28 * go - (.3 if air else 0.0), 0, -.22, k); b("foreR", -.75, 0, 0, k)
+	sk.set_bone_pose_position(bi.hips, hips)
+	# hat and cape drag behind the motion
+	var loc := mdl.global_basis.orthonormalized().inverse() * vel
+	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, 1.15) + maxf(0, -loc.y) * .07, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))
+	var fl := sin(t * 7) * .06 * (1 + go)
+	b("cape1", cape.x * .75 + fl, 0, cape.z, 1); b("cape2", cape.x * .55 + sin(t * 7 - 1) * .10 * (1 + go), 0, cape.z * .7 + sin(t * 4) * .03, 1)
+	b("hat2", -cape.x * .16 + sin(t * 2.2) * .03, 0, cape.z * .3, 1); b("hat3", -cape.x * .35 + sin(t * 2.2 - .8) * .10 + sin(p * 2) * .10 * go, 0, cape.z * .4 + sin(t * 1.7) * .06, 1)
+	var hid := has_state("invis") or has_state("mist") or has_buff("shadow")
+	var dv := .66 + sin(t * 1.7) * .03 if hid else 0.0
+	for m in smats:
+		m.set_shader_parameter("dissolve", dv)
+	for m in mats:
+		m.set_shader_parameter("dissolve", dv)
+		m.set_shader_parameter("flash", Color(1, .3, .3, .6 if ghost_t > .22 and not has_state("dash") else 0.0))
+	var hen := has("poly")
+	staff.visible = not has_state("mist") and not hen
+	mdl.visible = not has_state("mist") and not hen
+	if st.size() == 0 and not was_ill:
+		return
+	was_ill = st.size() > 0
+	var ice := 1.0 if has("frozen") else (.35 if has("chill") else 0.0)
+	var tn := Color(1, .74, .15, 1) if has("gold") else (Color(.6, 1, .5, .35) if has("venom") else Color(1, 1, 1, 0))
+	for m in mats:
+		m.set_shader_parameter("frozen", ice)
+		m.set_shader_parameter("tint", tn)
+	if has("dance"):
+		mdl.rotation.y += dt * 9.0
+		b("armL", 0, 0, 2.4 * absf(sin(t * 8)), 1); b("armR", 0, 0, -2.4 * absf(sin(t * 8)), 1); b("legL", sin(t * 8) * .6, 0, 0, 1); b("legR", -sin(t * 8) * .6, 0, 0, 1)
+	if hen and alt == null:
+		alt = G.model("chicken")
+		add_child(alt)
+		alt.scale = Vector3.ONE * 1.6
+	if alt:
+		alt.visible = hen
+		alt.rotation.y = mdl.rotation.y
+		alt.position.y = absf(sin(t * 11)) * .14 * minf(1, sp)
+		alt.rotation.z = sin(t * 11) * .15 * minf(1, sp)

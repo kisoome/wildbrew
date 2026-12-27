@@ -1,0 +1,659 @@
+extends Node
+## Two copies of the game on one computer. "part=neth_X port=N" hosts and leads, "part=netc_X port=N" joins and obeys.
+signal back(v)
+var c
+var M
+var spot := Vector3(22, 0, -20)
+var hit_ := false
+
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func ask_(k: String, a: Array) -> void:
+	var from := multiplayer.get_remote_sender_id()
+	var v = await call("c_" + k, a)
+	if multiplayer.multiplayer_peer != null and from in multiplayer.get_peers():
+		ans_.rpc_id(from, [v])
+
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func ans_(v: Array) -> void:
+	back.emit(v[0])
+
+
+func ask(k: String, a := []):
+	ask_.rpc_id(G.net.other, k, a)
+	return await back
+
+
+func ok(b: bool, m: String) -> void:
+	c.ok(b, m)
+
+
+func go(c_, M_, part: String) -> void:
+	c = c_
+	M = M_
+	G.net.port = int(c.opt("port", "24680"))
+	if part.begins_with("netc"):   # a bad line can sit in between
+		G.net.port = int(c.opt("via", str(G.net.port)))
+	var kind := part.get_slice("_", 1)
+	await G.wait(.3)
+	if part.begins_with("netc"):
+		G.net.nick = "Guest"
+		for i in 40:
+			if G.net.live:
+				break
+			if not G.net.joining:
+				G.net.join(c.opt("ip", "127.0.0.1"))
+			await G.wait(.4)
+		c.ok(G.net.live and G.net.client, "guest got in")
+		while not has_meta("done"):
+			await G.wait(.2)
+		c.finish(M)
+		return
+	G.net.nick = "Host"
+	if kind == "photo":
+		await G.wait(1.0)
+		await c.snap(M, "net_title")
+		G.ui.show_panel("friend")
+		await G.wait(.3)
+		await c.snap(M, "net_menu")
+	G.ui._open_door("new" if kind == "story" else "sandbox")   # the same buttons a player presses
+	if kind == "story":   # nothing wanders into the test
+		G.rules.mobs = false
+	ok(G.net.hosting and M.playing, "door opens")
+	for i in 100:
+		if G.net.live:
+			break
+		await G.wait(.2)
+	ok(G.net.live and not G.net.client, "a guest arrives")
+	if G.net.live:
+		await G.wait(1.5)
+		await call(kind)
+		if G.net.live:
+			ask_.rpc_id(G.net.other, "bye", [])
+			await G.wait(.6)
+	c.finish(M)
+
+
+# ------------------------------------------------------------ what the guest does when asked
+func c_bye(_a): set_meta("done", 1)
+
+
+func c_who(_a) -> Dictionary:
+	return {"client": G.net.client, "sandbox": G.sandbox, "rules": G.rules, "day": G.day, "day_t": G.day_t, "n": G.creatures.filter(func(q): return q.kind != "player").size(), "folk": G.life.folk.size(), "pal": G.net.pal_name, "p": G.player.global_position, "pal_p": G.net.pal.global_position, "hp": G.player.hp, "max": G.max_hp(), "dead": G.player.dead, "open": G.ui.open, "score": G.net.score, "st": G.player.st.keys(), "vel": G.player.vel, "own_day": G.net.own_day}
+
+
+func c_land(_a) -> Dictionary:
+	return land()
+
+
+func c_mobs(_a) -> Dictionary:
+	return mobs()
+
+
+func c_put(a) -> void:
+	put(a[0])
+
+
+func c_heal(_a) -> void:
+	fix()
+
+
+func c_cast(a):
+	return await cast(a[0], a[1], a[2] if a.size() > 2 else 1)
+
+
+func c_hurt_near(a):
+	var q = G.magic.nearest(a[0], 40, 0, [])
+	if q == null:
+		return 0.0
+	return q.damage(float(a[1]), "fire")
+
+
+func c_tame(a):
+	var q = G.net.who(a[0])
+	if q == null:
+		return false
+	q.befriend(60.0)
+	return true
+
+
+func c_rules(a) -> void:
+	var r: Dictionary = G.rules.duplicate()
+	for k in a[0]:
+		r[k] = a[0][k]
+	G.net.set_rules(r)
+	await G.wait(.3)
+
+
+func c_panel(a) -> void:
+	G.ui.show_panel(a[0])
+	await G.wait(.2)
+	G.ui.close()
+
+
+func c_up(_a) -> void:
+	M.respawn(true)
+	await G.wait(.3)
+
+
+## walk out, find the door still open, walk back in
+func c_leave(_a) -> void:
+	G.net.stop()
+	M.to_title()
+	await G.wait(2.0)
+	G.net.join("127.0.0.1")
+	for i in 60:
+		await G.wait(.2)
+		if G.net.live:
+			break
+	c.ok(G.net.live, "guest gets back in")
+	for i in 100:   # until the host closes up
+		await G.wait(.2)
+		if not G.net.live:
+			break
+	c.ok(not G.net.live and not G.net.client and not M.playing, "host closed: back at the title")
+	c.ok(G.day == G.net.own_day or not M.playing, "own calendar kept")
+	set_meta("done", 1)
+
+
+func c_dealt(_a):
+	return [G.magic.dealt, G.net.hits, G.net.pal.hp, G.net.pal.global_position, G.player.global_position]
+
+
+# ------------------------------------------------------------ helpers for both
+func put(p: Vector3) -> void:
+	G.player.global_position = G.terrain.at(p) + Vector3(0, .2, 0)
+	G.player.vel = Vector3.ZERO
+
+
+func fix() -> void:
+	var P = G.player
+	if P.dead:
+		P.revive()
+	P.hp = G.max_hp()
+	P.shield = 0
+	P.st.clear(); P.states.clear(); P.buffs.clear(); P.cds.clear()
+	P.free_t = -9.0
+	P.ghost_t = 0
+
+
+## cast the way a player does, through the hotbar
+func cast(s: Dictionary, at_: Vector3, times := 1):
+	var P = G.player
+	G.bar[0] = s
+	P.sel = 0
+	P.cds.clear()
+	P.st.clear()
+	for i in times:
+		P.mana = 9999
+		P.cds.clear()
+		P.aim = at_
+		P.try_cast(true)
+		await G.wait(.1 if s.form == "beam" else .25)
+	return true
+
+
+func land() -> Dictionary:
+	var h := PackedFloat32Array()
+	for z in range(-60, 61, 2):
+		for x in range(-60, 61, 2):
+			h.append(G.terrain.h(spot.x + x, spot.z + z))
+	var off := PackedInt32Array()
+	for e in G.world.props:
+		if not e.on and not e.has("gone"):
+			off.append(e.id)
+	off.sort()
+	var al := PackedInt32Array()
+	for b in G.world.B.list:
+		al.append(b.alive)
+	return {"h": h, "off": off, "al": al}
+
+
+func mobs() -> Dictionary:
+	var o := {}
+	for q in G.creatures:
+		if q.kind != "player" and not q.dead:
+			o[q.nid] = [q.kind, q.global_position, q.hp, q.team, q.own_, q.friend, q.visible]
+	return o
+
+
+func same_land(what: String) -> void:
+	await G.wait(1.2)
+	var a := land()
+	var b: Dictionary = await ask("land")
+	var worst := 0.0
+	var n := 0
+	for i in a.h.size():
+		var d: float = absf(a.h[i] - b.h[i])
+		worst = maxf(worst, d)
+		n += int(d > .3)
+	ok(n < 12, "%s: ground differs in %d of %d places, worst %.2f m" % [what, n, a.h.size(), worst])
+	var x := 0
+	for i in a.off:
+		x += int(not b.off.has(i))
+	for i in b.off:
+		x += int(not a.off.has(i))
+	ok(x <= 1 + a.off.size() / 25, "%s: trees and rocks differ by %d (host %d gone, guest %d)" % [what, x, a.off.size(), b.off.size()])
+	var y := 0
+	for i in a.al.size():
+		y += absi(a.al[i] - b.al[i])
+	ok(y <= 6, "%s: house pieces differ by %d" % [what, y])
+	print(what, ": worst ground ", worst, ", props off ", a.off.size(), "/", b.off.size(), ", houses differ ", y)
+
+
+func same_mobs(what: String) -> void:
+	await G.wait(.6)
+	var a := mobs()
+	var b: Dictionary = await ask("mobs")
+	var miss := 0
+	var far := 0.0
+	var near := 0
+	for k in a:
+		if not b.has(k):
+			miss += 1
+		elif G.net.gap(a[k][1]) < 90:
+			near += 1
+			far = maxf(far, a[k][1].distance_to(b[k][1]))
+	var extra := 0
+	for k in b:
+		extra += int(not a.has(k))
+	ok(miss == 0 and extra == 0, "%s: %d creatures missing over there, %d too many" % [what, miss, extra])
+	ok(far < 2.5, "%s: a creature is %.1f m off" % [what, far])
+	print(what, ": ", a.size(), " creatures, ", near, " near, furthest off ", far)
+
+
+# ------------------------------------------------------------ the adventure
+func story() -> void:
+	var P = G.player
+	var w: Dictionary = await ask("who")
+	ok(w.client and not w.sandbox and w.day == G.day and absf(w.day_t - G.day_t) < .01, "guest shares day and mode")
+	ok(w.rules.ff and w.rules.hurt and not w.rules.mana and not w.rules.cool, "adventure rules: friendly fire on, real damage, real mana")
+	ok(w.pal == "Host" and G.net.pal_name == "Guest", "names %s %s" % [w.pal, G.net.pal_name])
+	ok(w.folk == G.life.folk.size() and w.folk > 3, "villagers over there: %d of %d" % [w.folk, G.life.folk.size()])
+	ok(P.global_position.distance_to(w.p) < 8, "guest appears next to the host")
+	await same_mobs("arrival")
+	M.clear_mobs()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -10)])
+	await G.wait(.8)
+	w = await ask("who")
+	ok(G.net.pal.global_position.distance_to(w.p) < .5 and P.global_position.distance_to(w.pal_p) < .5, "each sees the other in place: %s %s, %s %s" % [G.net.pal.global_position, w.p, P.global_position, w.pal_p])
+	await chat()
+	# creatures
+	for i in 4:
+		M.spawn("gloop", G.terrain.at(spot + Vector3(-9 + i * 2, 0, -5)))
+	await G.wait(1.0)
+	await same_mobs("four gloops")
+	var hp0: float = G.creatures.filter(func(q): return q.kind == "gloop").map(func(q): return q.hp).min()
+	var d: float = await ask("hurt_near", [spot + Vector3(-6, 0, -5), 5.0])
+	await G.wait(.3)
+	var hp1: float = G.creatures.filter(func(q): return q.kind == "gloop").map(func(q): return q.hp).min()
+	ok(d > 0 and hp1 < hp0, "guest hurts the host's creature %.1f: %.1f to %.1f" % [d, hp0, hp1])
+	await ask("hurt_near", [spot + Vector3(-6, 0, -5), 9999.0])
+	await G.wait(.4)
+	ok(G.creatures.filter(func(q): return q.kind == "gloop").size() == 3, "guest can kill")
+	await same_mobs("after a kill")
+	# monsters go for the guest too
+	await ask("heal")
+	fix()
+	put(spot + Vector3(60, 0, 0))
+	for i in 14:
+		await G.wait(.5)
+		w = await ask("who")
+		if w.hp < w.max:
+			break
+	ok(w.hp < w.max, "monsters hurt the guest")
+	M.clear_mobs()
+	await G.wait(.3)
+	ok((await ask("mobs")).size() == 0, "cleared over there too")
+	# the duel
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -9)])
+	await ask("heal")
+	await G.wait(.5)
+	for f in ["bolt", "bomb", "beam"]:
+		if not D.FORM.has(f):
+			continue
+		await ask("heal")
+		fix()
+		await ask("put", [spot + Vector3(0, 0, -9)])
+		await G.wait(.4)
+		await cast(D.from_parts("fire", f, "swift", ""), G.net.rival.mid(), 8 if f == "beam" else 1)
+		await G.wait(1.6)
+		w = await ask("who")
+		ok(w.hp < w.max and w.hp > 0, "host's %s hurts the guest: %.0f of %.0f" % [f, w.hp, w.max])
+		await ask("put", [spot + Vector3(0, 0, -9)])
+		fix()
+		put(spot)
+		await G.wait(.4)
+		await ask("cast", [D.from_parts("ice", f, "swift", ""), P.mid(), 8 if f == "beam" else 1])
+		await G.wait(1.6)
+		ok(P.hp < G.max_hp() and P.hp > 0, "guest's %s hurts the host: %.0f of %.0f" % [f, P.hp, G.max_hp()])
+	ok(G.net.at_war(), "it counts as a duel")
+	# statuses
+	for s in ["frozen", "gold", "poly", "dance", "bubble", "root"]:
+		await ask("heal")
+		G.net.rival.put(s, 5.0)
+		await G.wait(.35)
+		w = await ask("who")
+		ok(s in w.st, "guest is hit by %s: %s" % [s, w.st])
+		await G.wait(.35)
+		ok(G.net.pal.has(s), "and it shows here: %s" % s)
+	await ask("heal")
+	G.net.rival.vel = Vector3(0, 18, 0)
+	await G.wait(.35)
+	w = await ask("who")
+	ok(w.p.y > G.terrain.h(w.p.x, w.p.z) + 1.5, "guest can be thrown in the air")
+	# friendly fire off protects both
+	var r: Dictionary = G.rules.duplicate()
+	r.ff = false
+	G.net.set_rules(r)
+	await G.wait(.4)
+	await ask("heal")
+	fix()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -9)])
+	await G.wait(.6)
+	await cast(D.from_parts("earth", "bolt", "giant", ""), G.net.rival.mid())
+	await ask("cast", [D.from_parts("earth", "bolt", "giant", ""), P.mid()])
+	await G.wait(1.5)
+	w = await ask("who")
+	ok(w.hp == w.max and P.hp == G.max_hp(), "friendly fire off: nobody is hurt")
+	r.ff = true
+	G.net.set_rules(r)
+	await G.wait(.3)
+	# pets take sides
+	M.spawn("gloop", G.terrain.at(spot + Vector3(-5, 0, -8)))
+	await G.wait(.6)
+	var id := 0
+	for q in G.creatures:
+		if q.kind == "gloop":
+			id = q.nid
+	ok(await ask("tame", [id]), "guest finds the gloop")
+	await G.wait(.4)
+	var pet = G.net.who(id)
+	ok(pet != null and pet.team == 3 and pet.own_ == G.net.other, "guest's pet is the guest's")
+	var om: Dictionary = await ask("mobs")
+	ok(om.has(id) and om[id][3] == 1, "and a friend over there")
+	fix()
+	await ask("put", [spot + Vector3(0, 0, -5)])
+	G.net._war()
+	for i in 24:
+		await G.wait(.5)
+		G.net._war()
+		if P.hp < G.max_hp():
+			break
+	ok(P.hp < G.max_hp(), "the pet joins the duel")
+	M.clear_mobs()
+	# the land
+	fix()
+	for i in 3:
+		await cast(D.from_parts("earth", "bomb", "giant", ""), G.terrain.at(spot + Vector3(-14 + i * 9, 0, 14)))
+		await G.wait(1.0)
+	await ask("cast", [D.from_parts("fire", "bomb", "giant", ""), G.terrain.at(spot + Vector3(12, 0, -24))])
+	await G.wait(2.5)
+	await same_land("bombs from both")
+	var home: Vector3 = G.world.B.list[0].p
+	for b in G.world.B.list:
+		if b.p.distance_to(spot) < home.distance_to(spot):
+			home = b.p
+	put(home + Vector3(0, 0, 14))
+	await ask("put", [home + Vector3(13, 0, 4)])
+	await G.wait(.4)
+	await cast(D.from_parts("earth", "bomb", "giant", ""), home + Vector3(0, 2, 0))
+	await G.wait(1.5)
+	await ask("cast", [D.from_parts("metal", "bomb", "giant", ""), home + Vector3(0, 2, 0)])
+	await G.wait(5.0)
+	await same_land("a wrecked house")
+	await cast(D.from_parts("fire", "bomb", "giant", ""), home + Vector3(6, 1, 0))
+	await G.wait(9.0)
+	await same_land("a burning house")
+	# somebody loses, somebody gets up
+	put(spot)
+	fix()
+	await ask("put", [spot + Vector3(0, 0, -9)])
+	await ask("heal")
+	await G.wait(.4)
+	G.net.tell("hit", [1.0, "", Vector3.ZERO, "", false])
+	await G.wait(.2)
+	for i in 30:
+		G.net.tell("hit", [4000.0, "", Vector3.ZERO, "", false])
+		await G.wait(.45)
+		w = await ask("who")
+		if w.dead:
+			break
+	ok(w.dead, "a duel can be won")
+	await G.wait(.4)
+	ok(G.net.score == [1, 0] and w.score == [0, 1], "score %s here, %s there" % [G.net.score, w.score])
+	ok(G.net.pal.dead, "the guest falls over here")
+	await G.wait(3.0)
+	w = await ask("who")
+	ok(w.open == "death", "guest sees the end screen")
+	await ask("up")
+	await G.wait(.4)
+	w = await ask("who")
+	ok(not w.dead and not G.net.pal.dead, "and gets up again")
+	# hearts and days
+	M.cleanse(G.world.hearts[0])
+	await G.wait(.4)
+	G.day_t = .2499
+	await G.wait(2.0)
+	w = await ask("who")
+	ok(w.day == G.day, "the morning comes for both: %d %d" % [w.day, G.day])
+	for p in ["friend", "pause", "map", "book"]:
+		G.ui.show_panel(p)
+		await ask("panel", [p])
+	G.ui.close()
+	# leaving and coming back
+	ask_.rpc_id(G.net.other, "leave", [])
+	await G.wait(1.0)
+	ok(not G.net.live and G.net.hosting and G.net.pal == null and G.creatures.all(func(q): return q.kind != "player"), "guest left, door still open")
+	for i in 60:
+		await G.wait(.2)
+		if G.net.live:
+			break
+	ok(G.net.live, "guest came back")
+	await G.wait(2.0)
+	await same_mobs("second visit")
+	await same_land("second visit")
+	M.to_title()
+	ok(not G.net.live and not G.net.hosting, "title closes the door")
+	await G.wait(.5)
+
+
+# ------------------------------------------------------------ every spell, in both directions
+func sandbox() -> void:
+	ok(G.rules.hurt and G.rules.mana and G.rules.cool, "a visitor turns damage on")
+	await each(D.FORM.keys(), 0)
+
+
+func legends0() -> void:
+	await each(D.LEG.keys().slice(0, 13), 1)
+
+
+func legends1() -> void:
+	await each(D.LEG.keys().slice(13, 26), 1)
+
+
+func legends2() -> void:
+	await each(D.LEG.keys().slice(26, 39), 1)
+
+
+func legends3() -> void:
+	await each(D.LEG.keys().slice(39), 1)
+
+
+func each(l: Array, leg: int) -> void:
+	await ask("rules", [{"mobs": false, "hp": 5.0}])
+	ok(G.rules.hp == 5.0 and not G.rules.mobs, "guest changes the rules for both")
+	M.clear_mobs()
+	var els: Array = D.EL.keys()
+	var dull := []
+	var n := 0
+	for id in l:
+		var s: Dictionary = D.leg_spell(id) if leg else D.from_parts(els[n % els.size()], id, ["homing", "split", "linger", "chain", "volatile", "wild", "pull"][n % 7], els[(n + 4) % els.size()])
+		for turn in 4:   # each way, and once more if it missed
+			var side := turn / 2
+			var tries := turn % 2
+			if tries == 1 and hit_:
+				continue
+			fix()
+			await ask("heal")
+			put(spot)
+			await ask("put", [spot + Vector3(0, 0, -5 if id == "nova" else -8)])
+			await G.wait(.45)
+			var times := 8 if s.form == "beam" else (4 if id in ["tidebind", "telek", "stonecall", "breath"] else 1)
+			var w: Dictionary
+			var got := false
+			if tries > 0:
+				await G.wait(.5)
+			if side == 0:
+				await cast(s, G.net.rival.mid(), times)
+			else:
+				await ask("cast", [s, G.player.mid(), times])
+			for i in 7:
+				await G.wait(.3)
+				if side == 0:
+					w = await ask("who")
+					got = w.hp < w.max or w.dead
+				else:
+					got = G.player.hp < G.max_hp() or G.player.dead
+				if got:
+					break
+			hit_ = got
+			if not got and tries == 0:
+				print("first try missed: ", id, " side ", side, " el ", s.el, " / ", s.el2, " host ", c_dealt([]), " guest ", await ask("dealt"))
+			if not got and tries == 1:
+				dull.append(id + (" from host" if side == 0 else " from guest"))
+		n += 1
+		print("both ways ", id, " fps ", Engine.get_frames_per_second())
+	print("no harm done by: ", dull)
+	if not leg:
+		ok(dull.is_empty(), "forms that never hurt the other: %s" % str(dull))
+	await G.wait(4.0)
+	await same_mobs("afterwards")
+	await same_land("afterwards")
+	# both digging in the same place at the same time
+	var hole: Dictionary = D.from_parts("earth", "bomb", "giant", "")
+	for i in 6:
+		var q: Vector3 = G.terrain.at(spot + Vector3(G.to(4), 0, 16 + G.to(4)))
+		ask_.rpc_id(G.net.other, "cast", [hole, G.terrain.at(q + Vector3(2, 0, 1))])
+		await cast(hole, q)
+		await G.wait(.25)
+	await G.wait(4.0)
+	await same_land("digging together")
+	G.net.reset_land()
+	await G.wait(1.5)
+	await same_land("put back")
+
+
+# ------------------------------------------------------------ pictures of two wizards
+func photo() -> void:
+	var P = G.player
+	G.day_t = .42
+	await ask("rules", [{"mobs": false}])
+	M.clear_mobs()
+	put(spot)
+	P.yaw = 0.0
+	P.pitch = -.08
+	await ask("put", [spot + Vector3(0, 0, -6)])
+	await ask("face", [PI])
+	await G.wait(1.2)
+	await ask("say", ["prepare to be composted"])
+	G.net.say("big words for someone in a borrowed hat")
+	await G.wait(.3)
+	press(KEY_ENTER)
+	for ch in "en garde":
+		press(ch.to_upper().unicode_at(0), ch.unicode_at(0))
+	await G.wait(.2)
+	await c.snap(M, "net_meet")
+	press(KEY_ESCAPE)
+	ask_.rpc_id(G.net.other, "cast", [D.from_parts("fire", "beam", "swift", ""), P.mid() + Vector3(1.2, .4, 0), 14])
+	await G.wait(.9)
+	await c.snap(M, "net_beam")
+	await G.wait(1.5)
+	fix()
+	ask_.rpc_id(G.net.other, "cast", [D.leg_spell("dragon"), G.terrain.at(spot + Vector3(5, 0, 3))])
+	await G.wait(1.6)
+	await c.snap(M, "net_dragon")
+	await G.wait(2.5)
+	fix()
+	put(spot)
+	G.net.rival.put("poly", 4.0)
+	await G.wait(.6)
+	await c.snap(M, "net_hen")
+	await ask("heal")
+	G.net.rival.put("frozen", 2.0)
+	await G.wait(.4)
+	await c.snap(M, "net_ice")
+	for q in [["sandbox", "net_rules"], ["friend", "net_open"], ["map", "net_map"], ["pause", "net_pause"]]:
+		G.ui.show_panel(q[0])
+		await G.wait(.5)
+		await c.snap(M, q[1])
+	G.ui.close()
+	put(spot)
+	await c.fps(M, "two players")
+	ask_.rpc_id(G.net.other, "bye", [])
+	await G.wait(.4)
+	G.net.stop()
+	await G.wait(.6)
+	await c.fps(M, "same place alone")
+
+
+func c_face(a) -> void:
+	G.player.yaw = a[0]
+
+
+# ------------------------------------------------------------ chat
+func press(k: int, ch := 0) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.unicode = ch
+	e.pressed = true
+	if not G.ui.chat_key(e):   # the same order the game uses
+		M.get_viewport().push_input(e)
+
+
+func said() -> Array:
+	return G.ui.chat_log.get_children().filter(func(l): return not l.is_queued_for_deletion()).map(func(l): return l.get_parsed_text())
+
+
+func c_said(_a) -> Dictionary:
+	return {"log": said(), "bub": G.net.pal.bub.text, "busy": G.net.pal.busy}
+
+
+func c_say(a) -> void:
+	G.net.say(a[0])
+
+
+func chat() -> void:
+	press(KEY_ENTER)
+	ok(G.ui.typing and G.ui.chat_in.has_focus(), "Enter opens the chat")
+	for ch in "wasd hi":
+		press(ch.to_upper().unicode_at(0), ch.unicode_at(0))
+	await G.wait(.4)
+	ok(G.ui.chat_in.text == "wasd hi", "letters go in the line: '%s'" % G.ui.chat_in.text)
+	var w: Dictionary = await ask("said")
+	ok(w.busy, "guest sees dots while the host types")
+	press(KEY_ENTER)
+	await G.wait(.3)
+	w = await ask("said")
+	ok(not G.ui.typing and w.log == ["Host  wasd hi"] and w.bub == "wasd hi" and said() == ["Host  wasd hi"], "message arrives: %s" % w)
+	press(KEY_ENTER)
+	press(KEY_X, 120)
+	press(KEY_ESCAPE)
+	await G.wait(.2)
+	ok(not G.ui.typing and G.ui.open == "" and said().size() == 1, "Esc cancels without sending")
+	press(KEY_ENTER)
+	press(KEY_ENTER)
+	ok(not G.ui.typing and said().size() == 1, "an empty line is not sent")
+	await ask("say", ["[b]olá[/b] ação\nline " + "x".repeat(300)])
+	await G.wait(.3)
+	var l: String = said()[-1]
+	ok(l.begins_with("Guest  [b]olá[/b] ação") and l.length() <= 170 and not "\n" in l, "odd text arrives as plain text: %s" % l)
+	for i in 12:
+		await ask("say", ["spam %d" % i])
+	await G.wait(.3)
+	ok(said().size() == 7 and said()[-1] == "Guest  spam 11", "only the latest lines stay")

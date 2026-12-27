@@ -1,0 +1,667 @@
+extends Node3D
+## The effects workshop. Everything is cel-shaded: hard-edged colour bands, no soft photo smoke.
+var pmats := {}
+var smats := {}
+var meshes := {}
+var lights := []
+var trauma := 0.0
+var post: ShaderMaterial
+var env: Environment
+var mood_c := Color.BLACK
+var mood_a := 0.0
+var mood_goal := 0.0
+var mood_until := 0.0
+var flash_a := 0.0
+var flash_c := Color.WHITE
+var ripple := 0.0
+var grey := 0.0
+var grey_goal := 0.0
+var hurt := 0.0
+var hitstop := 0.0
+var texts := []
+var glints := {}
+const RIB := preload("res://scripts/ribbon.gd")
+
+
+func setup() -> void:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = .009
+	n.fractal_octaves = 5
+	var im := n.get_seamless_image(512, 512)
+	im.convert(Image.FORMAT_L8)
+	im.generate_mipmaps()
+	RenderingServer.global_shader_parameter_set("noise_tex", ImageTexture.create_from_image(im))
+	for i in 10:
+		var l := OmniLight3D.new()
+		l.visible = false
+		l.shadow_enabled = false
+		add_child(l)
+		lights.append({"n": l, "t": 0.0, "life": 1.0, "e": 0.0})
+
+
+func pal(el: String) -> Array:
+	if D.EL.has(el):
+		var e: Dictionary = D.EL[el]
+		return [e.hot, e.mid, e.edge]
+	return [Color.WHITE, Color(.8, .8, .8), Color(.4, .4, .5)]
+
+
+func pal2(a: String, b: String) -> Array:
+	var p := pal(a)
+	if b == "" or b == a:
+		return p
+	var q := pal(b)
+	return [p[0].lerp(q[0], .5), p[1], q[1]]
+
+
+func orb_mat(c: Array, tail := 1.0, rough := .28, pw := 2.0, gloss := 0.0) -> ShaderMaterial:
+	return G.shader_mat("orb", {"hot": c[0], "mid": c[1], "edge": c[2], "tail": tail, "rough": rough, "power": pw, "gloss": gloss})
+
+
+func swirl_mat(c: Array, p := {}) -> ShaderMaterial:
+	var d := {"hot": c[0], "mid": c[1], "edge": c[2]}
+	d.merge(p, true)
+	return G.shader_mat("swirl", d)
+
+
+func gold_mat() -> Material:
+	if not smats.has("gold"):
+		var m: ShaderMaterial = G.shader_mat("toon", {"spec_amt": 3.0, "tint": Color(1, .72, .15, 1), "rim": 1.0, "emit": .4})
+		m.next_pass = G.outline()
+		smats["gold"] = m
+	return smats["gold"]
+
+
+func sphere() -> Mesh:
+	if not meshes.has("sph"):
+		var s := SphereMesh.new(); s.radius = 1.0; s.height = 2.0; s.radial_segments = 32; s.rings = 18
+		meshes["sph"] = s
+	return meshes["sph"]
+
+
+func mi(m: Mesh, mat: Material, p := Vector3.ZERO, parent: Node = null) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = m
+	n.material_override = mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(parent if parent else self).add_child(n)
+	if parent:
+		n.position = p
+	else:
+		n.global_position = p
+	return n
+
+
+## surface of revolution with UVs, radius given by a callable(t)
+func lathe(key: String, f: Callable, hgt: float, seg := 40, rings := 18) -> Mesh:
+	if meshes.has(key):
+		return meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in rings + 1:
+		var t := float(r) / rings
+		for s in seg + 1:
+			var a := s * TAU / seg
+			st.set_uv(Vector2(float(s) / seg, t))
+			st.set_color(Color.WHITE)
+			st.add_vertex(Vector3(cos(a) * f.call(t), t * hgt, sin(a) * f.call(t)))
+	for r in rings:
+		for s in seg:
+			var i := r * (seg + 1) + s
+			for q in [i, i + 1, i + seg + 1, i + 1, i + seg + 2, i + seg + 1]:
+				st.add_index(q)
+	st.generate_normals()
+	meshes[key] = st.commit()
+	return meshes[key]
+
+
+func disc_mesh() -> Mesh:
+	if meshes.has("disc"):
+		return meshes["disc"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in 17:
+		for s in 49:
+			var a := s * TAU / 48.0
+			st.add_vertex(Vector3(cos(a), 0, sin(a)) * (r / 16.0))
+	for r in 16:
+		for s in 48:
+			var i := r * 49 + s
+			for q in [i, i + 1, i + 49, i + 1, i + 50, i + 49]:
+				st.add_index(q)
+	meshes["disc"] = st.commit()
+	return meshes["disc"]
+
+
+func crescent() -> Mesh:
+	if meshes.has("cres"):
+		return meshes["cres"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 25:
+		var t := i / 24.0
+		var a := lerpf(-1.25, 1.25, t)
+		var w := .42 * sin(t * PI)
+		st.set_uv(Vector2(0, t)); st.set_color(Color.WHITE); st.add_vertex(Vector3(sin(a), 0, 1.0 - cos(a)) )
+		st.set_uv(Vector2(1, t)); st.set_color(Color.WHITE); st.add_vertex(Vector3(sin(a) * (1.0 - w * .55), 0, 1.0 - cos(a) + w))
+	for i in 24:
+		var j := i * 2
+		for q in [j, j + 1, j + 2, j + 1, j + 3, j + 2]:
+			st.add_index(q)
+	meshes["cres"] = st.commit()
+	return meshes["cres"]
+
+
+func free_later(n: Node, t: float) -> void:
+	get_tree().create_timer(t, false).timeout.connect(func():
+		if is_instance_valid(n):
+			n.queue_free())
+
+
+# ------------------------------------------------------------ particles
+func _pmat(key: String, f: Callable) -> ParticleProcessMaterial:
+	if not pmats.has(key):
+		var m := ParticleProcessMaterial.new()
+		m.gravity = Vector3.ZERO
+		f.call(m)
+		pmats[key] = m
+	return pmats[key]
+
+
+func _curve(a: Array) -> CurveTexture:
+	var k := "c" + str(a)
+	if not smats.has(k):
+		var c := Curve.new()
+		for i in range(0, a.size(), 2):
+			c.add_point(Vector2(a[i], a[i + 1]))
+		var t := CurveTexture.new()
+		t.curve = c
+		smats[k] = t
+	return smats[k]
+
+
+func _grad(cols: Array) -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, .35, .8, 1.0])
+	g.colors = PackedColorArray([cols[0], cols[1], cols[2], Color(cols[2], 0)])
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	return t
+
+
+func quad(shape: int, board := true, pw := 1.7) -> QuadMesh:
+	var k := "q%d%s%.1f" % [shape, board, pw]
+	if not meshes.has(k):
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		q.material = G.shader_mat("spark", {"shape": shape, "board": board, "power": pw})
+		meshes[k] = q
+	return meshes[k]
+
+
+func _ps(mat: ParticleProcessMaterial, m: Mesh, n: int, life: float, once := true) -> GPUParticles3D:
+	var g := GPUParticles3D.new()
+	g.process_material = mat
+	g.draw_pass_1 = m
+	g.amount = maxi(1, n)
+	g.lifetime = life
+	g.one_shot = once
+	g.explosiveness = .94 if once else 0.0
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.visibility_aabb = AABB(Vector3.ONE * -30, Vector3.ONE * 60)
+	g.speed_scale = 1.0
+	g.add_to_group("ps")
+	return g
+
+
+## pop of elemental sparks
+func burst(p: Vector3, el: String, n := 24, speed := 6.0, size := .28, life := .8, shape := -1, cols := []) -> void:
+	var sh: int = shape if shape >= 0 else (D.EL[el].part if D.EL.has(el) else 0)
+	var c := cols if cols.size() > 0 else pal(el)
+	var gv: float = D.EL[el].g if D.EL.has(el) else -6.0
+	var key := "b%s%d%.1f%.2f%s" % [el, sh, snappedf(speed, 1.5), snappedf(size, .06), str(cols.size())]
+	var m := _pmat(key, func(m):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = size
+		m.direction = Vector3.UP
+		m.spread = 180.0 if gv >= -4 else 85.0
+		m.initial_velocity_min = speed * .35
+		m.initial_velocity_max = speed * 1.15
+		m.damping_min = speed * .5
+		m.damping_max = speed * 1.0
+		m.gravity = Vector3(0, gv, 0)
+		m.scale_min = size * .45
+		m.scale_max = size * 1.3
+		m.angle_min = -180.0
+		m.angle_max = 180.0
+		m.angular_velocity_min = -220.0
+		m.angular_velocity_max = 220.0
+		m.scale_curve = _curve([0, .4, .12, 1, 1, 0])
+		m.color_ramp = _grad(c))
+	var g := _ps(m, quad(sh), n, life)
+	add_child(g)
+	g.global_position = p
+	g.emitting = true
+	free_later(g, life + .4)
+
+
+## fast streaks aligned to velocity
+func streaks(p: Vector3, el: String, n := 16, speed := 16.0, size := .5, life := .4, dir := Vector3.ZERO) -> void:
+	var key := "s%s%.0f%.1f%s" % [el, speed, size, dir == Vector3.ZERO]
+	var m := _pmat(key, func(m):
+		m.direction = Vector3.UP
+		m.spread = 180.0 if dir == Vector3.ZERO else 35.0
+		m.initial_velocity_min = speed * .4
+		m.initial_velocity_max = speed
+		m.damping_min = speed * 1.6
+		m.damping_max = speed * 2.2
+		m.scale_min = size * .5
+		m.scale_max = size
+		m.scale_curve = _curve([0, 1, 1, 0])
+		m.color_ramp = _grad(pal(el)))
+	var g := _ps(m, quad(2, false, 2.6), n, life)
+	g.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	add_child(g)
+	g.global_position = p
+	if dir != Vector3.ZERO:
+		g.basis = Basis(Quaternion(Vector3.UP, dir.normalized()))
+	g.emitting = true
+	free_later(g, life + .3)
+
+
+## continuous emitter you attach to something
+func stream(parent: Node3D, el: String, rate := 40, size := .3, life := .7, speed := 1.2, radius := .2, shape := -1) -> GPUParticles3D:
+	var sh: int = shape if shape >= 0 else D.EL[el].part
+	var key := "t%s%d%.2f%.1f%.1f" % [el, sh, size, speed, radius]
+	var gv: float = D.EL[el].g
+	var m := _pmat(key, func(m):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = radius
+		m.spread = 180.0
+		m.initial_velocity_min = speed * .3
+		m.initial_velocity_max = speed
+		m.gravity = Vector3(0, gv * .45, 0)
+		m.scale_min = size * .4
+		m.scale_max = size * 1.2
+		m.angle_max = 360.0
+		m.scale_curve = _curve([0, .5, .15, 1, 1, 0])
+		m.color_ramp = _grad(pal(el)))
+	var g := _ps(m, quad(sh), int(rate * life) + 1, life, false)
+	parent.add_child(g)
+	return g
+
+
+## cel explosion cloud built of melting spheres
+func puffs(p: Vector3, r: float, el: String, n := 14, life := 1.1, smoke := Color(.20, .16, .22), up := 1.0, hot := .16) -> void:
+	var c := pal(el)
+	var key := "p%s%.1f%.1f" % [el, snappedf(r, .5), up]
+	var m := _pmat(key, func(m):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = r * .35
+		m.direction = Vector3.UP
+		m.spread = 95.0
+		m.initial_velocity_min = r * .9
+		m.initial_velocity_max = r * 2.6
+		m.damping_min = r * 2.4
+		m.damping_max = r * 3.6
+		m.gravity = Vector3(0, up * 1.6, 0)
+		m.scale_min = r * .26
+		m.scale_max = r * .60
+		m.scale_curve = _curve([0, .25, .10, .85, .4, 1.0, 1, .72]))
+	var mk := "pm%s%s" % [el, smoke.to_html()]
+	if not meshes.has(mk):
+		var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 20; s.rings = 11
+		s.material = G.shader_mat("puff", {"hot": c[0], "mid": c[1], "smoke": smoke, "hot_t": hot, "smoke_t": hot + .24})
+		meshes[mk] = s
+	var g := _ps(m, meshes[mk], n, life)
+	add_child(g)
+	g.global_position = p
+	g.emitting = true
+	free_later(g, life + .4)
+
+
+func dust(p: Vector3, r: float) -> void:
+	var g: float = G.terrain.h(p.x, p.z)
+	var c := Color(.62, .52, .42) if g < 28 else Color(.8, .86, .95)
+	var mk := "pmdust%s" % c.to_html()
+	var m := _pmat("pdust%.1f" % snappedf(r, .5), func(m):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = r * .4
+		m.direction = Vector3.UP
+		m.spread = 88.0
+		m.initial_velocity_min = r * .8
+		m.initial_velocity_max = r * 2.0
+		m.damping_min = r * 2.0
+		m.damping_max = r * 3.0
+		m.scale_min = r * .18
+		m.scale_max = r * .42
+		m.scale_curve = _curve([0, .3, .2, 1, 1, .5]))
+	if not meshes.has(mk):
+		var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 16; s.rings = 9
+		s.material = G.shader_mat("puff", {"hot": c, "mid": c, "smoke": c, "hot_t": -1.0, "smoke_t": -.5, "power": 1.0})
+		meshes[mk] = s
+	var q := _ps(m, meshes[mk], 10, 1.2)
+	add_child(q)
+	q.global_position = p
+	q.emitting = true
+	free_later(q, 1.6)
+
+
+func flames(p: Vector3, r: float) -> GPUParticles3D:
+	var m := _pmat("fl%.1f" % snappedf(r, .4), func(m):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = r
+		m.direction = Vector3.UP
+		m.spread = 12.0
+		m.initial_velocity_min = 1.2
+		m.initial_velocity_max = 3.0
+		m.gravity = Vector3(0, 2.5, 0)
+		m.scale_min = .28 * r
+		m.scale_max = .55 * r
+		m.scale_curve = _curve([0, .3, .2, 1, 1, .1]))
+	if not meshes.has("flm"):
+		var s := SphereMesh.new(); s.radius = 1; s.height = 2.6; s.radial_segments = 14; s.rings = 8
+		s.material = G.shader_mat("puff", {"hot_t": .28, "smoke_t": .72})
+		meshes["flm"] = s
+	var g := _ps(m, meshes["flm"], 16, .9, false)
+	add_child(g)
+	g.global_position = p
+	return g
+
+
+# ------------------------------------------------------------ building blocks
+func tween_mat(m: ShaderMaterial, k: String, a: float, b: float, t: float, delay := 0.0) -> void:
+	var f := func(v): m.set_shader_parameter(k, v)
+	m.set_shader_parameter(k, a)
+	var tw := create_tween()
+	if delay > 0:
+		tw.tween_interval(delay)
+	tw.tween_method(f, a, b, t)
+
+
+func decal(p: Vector3, r: float, pat: int, el: String, life := 1.0, grow := 0.0, pw := 2.0, cols := []) -> MeshInstance3D:
+	var c := cols if cols.size() > 0 else pal(el)
+	var m: ShaderMaterial = G.shader_mat("decal", {"pat": pat, "col": c[1], "col2": c[0], "power": pw})
+	var n := mi(disc_mesh(), m, Vector3(p.x, 0, p.z))
+	n.scale = Vector3(r, 1, r)
+	n.custom_aabb = AABB(Vector3(-1, -60, -1), Vector3(2, 180, 2))
+	tween_mat(m, "prog", 0.0, 1.0, life)
+	if grow > 0:
+		tween_mat(m, "grow", .02, 1.0, grow)
+	free_later(n, life)
+	return n
+
+
+## ground ripple + standing ring of ribbon
+func ring(p: Vector3, r: float, el: String, life := .5, tall := .35) -> void:
+	decal(p, r, 1, el, life)
+	var f := func(t): return 1.0 + t * .10
+	var m := swirl_mat(pal(el), {"rep": Vector2(5, .6), "scroll": Vector2(.8, -.5), "twist": .5, "fade_b": .75, "fade_a": .02, "cut": .40})
+	var n := mi(lathe("ring", f, 1.0, 56, 5), m, G.terrain.surf(p) + Vector3(0, -.2, 0))
+	n.scale = Vector3(.2, r * tall, .2)
+	var tw := create_tween()
+	tw.tween_property(n, "scale", Vector3(r, r * tall * .35, r), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween_mat(m, "prog", 0.0, 1.0, life * .75, life * .25)
+	free_later(n, life)
+
+
+func pillar(p: Vector3, r: float, hgt: float, el: String, life := .8, pw := 2.2) -> MeshInstance3D:
+	var f := func(t): return 1.0 - .12 * sin(t * PI) + .25 * pow(1.0 - t, 6.0)
+	var m := swirl_mat(pal(el), {"rep": Vector2(3, 2.0), "scroll": Vector2(.2, -2.2), "twist": .8, "fade_b": .3, "cut": .34, "power": pw})
+	var n := mi(lathe("pil", f, 1.0, 32, 10), m, p)
+	n.scale = Vector3(r * .1, hgt, r * .1)
+	var tw := create_tween()
+	tw.tween_property(n, "scale", Vector3(r, hgt, r), minf(.18, life * .3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(life * .35)
+	tw.tween_property(n, "scale", Vector3(r * .05, hgt, r * .05), life * .35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	free_later(n, life)
+	return n
+
+
+func dome(p: Vector3, r: float, col: Color, life := .45, mode := 1.0, st := 1.0) -> MeshInstance3D:
+	var m: ShaderMaterial = G.shader_mat("hole", {"mode": mode, "col": col, "strength": st})
+	var n := mi(sphere(), m, p)
+	n.scale = Vector3.ONE * r * .1
+	var tw := create_tween()
+	tw.tween_property(n, "scale", Vector3.ONE * r, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween_mat(m, "strength", st, 0.0, life)
+	free_later(n, life)
+	return n
+
+
+func bolt(a: Vector3, b: Vector3, el := "storm", w := .16, life := .22, branches := 3, jag := .11) -> void:
+	var im := ImmediateMesh.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var n := mi(im, m)
+	n.global_transform = Transform3D.IDENTITY
+	n.extra_cull_margin = 200
+	var c := pal(el)
+	var go := func():
+		if not is_instance_valid(n):
+			return
+		im.clear_surfaces()
+		_zig(im, a, b, w, jag, c)
+		for i in branches:
+			var t := randf_range(.15, .8)
+			var s := a.lerp(b, t)
+			_zig(im, s, s + (b - a) * randf_range(.12, .3) + G.rv(a.distance_to(b) * .16), w * .5, jag, c)
+	go.call()
+	for i in 3:
+		get_tree().create_timer(life * (i + 1) / 4.0, false).timeout.connect(go)
+	free_later(n, life)
+
+
+func _zig(im: ImmediateMesh, a: Vector3, b: Vector3, w: float, jag: float, c: Array) -> void:
+	var L := a.distance_to(b)
+	var n := clampi(int(L / .8), 3, 30)
+	var pts := [a]
+	for i in range(1, n):
+		pts.append(a.lerp(b, float(i) / n) + G.rv(L * jag * .5 * sin(PI * i / n) + .12))
+	pts.append(b)
+	var cam := get_viewport().get_camera_3d()
+	var cp := cam.global_position if cam else Vector3.UP * 50
+	for layer in 2:
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in pts.size():
+			var d: Vector3 = pts[mini(i + 1, n)] - pts[maxi(i - 1, 0)]
+			var s: Vector3 = d.cross(cp - pts[i]).normalized() * w * (2.4 if layer == 0 else .9) * (1.0 - .6 * float(i) / n)
+			var z: Vector3 = (cp - pts[i]).normalized() * .03 * layer
+			im.surface_set_color(c[1] * 1.15 if layer == 0 else Color(1.7, 1.7, 1.6))
+			im.surface_add_vertex(pts[i] + s + z)
+			im.surface_set_color(c[2] * 1.15 if layer == 0 else Color(1.7, 1.7, 1.6))
+			im.surface_add_vertex(pts[i] - s + z)
+		im.surface_end()
+
+
+func trail(target: Node3D, el: String, w := .4, n := 20, life := .4, tube := false, cols := []) -> Node:
+	var t := RIB.new()
+	t.target = target
+	t.width = w
+	t.length = n
+	t.life = life
+	t.tube = tube
+	var c := cols if cols.size() > 0 else pal(el)
+	t.material_override = swirl_mat(c, {"rep": Vector2(1.0 if not tube else 2.0, 1.4), "scroll": Vector2(.1, -1.8), "twist": .4, "fade_a": .0, "fade_b": .6 if not tube else .15, "side": .28 if not tube else 0.0, "cut": .28 if not tube else .20, "power": 1.7})
+	add_child(t)
+	return t
+
+
+## a quick arc of stolen life or light between two points
+func trail_between(a: Vector3, b: Vector3, el: String) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = a
+	trail(n, el, .18, 18, .3)
+	var m := (a + b) * .5 + G.rv(1.2) + Vector3(0, .8, 0)
+	var f := func(t): n.global_position = a.lerp(m, t).lerp(m.lerp(b, t), t)
+	var tw := create_tween()
+	tw.tween_method(f, 0.0, 1.0, .3)
+	tw.tween_callback(n.queue_free)
+
+
+func tornado(r: float, hgt: float, el: String, cols := []) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var c := cols if cols.size() > 0 else pal(el)
+	for i in 3:
+		var k := [1.0, .74, 1.3][i] as float
+		var f := func(t): return (.16 + .30 * t + .62 * t * t * t) * k
+		var m := swirl_mat(c, {"rep": Vector2(2.0, .8 + i * .3), "scroll": Vector2(-1.5 - i * .5, -.35), "twist": 3.2 - i * .5, "cut": [.52, .46, .60][i], "fade_a": .03, "fade_b": .22, "power": 1.6, "wob": .45})
+		var n := mi(lathe("tor%d" % i, f, 1.0, 40, 24), m, Vector3.ZERO, root)
+		n.scale = Vector3(r, hgt, r)
+	var s := stream(root, el, 60, .35, 1.1, 5.0, r * .5)
+	s.position.y = 1.0
+	return root
+
+
+## the all-purpose explosion. r is roughly its reach in metres
+func boom(p: Vector3, r: float, el: String, el2 := "") -> void:
+	var c := pal2(el, el2)
+	light(p + Vector3(0, r * .3, 0), c[1], r * 4.0, 7.0, .45)
+	flash_ball(p, r * .42, c)
+	burst(p, el, int(14 + r * 7), r * 2.6, .16 + r * .06, .9)
+	if el2 != "" and el2 != el:
+		burst(p, el2, int(8 + r * 5), r * 2.2, .16 + r * .06, 1.0)
+	streaks(p, el, int(10 + r * 3), 8 + r * 3.5, .35 + r * .12, .38)
+	var g: Vector3 = G.terrain.surf(p)
+	if p.y - g.y < r:
+		ring(g, r * 1.5, el, .32 + r * .035)
+	if r > 1.6:
+		var smoky := el in ["fire", "earth", "metal", "arcane", "blood"]
+		puffs(p, r * .8, el, int(10 + r * 1.3), .75 + r * .07, Color(.20, .16, .22) if smoky else c[2].lerp(Color.WHITE, .15))
+		dome(p, r * 1.7, c[1], .35 + r * .02)
+		shake(minf(.75, r * .065), p)
+	if r > 4.0:
+		hitstop = maxf(hitstop, .045)
+	Sfx.at("boom_l" if r > 8 else ("boom_m" if r > 3.5 else "boom_s"), p, minf(8, r * .9) - 1)
+
+
+func flash_ball(p: Vector3, r: float, c: Array) -> void:
+	var m := orb_mat([Color(1.3, 1.27, 1.15), c[0], c[1]], 0.0, .35, 1.4)
+	var n := mi(sphere(), m, p)
+	n.scale = Vector3.ONE * r * .3
+	var tw := create_tween()
+	tw.tween_property(n, "scale", Vector3.ONE * r, .12).set_ease(Tween.EASE_OUT)
+	tween_mat(m, "prog", 0.0, 1.0, .20, .05)
+	free_later(n, .26)
+
+
+func light(p: Vector3, c: Color, rng := 10.0, e := 4.0, life := .3) -> void:
+	var best = lights[0]
+	for l in lights:
+		if l.t <= 0:
+			best = l
+			break
+		if l.t < best.t:
+			best = l
+	best.t = life; best.life = life; best.e = e * .42
+	best.n.visible = true
+	best.n.global_position = p
+	best.n.light_color = c
+	best.n.omni_range = rng
+
+
+func shake(a: float, p := Vector3.INF) -> void:
+	if p != Vector3.INF and G.player:
+		a *= clampf(1.4 - p.distance_to(G.player.global_position) / 70.0, 0.08, 1.0)
+	trauma = minf(1.0, maxf(trauma, a) + a * .25)
+
+
+func mood(c: Color, a := .8, hold := 2.0) -> void:
+	mood_c = c
+	mood_goal = a
+	mood_until = Time.get_ticks_msec() / 1000.0 + hold
+
+
+func flash(c: Color, a := .7) -> void:
+	flash_c = c
+	flash_a = maxf(flash_a, a)
+
+
+func text(p: Vector3, s: String, c: Color, size := 1.0) -> void:
+	if texts.size() > 40:
+		var o = texts.pop_front()
+		if is_instance_valid(o):
+			o.queue_free()
+	var l := Label3D.new()
+	l.text = s
+	l.font = G.ui.f_title if G.ui else null
+	l.font_size = 72
+	l.outline_size = 22
+	l.modulate = c
+	l.outline_modulate = Color(.10, .05, .16)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = .0052 * size
+	l.render_priority = 5
+	add_child(l)
+	l.global_position = p + G.rv(.4)
+	texts.append(l)
+	l.scale = Vector3.ONE * .3
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector3.ONE * 1.25, .10).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "scale", Vector3.ONE, .10)
+	tw.parallel().tween_property(l, "position:y", l.position.y + 1.3, .7).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, .18)
+	tw.parallel().tween_property(l, "outline_modulate:a", 0.0, .18)
+	tw.tween_callback(func():
+		texts.erase(l)
+		l.queue_free())
+
+
+## sparkle column over collectables, brighter for rarer finds
+func glint(n: Node3D, rar: int) -> void:
+	var col: Color = D.RCOL[rar]
+	var k := "gl%d" % rar
+	if not glints.has(k):
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		q.material = G.shader_mat("glint", {"col": col, "amt": .45 + rar * .16})
+		glints[k] = q
+	var b := MeshInstance3D.new()
+	b.mesh = glints[k]
+	b.position = Vector3(0, .22, 0)
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.scale = Vector3.ONE * (.95 + rar * .22)
+	n.add_child(b)
+
+func levelup(p: Vector3) -> void:
+	pillar(p, 1.0, 9, "light", .7, 1.4)
+	ring(p, 7, "light", .8)
+	burst(p + Vector3(0, 1, 0), "light", 70, 9, .35, 1.5, 1)
+	light(p + Vector3(0, 2, 0), Color("ffe07a"), 18, 6, 1.0)
+
+
+func _process(dt: float) -> void:
+	for l in lights:
+		if l.t > 0:
+			l.t -= dt
+			l.n.light_energy = l.e * maxf(0, l.t / l.life)
+			if l.t <= 0:
+				l.n.visible = false
+	trauma = maxf(0, trauma - dt * 1.35)
+	flash_a = maxf(0, flash_a - dt * 2.4)
+	hurt = maxf(0, hurt - dt * 1.6)
+	if Time.get_ticks_msec() / 1000.0 > mood_until:
+		mood_goal = 0.0
+	mood_a = move_toward(mood_a, mood_goal, dt * (1.6 if mood_goal > mood_a else .55))
+	RenderingServer.global_shader_parameter_set("mood", Vector4(mood_c.r, mood_c.g, mood_c.b, mood_a))
+	grey = move_toward(grey, grey_goal, dt * 1.7)
+	if ripple > 0:
+		ripple += dt * 1.1
+		if ripple > 1:
+			ripple = 0.0
+	if post:
+		post.set_shader_parameter("grey", grey)
+		post.set_shader_parameter("hurt", hurt)
+		post.set_shader_parameter("flash", Color(flash_c, clampf(flash_a, 0, 1)))
+		post.set_shader_parameter("ripple", ripple)
+		post.set_shader_parameter("aberr", trauma * .4)
+	if hitstop > 0:
+		hitstop -= dt
+	for g in get_tree().get_nodes_in_group("ps"):
+		g.speed_scale = maxf(G.ts, .02)

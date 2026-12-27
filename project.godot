@@ -1,0 +1,47 @@
+config_version=5
+
+[application]
+config/name="Wildbrew"
+config/description="Gather wild ingredients, brew impossible spells, reshape the land."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+run/flush_stdout_on_print=true
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.13, 0.09, 0.22, 1)
+boot_splash/show_image=false
+
+[autoload]
+D="*res://scripts/data.gd"
+G="*res://scripts/g.gd"
+Sfx="*res://scripts/sfx.gd"
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+textures/default_filters/anisotropic_filtering_level=2
+limits/global_shader_variables/buffer_size=65536
+
+[shader_globals]
+hmap={ "type": "sampler2D", "value": "" }
+pmap={ "type": "sampler2D", "value": "" }
+cmap={ "type": "sampler2D", "value": "" }
+kmap={ "type": "sampler2D", "value": "" }
+noise_tex={ "type": "sampler2D", "value": "" }
+cam_pos={ "type": "vec3", "value": Vector3(0, 0, 0) }
+player_pos={ "type": "vec3", "value": Vector3(0, 0, 0) }
+fx_time={ "type": "float", "value": 0.0 }
+mood={ "type": "vec4", "value": Vector4(0, 0, 0, 0) }
+sun_vec={ "type": "vec3", "value": Vector3(0.4, 0.7, 0.5) }
+night={ "type": "float", "value": 0.0 }
+wind_amt={ "type": "float", "value": 1.0 }
