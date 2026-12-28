@@ -5,6 +5,7 @@ global uniform sampler2D kmap : filter_linear, repeat_disable;
 global uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D bedmap : filter_linear, repeat_disable;
 global uniform sampler2D flowmap : filter_linear, repeat_disable;
+global uniform sampler2D lavamap : filter_linear, repeat_disable;
 global uniform vec3 pool_at;
 global uniform sampler2D holes : filter_nearest, repeat_disable;
 global uniform sampler2D rock_tex : filter_linear_mipmap_anisotropic, repeat_enable;

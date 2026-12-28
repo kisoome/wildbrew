@@ -435,12 +435,21 @@ func reset_world() -> void:
 	W.debris.clear()
 	W.fire.clear()
 	W.burning.clear()
+	W.halves.clear()
 	W.rebuild_(Vector3.ZERO, 3000)
 	for c in W.chests:
 		if not c.on:
 			c.on = true
 			c.lid.rotation.x = 0
 			c.n.position = T.at(c.p)
+		if c.ground:
+			c.p.y = T.h(c.p.x, c.p.z)
+			c.n.position.y = c.p.y
+	for it in W.wild:
+		if it.n != null and it.on:
+			W._come_down(it)
+		elif it.n == null:
+			W._foot(it)
 
 
 func apply_world() -> void:
@@ -1117,6 +1126,7 @@ func _light() -> void:
 	var night := smoothstep(.06, -.16, el)
 	RenderingServer.global_shader_parameter_set("sun_vec", sv)
 	RenderingServer.global_shader_parameter_set("night", night)
+	sky.shine = night
 	var day_e := smoothstep(-.02, .22, el)
 	var mv: Vector3 = sky.moon_pos()
 	var use_sun := el > -.04
@@ -1130,7 +1140,9 @@ func _light() -> void:
 		sun.light_energy = 1.18 * day_e
 	else:
 		sun.light_color = Color(.50, .62, 1.0)
-		sun.light_energy = .42 * smoothstep(-.04, -.2, el)
+		sun.light_energy = .42 * smoothstep(-.04, -.2, el) * (1.0 - sky.gloom * .4)
+		sun.light_color = sun.light_color.lerp(Color(1.0, .56, .22), clampf(sky.glare, 0, 1))
+		sun.light_energy += sky.glare * 1.7
 	sun.light_energy *= 1.0 - ma * .55
 	var dusk := smoothstep(.45, .05, absf(sv.y))
 	var fog: Color = sky.fog_c.lerp(Color(.10, .11, .30), night).lerp(Color(1.0, .55, .34), dusk * .6 * (1 - night))

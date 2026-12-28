@@ -24,15 +24,19 @@ func _cutter(from: Vector3, aim: Vector3) -> void:
 		q.y = maxf(q.y, ground(q).y + 1.2)
 		var side := d.cross(Vector3.UP).normalized()
 		var w := 5.0 + i * .8
+		var tilt := 0.0
 		for j in 2:
-			var tilt := G.to(.9)
+			tilt = randf_range(.2, .9) * (1 if randf() < .5 else -1)
 			_cut(q + G.rv(w * .22), side * cos(tilt) + Vector3.UP * sin(tilt), w * 2.2, .16 + i * .012, .24)
+		var pl: Vector4 = wor.halves.plane(q + Vector3(0, .4, 0), (side * cos(tilt) + Vector3.UP * sin(tilt)).cross(d))
 		for c in foes(q, w * .8):
 			if not hit.has(c):
 				hit.append(c)
+				wor.edge = pl
 				mag.strike(c, S("metal", 340), 1, d * 9 + Vector3(0, 7, 0))
+				wor.edge = null
 				G.fx.burst(c.mid(), "blood", 18, 9, .28, .6)
-		wor.hurt(q, w * .7, 420, "metal", d * 9)
+		wor.swipe(pl, q, w * .7, 420, d * 9, true)
 		if i % 2 == 0:
 			var g := ground(q)
 			ter.carve([ground(g - side * w), g, ground(g + side * w)], .7, 2.0)
@@ -335,8 +339,11 @@ func _flurry(_from: Vector3, _aim: Vector3) -> void:
 			_shake(.25, o)
 			var q := o + d * 6
 			for c in foes(q, 5.0 * own.size):
+				wor.blunt = true
 				mag.strike(c, S("metal", 48), 1, d * 2.0 + Vector3(0, 1.5, 0), true)
+			wor.blunt = true
 			wor.hurt(q, 3.4, 70, "metal", d * 9)
+			wor.blunt = false
 	if own.dead:
 		return
 	_say("ORAAA!", 2.0)
@@ -357,9 +364,11 @@ func _flurry(_from: Vector3, _aim: Vector3) -> void:
 	Sfx.at("boom_l", e, 5, .9)
 	_shake(.9)
 	ter.crater(ground(e), 6, 3)
+	wor.blunt = true
 	wor.hurt(e, 8, 500, "metal", d * 20)
 	for c in foes(e, 9):
 		mag.strike(c, S("metal", 620), 1, d * 48 + Vector3(0, 18, 0))
+	wor.blunt = false
 
 
 # ------------------------------------------------------------ open the furnace

@@ -13,11 +13,13 @@ varying float rnd;
 varying vec3 op;
 varying vec3 wn;
 varying float fq;
+varying float size;
 void vertex() {
 	life = INSTANCE_CUSTOM.y;
 	rnd = fract(float(INSTANCE_ID) * .618);
 	op = VERTEX + rnd * 7.;
 	float n = textureLod(noise_tex, op.xy * .22 + op.zz * .17 + life * .12, 0.).r;
+	size = max(length(MODEL_MATRIX[0].xyz) - 1.2, .01);
 	fq = clamp(length(MODEL_MATRIX[0].xyz) * .45, 1., 3.4);   // big clouds get more folds, not bigger ones
 	float m = textureLod(noise_tex, op.xy * .22 * fq + op.zz * .17 * fq, 0.).r;
 	VERTEX *= 1. + (n - .45) * .62 + (m - .45) * .22;
@@ -26,6 +28,8 @@ void vertex() {
 void fragment() {
 	float n = texture(noise_tex, (op.xy * .30 + op.zz * .21) * mix(1., fq, .7)).r;
 	float n2 = texture(noise_tex, (op.xy * .7 + op.zz * .5) * fq).r;
+	// a big cloud opens up in front of your eyes instead of filling them
+	if (n * .6 + n2 * .4 < 1. - smoothstep(size * .7, size * 2.1, length(VERTEX))) discard;
 	float l = life + (n - .5) * .22;
 	if (n * .65 + n2 * .35 < smoothstep(.45, 1., life) * .95) discard;
 	float lit = band(dot(normalize(wn + (n - .5) * .5), normalize(sun_vec + vec3(0., .4, 0.))), .15, .05);

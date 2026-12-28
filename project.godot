@@ -42,6 +42,7 @@ rock_tex={ "type": "sampler2D", "value": "" }
 holes={ "type": "sampler2D", "value": "" }
 bedmap={ "type": "sampler2D", "value": "" }
 flowmap={ "type": "sampler2D", "value": "" }
+lavamap={ "type": "sampler2D", "value": "" }
 pool_at={ "type": "vec3", "value": Vector3(0, 0, 0) }
 cam_pos={ "type": "vec3", "value": Vector3(0, 0, 0) }
 player_pos={ "type": "vec3", "value": Vector3(0, 0, 0) }

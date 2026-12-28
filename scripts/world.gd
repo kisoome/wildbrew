@@ -41,6 +41,11 @@ var pools := []
 var spots := {}          # named places for people, quests and camps
 var B                    # buildings
 var fire
+var halves                # whatever a blade went through
+var edge = null           # the plane of the blade that is hurting things right now
+var blunt := false        # iron, but a fist
+var loose := []           # where the ground has changed
+var loose_t := 0.0
 var lava_r := 27.0
 var LAVA_Y := 140.0
 var LAVA_P := Vector2.ZERO
@@ -63,6 +68,9 @@ func setup() -> void:
 	B = load("res://scripts/builds.gd").new()
 	add_child(B)
 	B.setup()
+	halves = load("res://scripts/halves.gd").new()
+	add_child(halves)
+	halves.setup()
 	fire = load("res://scripts/fire.gd").new()
 	add_child(fire)
 	fire.setup()
@@ -235,10 +243,10 @@ func plant_id(k: String, p: Vector3, s: float, ry: float, id: int) -> void:
 		add_prop(k, p, s, ry, true, id)
 
 
-func fell_id(id: int, dir: Vector3) -> void:
+func fell_id(id: int, dir: Vector3, cut = null) -> void:
 	var e = by_id(id)
 	if e != null:
-		fell_(e, dir)
+		fell_(e, dir, cut)
 
 
 func vanish_id(id: int) -> void:
@@ -294,12 +302,48 @@ func hurt(p: Vector3, r: float, dmg: float, el: String, push := Vector3.ZERO) ->
 	G.net.op(1, "hurt_", [p, r, dmg, el, push])
 
 
+## a blade: `cut` is the plane it moves in. big ones go through houses too
+func swipe(cut: Vector4, p: Vector3, r: float, dmg: float, push := Vector3.ZERO, big := false, el := "metal") -> void:
+	edge = cut
+	if big:
+		for b in B.list:
+			if b.alive > 0 and b.p.distance_to(p) < b.r + r and absf(Vector3(cut.x, cut.y, cut.z).dot(b.p + Vector3(0, 2, 0)) - cut.w) < b.r:
+				storey(b, cut)
+	hurt(p, r, dmg, el, push)
+	edge = null
+
+
+## a house in two, once per stroke
+func storey(b: Dictionary, cut: Vector4) -> void:
+	if b.alive > 0 and G.now - b.get("cut_at", -9.0) > .7:
+		b["cut_at"] = G.now
+		var was: int = b.alive
+		G.net.op(1, "storey_", [b.n, cut])
+		if b.alive < was:
+			B.settle(b)
+
+
+func storey_(i: int, cut: Vector4) -> void:
+	if i < 0 or i >= B.list.size():
+		return
+	var was: bool = G.net.applying   # both computers take the same pieces off; nobody has to list them
+	G.net.applying = true
+	halves.storey(B.list[i], cut)
+	G.net.applying = was
+
+
+## the way iron goes through a thing when nobody says which
+func _slant(p: Vector3, tall: float) -> Vector4:
+	return halves.plane(p + Vector3(0, tall * randf_range(.25, .6), 0), Vector3(G.to(.5), 1, G.to(.5)))
+
+
 func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 	var told: bool = G.net.applying   # a friend's blast: what it broke is listed separately
 	if el in ["fire", "storm"]:  # fire and thunder set the land alight
 		fire.spark(p, minf(r, 7.0))
 	elif el in ["water", "ice"]:
 		fire.douse(p, r + 1.0)
+	halves.hurt(p, r, dmg, push)
 	for e in near(p, r):
 		if e.has("solid") or absf(e.p.y - p.y) > r + 7.0 * e.s:
 			continue
@@ -313,7 +357,7 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 		if e.hp <= 0 and told:
 			e.hp = 1.0
 		elif e.hp <= 0:
-			fell(e, (e.p - p + push).normalized())
+			fell(e, (e.p - p + push).normalized(), edge if edge != null or el != "metal" or blunt else _slant(e.p, G.prop_aabb(e.k).end.y * e.s))
 	for c in chests:
 		if not told and c.on and c.p.distance_to(p) < r and dmg > 25:
 			open_chest(c)
@@ -397,19 +441,23 @@ func vanish_(e: Dictionary) -> void:
 	upd(e)
 
 
-func fell(e: Dictionary, dir: Vector3) -> void:
+func fell(e: Dictionary, dir: Vector3, cut = null) -> void:
 	if e.on and not e.has("solid"):
-		G.net.note(1, "fell_id", [e.id, dir], not G.net.applying)
-		fell_(e, dir)
+		G.net.note(1, "fell_id", [e.id, dir, cut], not G.net.applying)
+		fell_(e, dir, cut)
 
 
-func fell_(e: Dictionary, dir: Vector3) -> void:
+func fell_(e: Dictionary, dir: Vector3, cut = null) -> void:
 	if not e.on:
 		return
 	var ch: float = e.get("ch", 0.0)
 	vanish_(e)
 	var trunk: bool = fire.woody(e.k) and TREE[e.k][4] == 1 or e.k in ["tree_ash", "cactus", "totem", "tree_ancient"]
 	var dark := Color.WHITE.lerp(Color(.10, .08, .09), ch)
+	if cut is Vector4 and halves.prop(e, cut, dir):
+		Sfx.at("treefall" if trunk else "slash", e.p, -4, 1.0 if trunk else 1.4)
+		_loot(e, trunk, ch)
+		return
 	if trunk:
 		var n := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
@@ -442,21 +490,11 @@ func fell_(e: Dictionary, dir: Vector3) -> void:
 			Sfx.at("boom_s", mid, -8, .7)
 			scatter("p_beam", e.p + Vector3(0, .6, 0) + dir.normalized() * tall * .3, 5, 4.0, dir * 3.0, e.s, dark)
 			n.queue_free())
-		if ch < .5 and G.player and G.player.global_position.distance_to(e.p) < 90:
-			if randf() < .6:
-				drop("heartwood", e.p + Vector3(0, 1, 0))
-			if randf() < .22:
-				drop(["oakheart", "honeycomb", "goldleaf"].pick_random() if e.k != "cactus" else "cactusfruit", e.p + Vector3(0, 1, 0))
 	elif fire.woody(e.k) or e.k == "cactus_b":
 		G.fx.burst(e.p + Vector3(0, .5, 0), "nature", 18, 4.0, .28, .9, 2)
 		if e.k in ["barrel", "crate", "fence", "sign", "log", "stump", "boat"]:
 			scatter("p_beam", e.p + Vector3(0, .5, 0), 5, 4.0, dir * 3.0, .7, dark)
 			Sfx.at("bones", e.p, 2, .7)
-			if e.k in ["log", "stump"]:
-				drop("heartwood", e.p + Vector3(0, 1, 0))
-			elif e.k in ["barrel", "crate"] and randf() < .5:
-				if randf() < .5: drop_gold(randi_range(4, 12), e.p + Vector3(0, .6, 0))
-				else: drop(rare_ing(-.1), e.p + Vector3(0, .8, 0))
 	else:
 		Sfx.at("rubble", e.p, 2)
 		var big: bool = e.k.begins_with("redrock") or e.k.begins_with("crag") or e.k in ["menhir", "obelisk", "statue", "pillar", "basalt", "colossus", "colossus_hand", "dragon_skull", "dragon_rib", "moon_gate", "seal_door", "orrery", "fountain", "owl", "knight", "mush_house", "beast_tent"]
@@ -464,8 +502,24 @@ func fell_(e: Dictionary, dir: Vector3) -> void:
 		var col: Color = Color("b85a48") if e.k.begins_with("redrock") else (Color(.5, .9, 1.5) if ice else (Color(.4, .36, .42) if e.k == "basalt" else Color.WHITE))
 		scatter("p_stone0", e.p + Vector3(0, 1.5 if big else .5, 0), 22 if big else 8, 8.0 if big else 5.0, dir * 4, 2.0 if big else .8, col)
 		G.fx.dust(e.p + Vector3(0, 1, 0), 3.6 if big else 1.6)
-		if randf() < .4:
-			drop("frostfern" if ice else ["rumblestone", "rumblestone", "stormquartz", "ironroot"].pick_random(), e.p + Vector3(0, 1, 0))
+	_loot(e, trunk, ch)
+
+
+func _loot(e: Dictionary, trunk: bool, ch: float) -> void:
+	if trunk:
+		if ch < .5 and G.player and G.player.global_position.distance_to(e.p) < 90:
+			if randf() < .6:
+				drop("heartwood", e.p + Vector3(0, 1, 0))
+			if randf() < .22:
+				drop(["oakheart", "honeycomb", "goldleaf"].pick_random() if e.k != "cactus" else "cactusfruit", e.p + Vector3(0, 1, 0))
+	elif fire.woody(e.k) or e.k == "cactus_b":
+		if e.k in ["log", "stump"]:
+			drop("heartwood", e.p + Vector3(0, 1, 0))
+		elif e.k in ["barrel", "crate"] and randf() < .5:
+			if randf() < .5: drop_gold(randi_range(4, 12), e.p + Vector3(0, .6, 0))
+			else: drop(rare_ing(-.1), e.p + Vector3(0, .8, 0))
+	elif randf() < .4:
+		drop("frostfern" if e.k == "icerock" else ["rumblestone", "rumblestone", "stormquartz", "ironroot"].pick_random(), e.p + Vector3(0, 1, 0))
 
 
 func regrow(e: Dictionary, show := true) -> void:
@@ -475,6 +529,7 @@ func regrow(e: Dictionary, show := true) -> void:
 
 func regrow_(e: Dictionary, show := true) -> void:
 	e.on = true
+	halves.gone(e.id, show)
 	e.erase("burn")
 	e["ch"] = 0.0
 	e["em"] = 0.0
@@ -548,6 +603,7 @@ func _sow() -> void:
 func plant(id: String, p: Vector3, rng: RandomNumberGenerator) -> void:
 	var g: Array = GROW[id]
 	var h := 0.0
+	var tr = null
 	var ry := rng.randf() * TAU
 	if g[2] == "tree":  # hives hang on real trunks
 		var best = null
@@ -558,20 +614,103 @@ func plant(id: String, p: Vector3, rng: RandomNumberGenerator) -> void:
 			return
 		p = best.p + Vector3(cos(ry), 0, sin(ry)) * (best.r * .55 + .12)
 		h = 1.75
+		tr = best
 	else:
 		for e in near(p, .7):
 			if e.r > 0:
 				p += Vector3(cos(ry), 0, sin(ry)) * (e.r + 1.2)
 				p.y = G.terrain.h(p.x, p.z)
-	var it := {"id": id, "p": p, "h": h, "ry": ry, "on": true, "re": 0.0, "n": null, "c": Vector2i(int(floor(p.x / 32.0)), int(floor(p.z / 32.0)))}
+	var it := {"id": id, "u": wild.size(), "p": p, "h": h, "ry": ry, "on": true, "re": 0.0, "n": null, "y0": p.y, "tr": tr, "h0": h, "c": Vector2i(int(floor(p.x / 32.0)), int(floor(p.z / 32.0)))}
 	wild.append(it)
 	if not wgrid.has(it.c):
 		wgrid[it.c] = []
 	wgrid[it.c].append(it)
 
 
+## where a growing thing belongs, as the land is now
+func _foot(it: Dictionary) -> void:
+	if it.tr != null and it.tr.on:
+		it.h = it.h0
+		it.p.y = it.y0
+		return
+	it.h = 0.0
+	var y: float = G.terrain.h(it.p.x, it.p.z)
+	it.p.y = maxf(y, G.terrain.pond(it.p.x, it.p.z)) if y < it.y0 - .3 else y
+
+
+## what it stood on is gone: down it goes
+func _come_down(it: Dictionary) -> void:
+	var y0: float = it.p.y + it.h
+	_foot(it)
+	var y1: float = it.p.y + it.h
+	var node: Node3D = it.n
+	var land := func():
+		if is_instance_valid(node) and it.n == node and it.on:
+			node.queue_free()
+			it.n = _wild_node(it)
+			shown[it.u] = it
+	if y1 > y0 - .2:
+		land.call()
+		return
+	var tw := node.create_tween()
+	tw.tween_property(node, "position:y", y1, sqrt((y0 - y1) / 11.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(land)
+
+
+## the ground changed here. Whatever rested on it is looked at in a moment
+func stirred(rc: Rect2i) -> void:
+	for q in loose:
+		if q.encloses(rc):
+			return
+	loose.append(rc)
+
+
+func _unfloat() -> void:
+	var l := loose
+	loose = []
+	var H: int = G.terrain.H
+	var inside := func(p: Vector3) -> bool:
+		for rc in l:
+			if rc.has_point(Vector2i(int(p.x) + H, int(p.z) + H)):
+				return true
+		return false
+	if l.size() > 0:
+		for it in shown.values():
+			if it.n != null and it.on and inside.call(it.p):
+				_come_down(it)
+		for c in chests:
+			if c.ground and inside.call(c.p):
+				var y: float = G.terrain.under(c.p.x, c.p.z, c.p.y + .3)
+				var fall: float = c.p.y - y
+				c.p.y = y
+				if fall > .2:
+					var tw := create_tween()
+					tw.tween_property(c.n, "position:y", y, sqrt(fall / 11.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				elif fall < -.05:
+					c.n.position.y = y
+		halves.stir(inside)
+		if not G.net.client:   # trees and rocks as well
+			for b in B.list:   # a house whose hill has left
+				if b.alive > 0 and inside.call(b.p) and B.sunk(b):
+					B.settle(b)
+			var n := 0
+			for rc in l:
+				var m := Vector3(rc.position.x + rc.size.x * .5 - H, 0, rc.position.y + rc.size.y * .5 - H)
+				for e in near(m, maxf(rc.size.x, rc.size.y) * .75 + 1.0):
+					if not e.has("solid") and G.terrain.h(e.p.x, e.p.z) < e.p.y - 1.5:
+						n += 1
+						if n < 9:
+							fell(e, Vector3(G.to(1), 0, G.to(1)))
+						else:
+							vanish(e)
+	for it in shown.values():   # a hive whose tree fell
+		if it.n != null and it.on and it.h > 0 and it.tr != null and not it.tr.on:
+			_come_down(it)
+
+
 func _wild_node(it: Dictionary) -> Node3D:
 	var g: Array = GROW[it.id]
+	_foot(it)
 	var n := Node3D.new()
 	add_child(n)
 	n.position = it.p + Vector3(0, it.h, 0)
@@ -669,7 +808,7 @@ func pluck(it: Dictionary) -> void:
 				node.queue_free()
 				if it.n == node:
 					it.n = null
-					shown.erase(it))
+					shown.erase(it.u))
 	var n := 1 + (1 if randf() < G.stats.luck * .08 else 0)
 	if GROW[it.id][0] >= 3:
 		n += 1 if randf() < .5 else 0
@@ -690,15 +829,15 @@ func _wild_tick() -> void:
 					it.on = true
 				if it.on and it.n == null and it.p.distance_to(p) < 80 and made < 5:
 					it.n = _wild_node(it)
-					shown[it] = true
+					shown[it.u] = it
 					made += 1
-	for it in shown.keys():
+	for it in shown.values():
 		if it.n == null:
-			shown.erase(it)
+			shown.erase(it.u)
 		elif it.p.distance_to(p) > 95:
 			it.n.queue_free()
 			it.n = null
-			shown.erase(it)
+			shown.erase(it.u)
 	if G.player.has_side("vortex"):  # a vortex brew does the picking for you
 		var it = pickable(G.player.global_position, 7.0)
 		if it:
@@ -732,7 +871,7 @@ func add_chest(p: Vector3, tier: int) -> void:
 	for c in l.get_children():
 		c.position += Vector3(0, -.48, .28)
 	n.add_child(l)
-	chests.append({"n": n, "lid": l, "p": p, "tier": tier, "on": true})
+	chests.append({"n": n, "lid": l, "p": p, "tier": tier, "on": true, "ground": absf(p.y - G.terrain.h(p.x, p.z)) < .6})
 
 
 func open_chest(c: Dictionary) -> void:
@@ -791,6 +930,15 @@ func _items(dt: float) -> void:
 			it.n.scale = Vector3.ONE * (1.0 if it.id == "gold" else 1.6)
 			it.n.rotation = Vector3(G.to(.3), randf() * TAU, G.to(.3))
 		it.t += dt
+		if it.v == Vector3.ZERO and not it.pull:   # still something under it?
+			it["ck"] = it.get("ck", randf() * .2) - dt
+			if it.ck < 0:
+				it.ck = .2
+				var y: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y + .3), G.terrain.pond(it.p.x, it.p.z))
+				if it.p.y > y + .12:
+					it.v.y = -.01
+				elif it.p.y < y:
+					it.p.y = y
 		if it.v != Vector3.ZERO:
 			it.v.y -= 20.0 * dt
 			it.p += it.v * dt
@@ -830,6 +978,10 @@ func _process(dt: float) -> void:
 	if wild_t < 0:
 		wild_t = .12
 		_wild_tick()
+	loose_t -= get_process_delta_time()
+	if loose_t < 0:
+		loose_t = .25
+		_unfloat()
 	if beacon:
 		beacon.rotation.y = G.now * .5
 		var sm: StandardMaterial3D = beacon.get_meta("beam")
@@ -847,14 +999,21 @@ func _process(dt: float) -> void:
 		merchant.scale = Vector3(1.25, 1.25 + sin(G.now * 2.4) * .03, 1.25)
 
 
-## which lava lake p is touching, if any: [centre x, centre z, radius, surface height]
+## the lava p is standing in, if any: [x, z, 1, surface height]. The way out is away from x, z
 func lava_at(p: Vector3):
-	if absf(p.x - LAVA_P.x) > 170 or absf(p.z - LAVA_P.y) > 180:
+	var T = G.terrain
+	var y: float = T.lava.level(p.x, p.z)
+	if y < -90 or p.y > y - .06 or p.y < y - 14.0:
 		return null
-	for q in pools:
-		if p.y < q[3] and p.y > q[3] - 9 and Vector2(p.x - q[0], p.z - q[1]).length() < q[2] * .94:
-			return q
-	return null
+	if T.caves.top.size() > 0 and T.pond(p.x, p.z) > y:
+		return null
+	var out := T.normal(p.x, p.z) as Vector3
+	for r in [1.5, 3.0, 5.0, 8.0, 13.0, 20.0, 30.0]:
+		for i in 8:
+			var d := Vector3(cos(i * PI / 4), 0, sin(i * PI / 4))
+			if T.lava.level(p.x + d.x * r, p.z + d.z * r) < -90:
+				return [p.x - d.x, p.z - d.z, 1.0, y]
+	return [p.x - out.x, p.z - out.z, 1.0, y]
 
 
 func crater(up: float) -> Vector3:

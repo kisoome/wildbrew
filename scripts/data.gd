@@ -151,7 +151,7 @@ var LEG := {
 	"dragon": ["Old Flame", "dragonscale phoenixplume impwing", 90, 35, "fire", "An ancient dragon owes you one strafing run.", "Scale, plume and wing: three kinds of sky-fire."],
 	"dance": ["Compulsory Disco", "jestercap sunpetal moonflower", 40, 16, "arcane", "No one may stop dancing.", "A jester between the sun and the moon."],
 	"cheese": ["Dairy Tempest", "mooncheese cloudpuff jestercap", 45, 14, "light", "It's raining gouda.", "Cheese in a cloud. Seriously."],
-	"cleave": ["Sever", "ironroot skyfeather voidpearl", 60, 14, "metal", "Hold and draw a line in the air, then let go: the world comes apart along it. Close the shape to cut a piece right out.", "Iron, swift feather, heavy pearl. One clean stroke."],
+	"cleave": ["Sever", "ironroot skyfeather voidpearl", 60, 14, "metal", "Hold and draw a line across your view, then let go: everything behind it comes apart along it. Close the shape to cut a piece right out. Drawn sideways across a mountain, it takes the top off, and if the cut is slanted the top slides away.", "Iron, swift feather, heavy pearl. One clean stroke."],
 	"moon": ["Moonfall", "mooncheese starshard voidpearl", 100, 40, "light", "Pulls the actual moon out of the sky. It grows back.", "Cheese of the moon, a star, and enough gravity."],
 	"lance": ["Heaven's Needle", "sunpetal starshard stormquartz", 70, 18, "light", "A gate opens above the clouds and the light comes through. Steer it.", "Sun, star and storm in a straight line."],
 	"keep": ["Instant Keep", "rumblestone ironroot oakheart", 35, 14, "earth", "Raises a ring of stone around you.", "Rock, iron, oak: things castles are made of."],

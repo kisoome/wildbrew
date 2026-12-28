@@ -86,6 +86,7 @@ func take(a: Array) -> void:
 	if d and not dead:
 		die()
 	elif dead and not d:
+		mend()
 		dead = false
 		die_t = 0
 		mdl.rotation.x = 0
@@ -193,10 +194,17 @@ func die() -> void:
 	dead = true
 	die_t = 0.0
 	mg.stop_beam()
-	G.fx.boom(mid(), 2.0, "arcane")
+	get_tree().create_timer(.15, false).timeout.connect(_puff)   # by then we know what did it
 	Sfx.at("hurt", mid(), 4, .6)
 	drop_v = Vector3(G.to(2), 5.0, G.to(2)) + nv * .3
 	vel = nv * .5
+	if cut != null:   # that word came before the fall did
+		split(cut)
+
+
+func _puff() -> void:
+	if dead and not cut_:
+		G.fx.boom(mid(), 2.0, "arcane")
 
 
 func _camera(_dt: float) -> void:

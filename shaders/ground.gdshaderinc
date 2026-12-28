@@ -1,6 +1,23 @@
 varying vec3 wp;
 varying float hewn;      // cut by a spell, whatever the paint says
-#ifdef CAVE
+#ifdef SLAB
+// a piece of mountain on the move. It keeps the look of the place it was cut from until it has a new one
+uniform vec3 org;
+uniform float moved = 0.;
+uniform float only = 0.;     // nothing but the glowing line of the cut
+uniform float glow : hint_range(0., 2.) = 0.;
+varying vec3 rp;
+varying vec3 nl;
+varying float hp;    // height over the cut it was made by
+void vertex() {
+	wp = VERTEX + org;
+	rp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	nl = NORMAL;
+	hewn = COLOR.r;
+	hp = UV.x;
+	if (only > .5) VERTEX += NORMAL * .12;
+}
+#elif defined(CAVE)
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	hewn = COLOR.r;
@@ -15,22 +32,61 @@ void vertex() {
 	NORMAL = land_n(w.xz, 1.);
 }
 #endif
+#ifndef SLAB
+// where a blade went through and nothing slid: a stroke on a screen, carried outwards from the eye (line.gd)
+uniform vec4 seam_a[24];     // the eye, and w while it still glows
+uniform vec4 seam_n[24];     // across it, and how far it bends at most
+uniform vec4 seam_c[24];     // its middle, and half its angle
+uniform vec4 seam_d[24];     // middle and reach on the map, and how far from the eye it starts
+uniform float seam_k[24];
+uniform sampler2D seam_t : filter_linear, repeat_disable;
+uniform vec4 unmade = vec4(0., 0., 0., -1.);
+// how far q is from the middle of cut i, straight across it. u: where along it, from -1 to 1
+float slit(int i, vec3 q, out float u) {
+	vec3 sd = q - seam_a[i].xyz;
+	float sx = dot(sd, seam_c[i].xyz);
+	float sy = dot(sd, cross(seam_n[i].xyz, seam_c[i].xyz));
+	u = atan(sy, sx) / seam_c[i].w;
+	vec2 off = textureLod(seam_t, vec2(((clamp(u, -1., 1.) * .5 + .5) * 32. + .5) / 33., (float(i) + .5) / 24.), 0.).rg;
+	return dot(sd, seam_n[i].xyz) - length(vec2(sx, sy)) * off.r - off.g;
+}
+uniform int seams = 0;
+#endif
 void fragment() {
-#ifdef CAVE
+#ifdef SLAB
+	if (only > .5 && (glow < .03 || hewn > .02 || hp > .25 + length(rp - cam_pos) * .006)) discard;
+	vec3 n = normalize(nl);
+	if (hewn > .02) {   // a fresh face: flat
+		vec3 nr = normalize(cross(dFdy(rp), dFdx(rp)));
+		n = transpose(mat3(MODEL_MATRIX)) * (dot(nr, cam_pos - rp) < 0. ? -nr : nr);
+	}
+#elif defined(CAVE)
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz);
 #else
 	if (texelFetch(holes, ivec2((wp.xz + WS * .5) / 16.), 0).r > .5) discard;   // drawn by caves.gd instead
 	vec3 n = land_n(wp.xz, .8);
 #endif
+	vec3 bare_n = n;
 	vec2 u = wuv(wp.xz);
 	vec4 g = texture(cmap, u);
 	vec4 p = texture(pmap, u);
+#ifdef SLAB
+	p = vec4(0.);
+	g = mix(g, texture(cmap, wuv(rp.xz)), moved);
+#endif
 	p.b = max(p.b * (1. - .9 * step(.02, hewn) * step(hewn, .5)), smoothstep(.25, .6, hewn));
 	vec3 cliff = texture(kmap, u).rgb;
+#ifdef SLAB
+	cliff = mix(cliff, texture(kmap, wuv(rp.xz)).rgb, moved);
+#endif
 	float n1 = texture(noise_tex, wp.xz * .013).r;
 	float n2 = texture(noise_tex, wp.xz * .09).r;
 	float n3 = texture(noise_tex, wp.xz * .33 + wp.y * .1).r;
+#ifdef SLAB
+	float dist = length(rp - cam_pos);
+#else
 	float dist = length(wp - cam_pos);
+#endif
 	float far = smoothstep(50., 170., dist);
 	float mes = (1. - smoothstep(.40, .52, cliff.g / max(cliff.r, .01))) * step(.3, cliff.r);   // the striped mesa
 	float dune = smoothstep(.40, .50, cliff.g / max(cliff.r, .01)) * smoothstep(.30, .45, cliff.r - cliff.b);
@@ -101,6 +157,52 @@ void fragment() {
 	float fr = p.g + (n2 - .5) * .55 * step(.02, p.g);
 	float sp = band(n3, .60, .02);
 	c = mix(c, mix(vec3(.38, .60, .84), vec3(.66, .80, .93), max(sp, band(fr, .75, .05))), band(fr, .36, .04));
+#ifdef SLAB
+	n = normalize(mat3(MODEL_MATRIX) * n);
+#else
+	float hot = 0.;
+	int many = IN_SHADOW_PASS || distance(wp, unmade.xyz) < unmade.w ? 0 : seams;
+	for (int i = 0; i < many; i++) {
+		vec3 sd = wp - seam_a[i].xyz;
+		vec3 pn = seam_n[i].xyz;
+		if (abs(dot(sd, pn)) > seam_n[i].w * length(sd) * 1.1 + seam_k[i] + .8 + dist * .004) continue;
+		vec4 sq = seam_d[i];
+		float ahead = dot(sd, seam_c[i].xyz) - sq.w;
+		if (ahead < 0. || distance(wp.xz, sq.xy) > sq.z) continue;
+		float su;
+		float gap = slit(i, wp, su);
+		if (abs(gap) > .5 + dist * .0036) continue;   // nothing of it reaches any further
+		float s_;
+		pn = normalize(vec3(slit(i, wp + vec3(.6, 0., 0.), s_), slit(i, wp + vec3(0., .6, 0.), s_), slit(i, wp + vec3(0., 0., .6), s_)) - gap);   // with every bend in it
+		float lean = length(cross(pn, bare_n));
+		if (abs(su) > 1. || lean < .12) continue;   // along the cut there is no line to see
+		float wide = (.06 + dist * .0024) * smoothstep(0., .05, 1. - abs(su)) * smoothstep(0., 9., ahead) * smoothstep(.12, .24, lean);
+		float rim = (abs(gap) - wide) / lean;
+		if (rim < 0.) {   // a gap with two walls, as deep as the blade went. You look in, and where it comes out again you look through
+			vec3 rd = normalize(wp - cam_pos);
+			float su2;
+			float go = (slit(i, wp + rd * 1.5, su2) - gap) / 1.5;
+			float deep = abs(go) < .0004 ? 400. : min((wide * sign(go) - gap) / go, 400.);
+			bool in_ = false;   // what is drawn lies a little before or behind the real land: first into it, only then out of it
+			for (int k = 1; k <= 14; k++) {
+				vec3 q = wp + rd * deep * pow(float(k) / 14., 1.8);
+				float under = land(q.xz) - q.y;
+				if (under > .4) in_ = true;
+				else if (in_ && under < -.3) {
+					slit(i, q, su2);
+					if (abs(su2) < 1.) discard;
+					break;
+				}
+			}
+			c = torn * mix(.05, .62, exp(-deep * .30));
+			n = -sign(go) * pn;
+		} else {
+			c *= mix(1., .45, 1. - smoothstep(0., .05 + dist * .0012, rim));
+			c = mix(c, c * 1.4 + .03, (1. - smoothstep(.0, .10 + dist * .0012, abs(rim - .12 - dist * .0016))) * step(gap, 0.) * .5);   // the lower lip catches the light
+		}
+		hot = max(hot, seam_a[i].w * (1. - smoothstep(0., .25 + dist * .002, max(rim, 0.))));
+	}
+#endif
 	ALBEDO = c;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.)).xyz);
 	vec3 amb = mix(vec3(.40, .43, .66), vec3(.22, .25, .52), night);
@@ -110,5 +212,11 @@ void fragment() {
 	float th = abs(texture(noise_tex, wp.xz * .045 + vec2(.17, .43)).r - .5) + abs(n2 - .5) * .12;
 	EMISSION += vec3(.62, .10, .72) * bl * (1. - smoothstep(.008, .020, th)) * (.65 + .35 * sin(fx_time * 1.4 + n1 * 22.));
 	EMISSION += (vec3(.55, .07, .02) * (warm - hotv) + vec3(1.25, .50, .09) * hotv) * (.85 + .3 * sin(fx_time * 1.3 + n1 * 30.));
+#ifdef SLAB
+	EMISSION += vec3(1.5, 1.9, 2.9) * glow * (1. - smoothstep(.0, .25 + dist * .006, hp));
+#endif
+#ifndef SLAB
+	EMISSION += vec3(1.5, 1.9, 2.9) * hot;
+#endif
 	ROUGHNESS = 1.;
 }

@@ -4,26 +4,41 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(set = 0, binding = 0) uniform sampler2D bed;
 layout(set = 0, binding = 1) uniform sampler2D paint;
-layout(set = 0, binding = 2) uniform sampler2D first;            // the land as it was made: below zero there is a river or the sea
+layout(set = 0, binding = 2) uniform sampler2D first;            // water: the land as it was made, below zero there is a river or the sea. Lava: how high it stands where it wells up
+layout(set = 0, binding = 6) uniform sampler2D other;            // how deep the other one is here
+layout(set = 0, binding = 7) uniform sampler2D made;             // the land as it was made
 layout(set = 0, binding = 3, r32f) uniform image2D deep;
 layout(set = 0, binding = 4, rgba16f) uniform image2D pipe;      // right, left, down, up
 layout(set = 0, binding = 5, rgba16f) uniform image2D flow; // speed x, speed z, foam, depth
 layout(push_constant, std430) uniform P {
 	ivec2 org; ivec2 size;
-	int mode; float dt; float time; float pad;
+	int mode; float dt; float time; float hot;      // hot: this is lava. Thick, slow, and it cools
 	vec4 p;      // x, z, radius, amount
 	vec4 v;      // push x, push z, push outwards, 0
 };
 const float G = 16.0;
 float D(ivec2 c) { return imageLoad(deep, c).r; }
 float B(ivec2 c) { return texelFetch(bed, c, 0).r; }
+bool ice(ivec2 c) { return hot < .5 && texelFetch(paint, c, 0).g > .4; }
+// is there a spring here, and how high does it stand?
+bool spring(ivec2 c, out float top) {
+	float s = texelFetch(first, c, 0).r;
+	top = hot > .5 ? s : 0.;
+	return hot > .5 ? s > -900. : s < 0.;
+}
 bool in_(ivec2 c) { return all(greaterThanEqual(c, org)) && all(lessThan(c, org + size)); }
 
 float run(float old, ivec2 n, float b, float d) {
-	if (!in_(n) || texelFetch(paint, n, 0).g > .4) return 0.;
+	if (!in_(n) || ice(n)) return 0.;
 	float bn = B(n), dn = D(n);
 	float dh = clamp((b + d) - (bn + dn), -5., 5.);
 	float a = clamp(max(b + d, bn + dn) - max(b, bn), 0., 7.);     // how much of the pipe is under water
+	if (hot > .5) {   // a thin sheet of it sticks where it is, a thick one creeps
+		float hold = .13 * (1. - smoothstep(.10, .60, a));
+		dh = sign(dh) * max(abs(dh) - hold, 0.);
+		float h = old * mix(.62, .92, smoothstep(.1, 1.4, a)) + dt * G * dh * a;
+		return a < .03 ? 0. : clamp(h, 0., a * 5.);
+	}
 	float f = old * mix(.94, .9975, smoothstep(.05, 1.2, a)) + dt * G * dh * a;
 	return a < .004 ? 0. : clamp(f, 0., a * 14.);
 }
@@ -33,7 +48,7 @@ void main() {
 	if (!in_(c)) return;
 	if (mode == 1) {           // what wants to go where
 		float d = D(c), b = B(c);
-		if (texelFetch(paint, c, 0).g > .4) { imageStore(pipe, c, vec4(0.)); return; }
+		if (ice(c)) { imageStore(pipe, c, vec4(0.)); return; }
 		vec4 f = imageLoad(pipe, c);
 		f = vec4(run(f.x, c + ivec2(1, 0), b, d), run(f.y, c - ivec2(1, 0), b, d), run(f.z, c + ivec2(0, 1), b, d), run(f.w, c - ivec2(0, 1), b, d));
 		float o = (f.x + f.y + f.z + f.w) * dt;
@@ -48,15 +63,20 @@ void main() {
 		float w = in_(c + ivec2(0, 1)) ? imageLoad(pipe, c + ivec2(0, 1)).w : 0.;
 		float was = d;
 		d = max(0., d + dt * (l + r + u + w - f.x - f.y - f.z - f.w));
-		if (texelFetch(first, c, 0).r < 0.) {       // rivers and the sea never run dry, and swallow what comes back
-			float t = max(0., -B(c));
-			d = mix(d, t, 1. - exp(-dt * (d < t ? 5. : .55)));
+		float top, dug = texelFetch(made, c, 0).r - B(c);
+		if (spring(c, top)) {       // rivers and the sea never run dry, and swallow what comes back. Lava wells up again, slowly
+			float t = max(0., top - B(c));
+			if (hot > .5) d += clamp((t - d) * .8, -.25, .30) * dt;
+			else d = mix(d, t, 1. - exp(-dt * (d < t ? 5. : .55)));
+		} else if (hot > .5) {
+			d = max(d - dt * (dug < .7 ? .014 : .003), 0.);      // it cools and is gone
 		} else {
-			float dug = texelFetch(first, c, 0).r - B(c);
 			if (dug < .7) d -= dt * .055;                     // a meadow drinks what lands on it. A hole keeps it
 			else if (d < .2) d -= dt * .02;
 			d = max(d, 0.);
 		}
+		float o = texelFetch(other, c, 0).r;
+		if (o > .02) d = max(0., d - dt * (hot > .5 ? .5 : 1.6) * min(1., o * 3.));      // where the two meet both go up in steam
 		vec2 s = vec2(l - f.y + f.x - r, u - f.w + f.z - w) * .5 / max(.5 * (d + was), .12);
 		s = clamp(s, vec2(-16.), vec2(16.));
 		float foam = smoothstep(2.2, 10., length(s)) * smoothstep(.0, .12, d);
@@ -64,11 +84,11 @@ void main() {
 		imageStore(flow, c, vec4(s, foam, d));
 	} else if (mode == 5) {    // deep water is thick: neighbours even out, so it swells instead of bristling
 		float d = imageLoad(flow, c).a, b = B(c);
-		if (d < .25 || texelFetch(paint, c, 0).g > .4) return;
+		if (d < .25 || ice(c)) return;
 		float s = 0.;
 		for (int i = 0; i < 4; i++) {
 			ivec2 n = c + ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1))[i];
-			if (!in_(n) || texelFetch(paint, n, 0).g > .4) continue;
+			if (!in_(n) || ice(n)) continue;
 			float dn = imageLoad(flow, n).a;
 			if (dn > .25) s += clamp((B(n) + dn) - (b + d), -1.5, 1.5) * smoothstep(.25, 1., min(d, dn));
 		}
@@ -85,7 +105,8 @@ void main() {
 	} else {                   // as it was in the beginning
 		vec2 q = vec2(c) - p.xy;
 		float k = p.z > 9000. ? 1. : p.w * clamp((1. - length(q) / p.z) * 3., 0., 1.);
-		float d = mix(D(c), max(0., -texelFetch(first, c, 0).r), k);
+		float top;
+		float d = mix(D(c), spring(c, top) ? max(0., top - texelFetch(made, c, 0).r) : 0., k);
 		imageStore(deep, c, vec4(d, 0., 0., 0.));
 		imageStore(pipe, c, imageLoad(pipe, c) * (1. - k));
 		imageStore(flow, c, vec4(0., 0., 0., d));

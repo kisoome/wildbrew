@@ -14,9 +14,11 @@ class Land:
 	func open(p: Vector3) -> float: return G.terrain.open(p)
 	func roofed(p: Vector3) -> bool: return G.terrain.roofed(p)
 	func pond(x: float, z: float) -> float: return G.terrain.pond(x, z)
-	func pour(_p, _r, _a, _v := Vector3.ZERO, _o := 0.0) -> void: pass
+	func pour(_p, _r, _a, _v := Vector3.ZERO, _o := 0.0, _h := false) -> void: pass
 	func bore(_a, _b, _r, _s, _n := 0.0) -> void: pass
 	func cut(_a, _b, _w, _v, _s, _d := 0) -> void: pass
+	func slice(_o, _p, _g, _f, _r := 0.0, _v := Vector2.ZERO, _n := false, _b = null, _a := false): return -1 if _n else null
+	func slit(_a, _m) -> void: pass
 	func at(p: Vector3) -> Vector3: return G.terrain.at(p)
 	func surf(p: Vector3) -> Vector3: return G.terrain.surf(p)
 	func normal(x: float, z: float, y := 1e9) -> Vector3: return G.terrain.normal(x, z, y)
@@ -68,7 +70,14 @@ class Things:
 	func rebuild(_p, _r) -> void: pass
 	func vanish(_e) -> void: pass
 	func wipe(_p, _a, _b, _d := Vector3.ZERO, _c := -1.0) -> void: pass
-	func fell(_e, _d) -> void: pass
+	var edge = null
+	var blunt := false
+	var halves: Node3D:
+		get:
+			return G.world.halves
+	func fell(_e, _d, _c = null) -> void: pass
+	func swipe(_c, _p, _r, _d, _q := Vector3.ZERO, _b := false, _e := "") -> void: pass
+	func storey(_b, _c) -> void: pass
 	func regrow(_e, _s := true) -> void: pass
 	func ignite(_e) -> void: pass
 	func drop(_i, _p) -> void: pass

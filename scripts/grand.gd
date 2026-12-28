@@ -1,11 +1,11 @@
 extends "res://scripts/legends.gd"
 ## The spectacular half of the legends: sky, sea, storms, drawn lines and things that wake up.
 const SELF := ["fly", "titan", "giant", "haste", "invis", "phoenix", "mist", "blink", "timestop", "rewind", "turnsky", "clones", "keep", "moon", "feather", "rainbow", "cleave", "tidebind", "stonecall", "telek", "nuke", "supernova", "zeus", "shrine", "kame", "sparrow", "punch", "flurry", "blackhole", "furnace", "hollow"]
+const Line := preload("res://scripts/line.gd")
 var free := false        # the last cast was only the first half of a spell
 var rb = null            # first end of a rainbow, waiting for the second
 var rb_n: Node3D
 var roads := []
-var ink := []            # the cut being drawn
 var ink_n: MeshInstance3D
 var moon_busy := false
 
@@ -168,6 +168,12 @@ func _lance(_f: Vector3, aim: Vector3) -> void:
 ## the moon that hangs in the sky is the one that comes down
 func _moon(_f: Vector3, aim: Vector3) -> void:
 	var sky = G.main.sky
+	if sky.moon_dead or sky.mt > 0:
+		_toast("There is no moon left to pull down. Unmake the Hour would bring it back", Color("c8d4ff"))
+		if not ghost:
+			Sfx.ui("deny", -8)
+		free = true
+		return
 	if moon_busy:
 		_toast("The moon is already on its way", Color("c8d4ff"))
 		free = true
@@ -266,7 +272,8 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 		if randf() < .3:
 			G.fx.burst(n.global_position - Vector3(0, 12, 0), "light", 6, 5, .5, 1.0)
 	n.queue_free()
-	sky.moon_gone = 0.0
+	if not sky.moon_dead:
+		sky.moon_gone = 0.0
 	moon_busy = false
 
 
@@ -537,35 +544,229 @@ func _tsunami(from: Vector3, aim: Vector3) -> void:
 # ------------------------------------------------------------ drawn and built lines
 func _cleave(_f: Vector3, _aim: Vector3) -> void:
 	if _keep_hold("cleave"):
-		ink = []
 		_slowmo(.16)
 		_mood(Color(.3, .36, .5), .6, 5)
 		_snd("time", -4, 1.6)
 		_toast("Keep holding and draw the cut. Let go to slice", Color("d8e4ff"))
-		ink_n = G.fx.mi(ImmediateMesh.new(), G.fx.swirl_mat([Color(2.4, 2.4, 2.4), Color("c8dcff"), Color("7a9aff")], {"rep": Vector2(1, 1), "scroll": Vector2(.4, .2), "cut": .12, "fade_a": .0, "fade_b": .0, "power": 2.6}))
+		ink_n = Pin.new()
+		ink_n.who = own
+		ink_n.mesh = ImmediateMesh.new()
+		ink_n.material_override = G.fx.swirl_mat([Color(2.4, 2.4, 2.4), Color("c8dcff"), Color("7a9aff")], {"rep": Vector2(1, 1), "scroll": Vector2(.4, .2), "cut": .12, "fade_a": .0, "fade_b": .0, "power": 2.6})
+		ink_n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ink_n)
 		ink_n.extra_cull_margin = 400
+		hold["air"] = []
+		hold["raw"] = []
+		hold["far"] = 0.0
+
+
+## The stroke is drawn on your view, not on the world: a list of directions.
+## The eye swings round you while you draw, so each of them is kept as a point at the distance of what you are drawing on:
+## that way the beginning of the line is still over the same rock when you get to the end of it
+func _trace() -> void:
+	var l: Array = hold.raw
+	var e: Vector3 = own.eye.origin
+	var d: Vector3 = -own.eye.basis.z
+	if l.size() < 700 and not hold.has("done") and (l.is_empty() or l[-1][1].angle_to(d) > .004):
+		var near := _near()
+		var q: Vector3 = ter.ray(e + d * near, d, 420.0, false)
+		var far := q.distance_to(e)
+		l.append([e, d, far if far < 415.0 else -1.0, ter.normal(q.x, q.z).y < .72])
+		if l.size() % 5 == 0:
+			_snd("hover", -16, 1.2 + l.size() * .008)
+	var want: float = _depth(l)
+	hold.far = want if hold.far <= 0 else lerpf(hold.far, want, .2)
+	hold.air = l.map(func(v): return (v[0] + v[1] * hold.far - e).normalized())
+
+
+## how far off the thing is that you are drawing on: cliffs if there are any, or else the ground
+func _depth(l: Array) -> float:
+	for cliff in [true, false]:
+		var a := []
+		for q in l:
+			if q[2] > 0 and (q[3] or not cliff):
+				a.append(q[2])
+		if a.size() > (l.size() * .12 if cliff else 0.0):
+			a.sort()
+			return maxf(a[a.size() / 2], 8.0)
+	return 150.0
+
+
+## from the eye to just past you
+func _near() -> float:
+	return clampf(own.eye.origin.distance_to(own.mid()) + 1.0, 1.0, 40.0)
+
+
+## The ways to carry a stroke through the land, the truest one first.
+## Straight outwards from the eye is what you drew. But drawn from above that runs down into the ground, and nothing can ever come off;
+## so then it goes in exactly where the line is and gets more level behind that
+func _plans(K: Dictionary) -> Array:
+	var H: Dictionary = Line.high(K)
+	if H.is_empty():
+		return []
+	var e: Vector3 = K.e
+	var f := Vector2(sin(H.yaw), -cos(H.yaw))
+	var rt := Vector2(-f.y, f.x)
+	var view := Vector2(H.yaw, H.half + .08)
+	var hits := []
+	var cliffs := []
+	for i in 65:
+		var d: Vector3 = Line.dir(K, i / 32.0 - 1.0)
+		var q: Vector3 = ter.ray(e + d * K.near, d, 420.0, false)
+		if q.distance_to(e) < 415.0:
+			hits.append(q)
+			if ter.normal(q.x, q.z).y < .72:
+				cliffs.append(q)
+	if hits.is_empty():
+		return []
+	var on := cliffs if cliffs.size() > 2 else hits
+	var m := Vector3.ZERO
+	for q in on:
+		m += q / on.size()
+	var none := PackedFloat32Array()
+	none.resize(Line.N)
+	var o := [{"p": Vector3(m.x, e.y + (m.x - e.x) * H.g.x + (m.z - e.z) * H.g.y, m.z), "g": H.g, "view": view, "bend": Line.bent(e, H.yaw, H.half, H.w, none)}]
+	var down: float = H.g.dot(f)
+	if down < -.02 and cliffs.size() > 2:
+		for part in [.5, 1.0]:
+			var s = down * (1.0 - part)
+			var szz := 0.0
+			var szy := 0.0
+			for q in on:
+				var z := Vector2(q.x - m.x, q.z - m.z)
+				szz += z.dot(rt) * z.dot(rt)
+				szy += z.dot(rt) * (q.y - m.y - z.dot(f) * s)
+			var g = (f * s + rt * clampf(szy / maxf(szz, 1.0), -2.5, 2.5)).limit_length(3.2)
+			var k := []
+			for q in on:
+				k.append([angle_difference(H.yaw, atan2(q.x - e.x, e.z - q.z)) / H.half, clampf(q.y - m.y - (q.x - m.x) * g.x - (q.z - m.z) * g.y, -18.0, 18.0)])
+			k.sort_custom(func(a, b): return a[0] < b[0])
+			o.append({"p": m, "g": g, "view": view, "bend": Line.bent(e, H.yaw, H.half, none, Line._table(k))})
+	return o
+
+
+## the middle of what a stroke runs over
+func _amid(K: Dictionary) -> Vector2:
+	var m := Vector2.ZERO
+	var n := 0
+	for i in 17:
+		var d: Vector3 = Line.dir(K, i / 8.0 - 1.0)
+		var q: Vector3 = ter.ray(K.e + d * K.near, d, 420.0, false)
+		if q.distance_to(K.e) < 415.0:
+			m += Vector2(q.x, q.z)
+			n += 1
+	return m / n if n > 0 else Vector2(K.e.x + K.c.x * 60, K.e.z + K.c.z * 60)
+
+
+## the line leaves your view and flies outwards, looking the same all the way until it goes into something
+func _throw(l: Array) -> void:
+	var m: MeshInstance3D = G.fx.mi(ImmediateMesh.new(), G.fx.swirl_mat([Color(2.6, 2.6, 2.6), Color("d6e4ff"), Color("86a4ff")], {"rep": Vector2(1, 1), "scroll": Vector2(.4, .2), "cut": .10, "fade_a": .0, "fade_b": .0, "power": 2.6}))
+	m.extra_cull_margin = 2000
+	_strip(m.mesh, l, .010)
+	m.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.6), own.eye.origin)
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3.ONE * 420.0, .30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(m.queue_free)
+
+
+## a band along some directions, one metre from the eye
+class Pin extends MeshInstance3D:
+	var who   # stays exactly on their view, after everything else has moved
+	func _init() -> void:
+		process_priority = 999
+	func _process(_dt: float) -> void:
+		global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.6), who.eye.origin)
+
+
+func _strip(im: ImmediateMesh, l: Array, w: float) -> void:
+	im.clear_surfaces()
+	if l.size() < 2:
+		return
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in l.size():
+		var d: Vector3 = l[i]
+		var go: Vector3 = l[mini(i + 1, l.size() - 1)] - l[maxi(i - 1, 0)]
+		var s := d.cross(go).normalized() * w * minf(1.0, minf(i, l.size() - 1 - i) * .12 + .04)
+		var v := .1 + .8 * i / (l.size() - 1)   # past 1 there is nothing to see
+		im.surface_set_uv(Vector2(0, v)); im.surface_add_vertex(d + s)
+		im.surface_set_uv(Vector2(1, v)); im.surface_add_vertex(d - s)
+	im.surface_end()
+
+
+## off with its head
+func _behead(L: Dictionary, o: Vector3, again := false) -> bool:
+	var me := Vector2(o.x, o.z)
+	var sl = T_slabs()
+	var W: Dictionary = sl.weigh(L.p, L.g, PackedVector2Array(), 260.0, me, L.view, L.bend)
+	if not W.parts.any(_worth):
+		return false
+	var id: int = ter.slice(o + Vector3(0, 1, 0), L.p, L.g, PackedVector2Array(), 260.0, L.view, true, L.bend, again)
+	_shout("Clean through", Color("d8e4ff"))
+	var hit := {}
+	var level := true
+	for k in sl.live.keys():
+		var S: Dictionary = sl.live[k]
+		if S.cut != id:
+			continue
+		level = level and S.still
+		S.boss = _landed.bind(S)
+		for c in foes(S.mid, S.r):
+			if hit.has(c):
+				continue
+			var q: Vector3 = c.mid()
+			if absf(q.y - sl.flat(S, q.x, q.z)) < 2.5:
+				hit[c] = true
+				wor.edge = wor.halves.plane(q, Vector3(-L.g.x, 1, -L.g.y))
+				mag.strike(c, self.S("metal", 480), 1, G.rv(6) + Vector3(0, 9, 0))
+				wor.edge = null
+	if level:
+		_toast("Too level to slide: it sits right where it was. Slant the cut and gravity does the rest", Color("d8e4ff"))
+	return true
+
+
+## a piece of land that is loose, and enough of one to bother
+func _worth(q: Dictionary) -> bool:
+	return not q.held and q.peak >= 3.0 and q.cells >= 8
+
+
+func T_slabs():
+	return G.terrain.slabs
+
+
+## so much of a mountain, on so little
+func _landed(c: Dictionary, p: Vector3, S: Dictionary) -> void:
+	wor.hit_builds(p, c.r * .9, 700, c.v * .6 + Vector3(0, 5, 0))
+	for e in foes(p, c.r * 1.5 + 4):
+		var q: Vector3 = e.global_position
+		var out := Vector3(q.x - p.x, 0, q.z - p.z).normalized()
+		if Vector2(q.x - p.x, q.z - p.z).length() < c.r * 1.1:
+			mag.strike(e, self.S("earth", 900), 1, out * 20 + Vector3(0, 12, 0))
+		else:
+			mag.strike(e, self.S("earth", 60), 1, out * 12 + Vector3(0, 9, 0))
 
 
 func _draw_ink() -> void:
-	var a: Vector3 = own.aim_pos()
-	var o := pp()
-	var v := Vector3(a.x - o.x, 0, a.z - o.z).limit_length(75)
-	var q: Vector3 = ter.at(o + v)
-	if v.length() < 1.6:
-		return
-	if ink.is_empty():
-		ink.append(q)
-	var L := 0.0
-	for i in ink.size() - 1:
-		L += ink[i].distance_to(ink[i + 1])
-	while L < 130 and Vector2(ink[-1].x - q.x, ink[-1].z - q.z).length() > 1.2:
-		var s := Vector2(q.x - ink[-1].x, q.z - ink[-1].z).normalized() * 1.2
-		ink.append(ter.at(ink[-1] + Vector3(s.x, 0, s.y)))
-		L += 1.2
-		if ink.size() % 3 == 0:
-			_snd("hover", -16, 1.2 + L * .012)
-	_ribbon(ink_n.mesh, ink, .30, .35, 0.0)
-	G.fx.burst(ink[-1] + Vector3(0, .5, 0), "metal", 3, 3, .2, .3)
+	_trace()
+	_strip(ink_n.mesh, hold.air, .007)
+
+
+## the same line on the ground, for shapes that a flat cut cannot follow
+func _on_ground(l: Array) -> Array:
+	var e: Vector3 = own.eye.origin
+	var near := _near()
+	var o := []
+	var long := 0.0
+	for d in l:
+		var q: Vector3 = ter.ray(e + d * near, d, 160.0, false)
+		if q.distance_to(e) > near + 158.0:
+			continue
+		if o.is_empty():
+			o.append(ter.at(q))
+		while long < 260 and Vector2(o[-1].x - q.x, o[-1].z - q.z).length() > 1.2:
+			var s := Vector2(q.x - o[-1].x, q.z - o[-1].z).normalized() * 1.2
+			o.append(ter.at(o[-1] + Vector3(s.x, 0, s.y)))
+			long += 1.2
+	return o
 
 
 ## a flat or standing strip that follows points on the ground
@@ -589,38 +790,195 @@ func _ribbon(im: ImmediateMesh, pts: Array, w: float, y: float, tall: float) -> 
 	im.surface_end()
 
 
-## all the way through and out at the other side. Whatever stands on the line ends up in two halves
-func _sever(pts: Array) -> Array:
-	var a: Vector3 = pts[0]
-	var b: Vector3 = pts[-1]
-	var lv := maxf(minf(a.y, b.y) - 2.0, -4.0)
-	var l := pts.duplicate()
-	var d: Vector3 = b - pts[maxi(0, pts.size() - 6)]
-	d.y = 0
-	if d.length() > .5:   # drawn at a mountain: the cut carries on until the mountain does not
-		d = d.normalized()
-		var on := 0
-		for i in range(1, 40):
-			var y: float = ter.h(b.x + d.x * i * 8, b.z + d.z * i * 8)
-			if y > a.y + 7.0:
-				on = i + 1
-			elif i - on > 3:
-				break
-		for i in range(1, on + 1):
-			l.append(ground(b + d * i * 8.0))
-	var top := lv
-	var from: Vector3 = l[0]
-	for i in range(1, l.size()):
-		top = maxf(top, l[i].y)
-		var to: Vector3 = l[i]
-		if Vector2(to.x - from.x, to.z - from.z).length() < 9.0 and i < l.size() - 1:
+## a slit along the line, as thin as the land allows
+func _sever(pts: Array) -> void:
+	var from: Vector3 = pts[0]
+	for i in range(1, pts.size()):
+		var to: Vector3 = pts[i]
+		if Vector2(to.x - from.x, to.z - from.z).length() < 4.0 and i < pts.size() - 1:
 			continue
-		var deep := minf(lv, minf(from.y, to.y) - 7.5)
-		ter.cut(Vector3(from.x, deep, from.z), Vector3(to.x, deep, to.z), 1.7, 1.7, 13.0, 5)
+		var deep := minf(from.y, to.y) - 5.0
+		ter.cut(Vector3(from.x, deep, from.z), Vector3(to.x, deep, to.z), .5, .5, 40.0, 5)
 		from = to
-	if top - lv > 14.0:
-		_shout("Clean through", Color("d8e4ff"))
-	return l
+
+
+## the upright plane through a line on the ground
+func _along(pts: Array, i: int) -> Vector4:
+	var d: Vector3 = pts[mini(i + 2, pts.size() - 1)] - pts[maxi(i - 2, 0)]
+	d.y = 0
+	return wor.halves.plane(pts[i], d.cross(Vector3.UP))
+
+
+## The line goes on outwards for as far as you can see. Everything standing in it is taken off where it passes
+func _through(K: Dictionary, k := 1.0) -> int:
+	var e: Vector3 = K.e
+	var n: Vector3 = K.n
+	var most := .05
+	for v in K.tab:
+		most = maxf(most, absf(v) + .02)
+	var a := Line.dir(K, -1.0)
+	var b := Line.dir(K, 1.0)
+	var y0 := atan2(K.c.x, -K.c.z)
+	var ya := angle_difference(y0, atan2(a.x, -a.z))
+	var yb := angle_difference(y0, atan2(b.x, -b.z))
+	var yaw := y0 + (ya + yb) * .5
+	var wide := absf(ya - yb) * .5 + .04
+	var f := Vector3(sin(yaw), 0, -cos(yaw))
+	# where a standing thing meets the surface: how far up, or -1
+	var meets := func(p: Vector3, tall: float, r: float) -> float:
+		var h0 := n.dot(p - e)
+		var reach := most * p.distance_to(e) + r
+		if minf(h0, h0 + n.y * tall) > reach or maxf(h0, h0 + n.y * tall) < -reach:
+			return -1.0
+		var s0: Vector2 = Line.off(K, p + Vector3(0, .1, 0))
+		var s1: Vector2 = Line.off(K, p + Vector3(0, tall, 0))
+		var at := -1.0
+		if s0.x * s1.x < 0:
+			at = s0.x / (s0.x - s1.x)
+		elif minf(absf(s0.x), absf(s1.x)) < r:
+			at = .5 if absf(n.y) < .5 else 0.0 if absf(s0.x) < absf(s1.x) else 1.0
+		if at < 0 or absf(Line.off(K, p + Vector3(0, .1 + (tall - .1) * at, 0)).y) > 1.0:
+			return -1.0
+		return .1 + (tall - .1) * at
+	var blade := func(p: Vector3) -> Vector4: return wor.halves.plane(p - n * Line.off(K, p).x, n)
+	var hit := []
+	var t0 := Time.get_ticks_usec()
+	var narrow := cos(minf(wide, 1.5))
+	var o0 := pp()
+	for gz in range(-33, 34):
+		for gx in range(-33, 34):
+			var mx := gx * 8.0
+			var mz := gz * 8.0
+			var ml := sqrt(mx * mx + mz * mz)
+			if ml > 262.0 or ml > 30.0 and mx * f.x + mz * f.z < ml * narrow - 14.0:
+				continue
+			for o in G.world.grid.get(G.world._cell(o0 + Vector3(mx, 0, mz)), []):
+				if o.on and not o.has("solid") and (o.p - o0).dot(f) > .8:
+					var box: AABB = G.prop_aabb(o.k)
+					var y: float = meets.call(o.p, box.end.y * o.s * .98, minf(box.size.x, box.size.z) * .2 * o.s)
+					if y > 0:
+						hit.append([Vector2(o.p.x - e.x, o.p.z - e.z).length(), 0, o, blade.call(o.p + Vector3(0, y, 0))])
+		if Time.get_ticks_usec() - t0 > 3000:
+			await frame()
+			t0 = Time.get_ticks_usec()
+	for h in G.world.builds:
+		if h.alive > 0 and h.p.distance_to(e) < 320 and (h.p - o0).dot(f) > -h.r * .5:
+			var y: float = meets.call(h.p, h.r * 1.4, h.r * .8)
+			if y > 0:
+				hit.append([maxf(1.0, h.p.distance_to(e) - h.r), 1, h, blade.call(h.p + Vector3(0, y, 0))])
+	for c in mag.crowd():
+		if c.team != 1 and not c.dead and (c.global_position - o0).dot(f) > .2 and c.global_position.distance_to(e) < 280:
+			var y: float = meets.call(c.global_position - Vector3(0, .2, 0), c.hgt * 1.6 + .6, c.rad)
+			if y > 0:
+				hit.append([c.global_position.distance_to(e), 2, c, blade.call(c.global_position + Vector3(0, y, 0))])
+	hit.sort_custom(func(x, y): return x[0] < y[0])
+	_carry(hit, f, k)
+	return hit.size()
+
+
+func _carry(hit: Array, f: Vector3, k: float) -> void:
+	var out := 10.0
+	var i := 0
+	while i < hit.size():
+		var t0 := Time.get_ticks_usec()
+		while i < hit.size() and hit[i][0] < out and Time.get_ticks_usec() - t0 < 3500:
+			var q: Array = hit[i]
+			i += 1
+			match q[1]:
+				0:
+					if q[2].on:
+						q[2].hp -= 2500.0
+						if q[2].hp <= 0:
+							wor.fell(q[2], f.rotated(Vector3.UP, G.to(1.1)), q[3])
+				1: wor.storey(q[2], q[3])
+				2:
+					if is_instance_valid(q[2]) and not q[2].dead:
+						wor.edge = q[3]
+						mag.strike(q[2], S("metal", 480 * k), 1, f * 5 + Vector3(0, 4, 0))
+						wor.edge = null
+		await frame()
+		out += 210.0 * tick()
+
+
+## the whole stroke, through the land and all that stands on it
+func _stroke(K: Dictionary) -> void:
+	var plans := _plans(K)
+	var o := pp()
+	var sl = T_slabs()
+	var pick := [{}, {}]   # the one to use, and the biggest thing that would not come loose
+	if plans.size() > 0:   # a whole mountain takes a moment to weigh; the line is still on its way there
+		var job := WorkerThreadPool.add_task(func():
+			for q in plans:
+				var w: Dictionary = sl.weigh(q.p, q.g, PackedVector2Array(), 260.0, Vector2(o.x, o.z), q.view, q.bend)
+				if w.parts.any(_worth):
+					if pick[0].is_empty() or q.g.length() > sl.GRIP and pick[0].g.length() <= sl.GRIP:
+						pick[0] = q
+						for v in w.parts:
+							if not v.held:
+								sl.shape(v, q.p, q.g)
+					if q.g.length() > sl.GRIP:   # it will slide: nothing better to look for
+						return
+				if pick[1].is_empty():
+					for v in w.parts:
+						if v.held and v.peak >= 6.0 and v.cells >= 16:
+							pick[1] = v
+							break)
+		while not WorkerThreadPool.is_task_completed(job):
+			await frame()
+		WorkerThreadPool.wait_for_task_completion(job)
+	_snd("slash", 5, .5)
+	_flash(Color.WHITE, .45)
+	_shake(.7)
+	if pick[0].is_empty() or not _behead(pick[0], o):
+		ter.slit(Line.pack(K), _amid(K))   # it leaves its line, and everything stays where it is
+		if not pick[1].is_empty():
+			var side: float = pick[1].side
+			if K.n.y >= .31:
+				_toast("It is still holding on %s. Cut right across, out into the open on both sides, and it comes loose" % ("the right" if side > .5 else "the left" if side < -.5 else "the far side"), Color("d8e4ff"))
+	_through(K)
+	if K.n.y < .31:
+		_loosen()
+
+
+## An upright cut may be the last thing that held on to what was cut before: all of that is weighed again, from the top down,
+## and whatever is free on every side now goes
+func _loosen() -> void:
+	var sl = T_slabs()
+	var l := []
+	for q in sl.seams:
+		if q.wall:
+			continue
+		var o := []
+		var at := pp()
+		if q.how.is_empty():
+			var d := Vector3(q.K.c.x, 0, q.K.c.z).normalized()
+			at = ter.at(q.K.e + d * (q.K.near - 1.0))
+			o = _plans(q.K)
+		elif not l.any(func(v): return v[2][0].get("bend") == q.how.bend and v[2][0].p == q.how.p):
+			at = q.how.at
+			o = [q.how]
+		o = o.filter(func(v): return v.g.length() > sl.GRIP)
+		if o.size() > 0:
+			l.append([o[0].p.y, at, o])
+		await frame()
+	l.sort_custom(func(a, b): return a[0] > b[0])
+	for q in l:
+		var pick := [{}]
+		var job := WorkerThreadPool.add_task(func():
+			for v in q[2]:
+				var w: Dictionary = sl.weigh(v.p, v.g, PackedVector2Array(), 260.0, Vector2(q[1].x, q[1].z), v.view, v.bend)
+				if w.parts.any(_worth):
+					pick[0] = v
+					for z in w.parts:
+						if not z.held:
+							sl.shape(z, v.p, v.g)
+					return)
+		while not WorkerThreadPool.is_task_completed(job):
+			await frame()
+		WorkerThreadPool.wait_for_task_completion(job)
+		if not pick[0].is_empty() and _behead(pick[0], q[1], true):
+			_snd("slash", 0, .6)
+			await G.wait(.35)
 
 
 func _slice(pts: Array, k := 1.0) -> void:
@@ -640,7 +998,9 @@ func _slice(pts: Array, k := 1.0) -> void:
 			for c in foes(pts[i] + Vector3(0, 1.5, 0), 2.6):
 				if not hit.has(c):
 					hit.append(c)
+					wor.edge = _along(pts, i)
 					mag.strike(c, S("metal", 480 * k), 1, G.rv(8) + Vector3(0, 11, 0))
+					wor.edge = null
 			G.fx.streaks(pts[i] + Vector3(0, 1, 0), "metal", 5, 20, .8, .4, Vector3.UP)
 	tr.dead = true
 	h.queue_free()
@@ -648,22 +1008,18 @@ func _slice(pts: Array, k := 1.0) -> void:
 	_flash(Color.WHITE, .45)
 	_shake(.8)
 	Sfx.at("boom_l", pts[n / 2], 4, 1.2)
-	var far := _sever(pts)
-	if far.size() > n:   # light runs along it into the distance
-		for i in range(n, far.size(), 2):
-			G.fx.light(far[i] + Vector3(0, 3, 0), Color("a8c8ff"), 22, 6, .6)
-			G.fx.dust(far[i], 4)
+	_sever(pts)
 	var wall: MeshInstance3D = G.fx.mi(ImmediateMesh.new(), G.fx.swirl_mat([Color(2.2, 2.2, 2.2), Color("bcd4ff"), Color("5a7ae8")], {"rep": Vector2(1.4, .5), "scroll": Vector2(.1, -1.6), "cut": .34, "fade_a": .0, "fade_b": .7, "power": 2.4}))
 	wall.extra_cull_margin = 400
-	_ribbon(wall.mesh, far, 0, -1.0, 13.0 if far.size() == n else 26.0)
+	_ribbon(wall.mesh, pts, 0, -1.0, 13.0)
 	G.fx.tween_mat(wall.material_override, "prog", 0.0, 1.0, .75, .12)
 	G.fx.free_later(wall, .9)
 	for i in range(0, n, 2):
 		var q: Vector3 = pts[i]
 		var dv: Vector3 = pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]
 		var sd := dv.cross(Vector3.UP).normalized() * (8 if i % 4 == 0 else -8)
-		wor.hurt(q + Vector3(0, 2, 0), 2.6, 260 * k, "metal", sd)
-		wor.hurt(q + Vector3(0, 6, 0), 2.4, 260 * k, "metal", sd)
+		wor.swipe(_along(pts, i), q + Vector3(0, 2, 0), 2.6, 900 * k, sd, k > .9)
+		wor.swipe(_along(pts, i), q + Vector3(0, 6, 0), 2.4, 900 * k, sd)
 		if i % 6 == 0:
 			G.fx.dust(q, 2.4)
 			wor.scatter("p_stone0", q + Vector3(0, .5, 0), 2, 6, Vector3(0, 6, 0), .6, Color("a08a78"))
@@ -775,26 +1131,39 @@ func _release() -> void:
 	var a: Vector3 = own.aim_pos()
 	match hold.get("id", ""):
 		"cleave":
+			if not ghost:
+				_trace()   # up to the very end
+			var air: Array = hold.get("air", [])
+			var near := _near()
 			hold = {}
 			_slowmo(1.0)
 			if is_instance_valid(ink_n):
-				G.fx.tween_mat(ink_n.material_override, "prog", 0.0, 1.0, .5)
-				G.fx.free_later(ink_n, .55)
-			var pts: Array = ink
-			ink = []
-			if pts.size() < 5:   # just a click: one clean line straight ahead
-				var d: Vector3 = a - pp()
-				d.y = 0
-				d = d.normalized() if d.length() > .5 else own.facing()
-				pts = []
+				ink_n.queue_free()
+			if ghost:   # what it cuts comes from their computer
+				return
+			var K: Dictionary = Line.read(own.eye.origin, air, near)
+			if K.way == "":   # just a click: one clean line, straight up from the ground in front of you
+				var v: Vector3 = -own.eye.basis.z
+				var yaw := atan2(v.x, -v.z)
+				air = []
 				for i in 40:
-					pts.append(ground(pp() + d * (2.5 + i * 1.2)))
-			_slice(pts)
-			for i in own.clones.size():
-				if is_instance_valid(own.clones[i]):
-					var off: Vector3 = (own.clones[i].global_position - pp()) * 3.5
-					await G.wait(.25)
-					_slice(pts.map(func(q): return ground(q + off)), .5)
+					var t := lerpf(-.9, 1.1, i / 39.0)
+					air.append(Vector3(sin(yaw) * cos(t), sin(t), -cos(yaw) * cos(t)))
+				K = Line.read(own.eye.origin, air, near)
+			_throw(air)
+			if K.way == "line":
+				_stroke(K)
+			else:
+				var pts := _on_ground(air)
+				if pts.size() > 4:
+					_slice(pts)
+			for c in own.clones.duplicate():
+				await G.wait(.25)
+				if is_instance_valid(c) and K.way == "line":
+					var Q: Dictionary = K.duplicate()
+					Q.e = K.e + c.global_position - pp()
+					ter.slit(Line.pack(Q), _amid(Q))
+					_through(Q, .5)
 		"tidebind", "stonecall", "telek":
 			var id: String = hold.id
 			var el: String = {"tidebind": "water", "stonecall": "earth", "telek": "arcane"}[id]

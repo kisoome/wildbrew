@@ -347,15 +347,13 @@ func _lava() -> void:
 	W.LAVA_P = Vector2(L[0], L[1])
 	W.LAVA_Y = L[3]
 	W.lava_r = L[2]
-	W.pools = [[L[0], L[1], L[2], L[3]]]
-	for q in T.info.pools:
-		W.pools.append(q)
+	W.pools = T.lava.lakes
 	for q in W.pools:
 		var m := MeshInstance3D.new()
 		var dm := CylinderMesh.new()
 		dm.top_radius = q[2]; dm.bottom_radius = q[2]; dm.height = .1; dm.radial_segments = 40
 		m.mesh = dm
-		m.material_override = G.shader_mat("swirl", {"hot": Color("fff2a0"), "mid": Color("ff7a1a"), "edge": Color("8a1410"), "rep": Vector2(3, 3), "scroll": Vector2(.03, .02), "cut": .27, "power": 1.5})
+		m.material_override = G.shader_mat("lava_far", {})   # close by it is the real thing, see water.gd
 		m.position = Vector3(q[0], q[3], q[1])
 		W.add_child(m)
 		var l := OmniLight3D.new()

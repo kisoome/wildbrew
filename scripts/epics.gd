@@ -629,8 +629,12 @@ func _shrine(_f: Vector3, _a: Vector3) -> void:
 				wor.hit_builds(b.p, b.r + 2.0, 400, G.rv(7) + Vector3(0, 5, 0))
 			elif n % 2 == 0:
 				var z: Vector3 = b.pc.pick_random().x.origin
-				_cut(z, G.rv().normalized(), 14, .24)
-				wor.hit_builds(z, 3.4, 200, G.rv(8))
+				var u := Vector3(cos(n * 1.7), randf_range(-.6, .6), sin(n * 1.7)).normalized()
+				_cut(z, u, 14, .24)
+				if n % 4 == 0:
+					wor.storey(b, wor.halves.plane(z, Vector3(G.to(.8), 1, G.to(.8)).slide(u)))
+				else:
+					wor.hit_builds(z, 3.4, 200, G.rv(8))
 	# one last one, for the horizon
 	_ink(c + Vector3(0, 6, 0), [[4, Color(.02, 0, .01), Color(.95, .06, .10), .13], [2, Color(.95, .05, .09), Color(.02, 0, .01), .06]])
 	_snd("slash", 8, .35)
@@ -717,7 +721,7 @@ func _rend(c: Vector3, full: float) -> void:
 		var q := ground(m + d * hl * .7 * i)
 		if q.distance_to(G.player.cam.global_position) > 24:
 			G.fx.dust(q, 1.6)
-		wor.hurt(q + Vector3(0, 1, 0), 3.0, 900, "metal", d.cross(Vector3.UP) * 7)
+		wor.swipe(wor.halves.plane(q + Vector3(0, 1.4, 0), Vector3(G.to(.5), 1, G.to(.5)).slide(d)), q + Vector3(0, 1, 0), 3.0, 900, d.cross(Vector3.UP) * 7)
 
 
 # ------------------------------------------------------------ hold it. hold it. now.
@@ -796,6 +800,14 @@ func _release() -> void:
 		_haaa(z)
 
 
+## is the moon what you are pointing at, with nothing in between?
+func _at_moon() -> bool:
+	var m: Vector3 = G.main.sky.moon_pos()
+	if ghost:
+		return (own.aim_pos() - own.mid()).normalized().angle_to(m) < .14
+	return (own.eye.basis.z * -1.0).angle_to(m) < .088 and own.aim_pos().distance_to(own.eye.origin) > 190.0
+
+
 func _haaa(z: float) -> void:
 	_snd("beam", 6, .5)
 	_snd("whoosh_big", 4, .6)
@@ -832,6 +844,8 @@ func _haaa(z: float) -> void:
 	var gk := 0.0
 	var dug := 0
 	var e := Vector3.ZERO
+	var sky = G.main.sky
+	var touch := false      # the moon is a long way off, but not too far
 	while t < life and not own.dead:
 		await frame()
 		var dt := tick()
@@ -842,9 +856,23 @@ func _haaa(z: float) -> void:
 		var f: Vector3 = own.facing()
 		var o: Vector3 = own.mid() + (f * 1.05 + Vector3(0, -.04, 0)) * big
 		d = d.slerp((own.aim_pos() - o).normalized(), minf(1, dt * 9)).normalized()
-		L = minf(L + dt * 190, 190)
-		e = ter.ray(o, d, L, false)
-		var at_end := e.distance_to(o) < L - .5
+		var up_there: bool = sky.moon_there() and _at_moon()
+		if up_there:
+			var m: Vector3 = G.player.cam.global_position + sky.moon_pos() * sky.FAR
+			var k: Vector3 = own.eye.origin + (own.eye.basis.z * -1.0) * m.distance_to(own.eye.origin) if not ghost else m
+			d = (k - o).normalized()
+			L = minf(L + dt * 1100, m.distance_to(o) - sky.SIZE * .9)
+			e = o + d * L
+			if L >= m.distance_to(o) - sky.SIZE and sky.moon_up() and not ghost:
+				sky.smash((k - own.eye.origin).normalized())
+				G.net.tell("moon", [(k - own.eye.origin).normalized()])
+			if sky.moon_dead:
+				touch = true
+				life = maxf(life, t + maxf(.3, sky.BURST - sky.mt + .3))   # and it holds until the job is done
+		else:
+			L = minf(L + dt * 190, 190)
+			e = ter.ray(o, d, L, false)
+		var at_end := not up_there and e.distance_to(o) < L - .5
 		if at_end:
 			L = e.distance_to(o)
 		var ln := maxf(1.0, o.distance_to(e))
@@ -862,9 +890,9 @@ func _haaa(z: float) -> void:
 		halo.global_position = o
 		halo.scale = Vector3.ONE * maxf(cs, .01) * 2.5
 		head.global_position = e
-		head.scale = Vector3.ONE * w * 1.25
+		head.scale = Vector3.ONE * w * (1.25 if not touch or not up_there else 5.0)
 		hh.global_position = e
-		hh.scale = Vector3.ONE * w * 4.6
+		hh.scale = Vector3.ONE * w * (4.6 if not touch or not up_there else 20.0)
 		for i in 5:
 			var run := minf(ln, 90.0)
 			var x := fmod(t * 70.0 + i * 18.0, 90.0)
@@ -891,7 +919,7 @@ func _haaa(z: float) -> void:
 			if Geometry3D.get_closest_point_to_segment(q.mid(), o, e).distance_to(q.mid()) < R * 1.35 + q.rad:
 				mag.strike(q, S("light", 70 + 70 * z, 1, [], "water"), 1, d * 11 + Vector3(0, 2, 0), true)
 		var x := 5.0
-		while x < ln:
+		while x < minf(ln, 190.0):
 			var q := o + d * x
 			var gap = q.y - ter.h(q.x, q.z)
 			if gap < R + 5:
@@ -912,6 +940,8 @@ func _haaa(z: float) -> void:
 			wor.scatter("p_stone0", e, 2, 14, Vector3(0, 9, 0), .8, Color("a8a090"))
 	for q in ls + curls + [head, hh, core, halo]:
 		q.queue_free()
+	if touch:   # it has gone off up there, not down here
+		return
 	var k := 6.0 + z * 13.0
 	_flash(Color(.85, .96, 1), .2 + z * .3)
 	G.fx.boom(e, k * (.42 if z > .55 else 1.0), "water", "ice")

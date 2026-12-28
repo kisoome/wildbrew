@@ -30,7 +30,10 @@ var cold := {}
 var lod_i := 0
 var BIO := {}
 var water = null         # everything that runs
+var lava = null          # and everything that creeps
 var caves = null         # everything that has a roof
+var slabs = null         # mountain tops on their way down
+var mat: ShaderMaterial
 
 
 func _gz(n: String) -> PackedByteArray:
@@ -79,9 +82,20 @@ func setup() -> void:
 	caves = load("res://scripts/caves.gd").new()
 	add_child(caves)
 	caves.setup(self)
+	slabs = load("res://scripts/slabs.gd").new()
+	add_child(slabs)
+	slabs.setup(self)
 	water = load("res://scripts/water.gd").new()
 	add_child(water)
 	water.setup(self)
+	lava = load("res://scripts/water.gd").new()
+	lava.hot = true
+	lava.other = water
+	water.other = lava
+	add_child(lava)
+	lava.setup(self)
+	water.link()
+	lava.link()
 
 
 var keep := []
@@ -114,7 +128,7 @@ func biome_at(x: float, z: float) -> String:
 
 # ------------------------------------------------------------ rendering
 func _chunks() -> void:
-	var mat: ShaderMaterial = G.shader_mat("terrain")
+	mat = G.shader_mat("terrain")
 	for step in [1, 2, 4, 8, 16]:
 		meshes.append(_plane(64, step))
 	for z in 32:
@@ -173,6 +187,8 @@ func lod(cam: Vector3) -> void:
 func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
 	if height:
 		caves.follow(rc)
+		if G.world and G.world.halves:
+			G.world.stirred(rc)
 	for z in range(maxi(rc.position.y, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
 		for x in range(maxi(rc.position.x, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
 			var k := z * 32 + x
@@ -187,8 +203,10 @@ func restore() -> void:
 	hs = h0.duplicate()
 	paint = paint0.duplicate()
 	hd.clear(); pd.clear(); cold.clear(); mod.clear()
+	slabs.clear()
 	caves.clear()
 	water.reset()
+	lava.reset()
 	if rd:
 		rd.texture_update(htex, 0, hs.to_byte_array())
 		rd.texture_update(ptex, 0, paint)
@@ -309,6 +327,8 @@ func stop(a: Vector3, b: Vector3, step := 1.3) -> Vector3:
 ## walkable height: frozen water counts as ground
 func walk(x: float, z: float, at_y := 1e9) -> float:
 	var y := h(x, z) if at_y > 1e8 else under(x, z, at_y)
+	if slabs.live.size() > 0:
+		y = maxf(y, slabs.top_at(x, z, at_y))
 	if frost(x, z) > .3:
 		var w := pond(x, z)
 		if w > y - .05 and (at_y > 1e8 or w < at_y + 1.6):
@@ -330,7 +350,7 @@ func at(p: Vector3) -> Vector3:
 
 
 func surf(p: Vector3) -> Vector3:
-	return Vector3(p.x, maxf(_here(p), pond(p.x, p.z)), p.z)
+	return Vector3(p.x, maxf(_here(p), maxf(pond(p.x, p.z), lava.level(p.x, p.z))), p.z)
 
 
 func normal(x: float, z: float, y := 1e9) -> Vector3:
@@ -347,7 +367,7 @@ func ray(from: Vector3, dir: Vector3, dist: float, wet := true) -> Vector3:
 	while t < dist:
 		var d: float = caves.dens(p) if deep and caves.hollow(p.x, p.z) else p.y - h(p.x, p.z)
 		if wet:
-			d = minf(d, p.y - water.level(p.x, p.z))
+			d = minf(d, p.y - maxf(water.level(p.x, p.z), lava.level(p.x, p.z)))
 		if d < .05:
 			return p
 		var s := clampf(d * .45, .15, 9.0)
@@ -542,12 +562,43 @@ func _cut_rows(rc: Rect2i, z0: int, z1: int, a: Vector3, b: Vector3, fn: Vector2
 
 
 ## water out of nowhere: amount metres deep in the middle, already moving
-func pour(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0) -> void:
-	G.net.op(0, "pour_", [p, r, amount, push, out])
+## a flat cut: what stands above the plane through p slides off. Null if there is nothing worth cutting
+func slice(o: Vector3, p: Vector3, g: Vector2, from: PackedVector2Array, R := 200.0, view := Vector2(0, 9), num := false, bent := PackedFloat32Array(), again := false):
+	var id: int = G.net._id()
+	G.net.op(0, "slice_", [id, o, p, g, from, R, randi() % 100000, view, bent, again])
+	for k in slabs.live:
+		if slabs.live[k].cut == id:
+			slabs.live[k].mine = true
+	return id if num else slabs.live.get(id)
 
 
-func pour_(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0) -> void:
-	water.pour(p, r, amount, push, out)
+func slice_(id: int, o: Vector3, p: Vector3, g: Vector2, from: PackedVector2Array, R: float, sd: int, view := Vector2(0, 9), bent := PackedFloat32Array(), again := false) -> void:
+	slabs.slice_(id, o, p, g, from, R, sd, view, bent, again)
+
+
+## a stroke that only leaves its line (see line.gd)
+func slit(a: PackedFloat32Array, mid: Vector2) -> void:
+	G.net.op(0, "slit_", [a, mid])
+
+
+func slit_(a: PackedFloat32Array, mid: Vector2) -> void:
+	slabs.slit_(a, mid)
+
+
+func settle(id: int, k: int, pos: Vector3, turn: Quaternion) -> void:
+	G.net.op(0, "settle_", [id, k, pos, turn])
+
+
+func settle_(id: int, k: int, pos: Vector3, turn: Quaternion) -> void:
+	slabs.settle_(id, k, pos, turn)
+
+
+func pour(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0, hot := false) -> void:
+	G.net.op(0, "pour_", [p, r, amount, push, out, hot])
+
+
+func pour_(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0, hot := false) -> void:
+	(lava if hot else water).pour(p, r, amount, push, out)
 
 
 func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
@@ -555,6 +606,9 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 		var w := pond(p.x, p.z)
 		if w > DRY_ and p.y < w + r:
 			water.pour(p, r * 1.2, -minf(r * .45, 12.0), Vector3.ZERO, minf(r * .8, 14.0))
+		w = lava.level(p.x, p.z)
+		if w > DRY_ and p.y < w + r:
+			lava.pour(p, r * 1.2, -minf(r * .3, 8.0), Vector3.ZERO, minf(r * .8, 12.0))
 	var rc := _rect(p, r * 1.7)
 	for z in range(rc.position.y, rc.end.y + 1):
 		for x in range(rc.position.x, rc.end.x + 1):
@@ -733,6 +787,7 @@ func heal(p: Vector3, r: float, k: float) -> void:
 
 
 func heal_(p: Vector3, r: float, k: float) -> void:
+	slabs.unseam(p, r)
 	var rc := _rect(p, r)
 	for z in range(rc.position.y, rc.end.y + 1):
 		for x in range(rc.position.x, rc.end.x + 1):
@@ -747,6 +802,7 @@ func heal_(p: Vector3, r: float, k: float) -> void:
 				paint[i * 4 + c] = int(lerpf(paint[i * 4 + c], paint0[i * 4 + c] if paint0.size() > 0 else 0, q))
 	caves.heal(rc, p, r, k)
 	water.calm(p, r, k)
+	lava.calm(p, r, k)
 	_touch(rc, true, true)
 
 
@@ -767,6 +823,7 @@ func mend(k: int, q: float) -> void:
 	if q >= 1.0:
 		caves.forget(k)
 		water.calm(Vector3((k % 32) * 64 + 32 - H, 0, (k / 32) * 64 + 32 - H), 50.0, 1.0)
+		lava.calm(Vector3((k % 32) * 64 + 32 - H, 0, (k / 32) * 64 + 32 - H), 50.0, 1.0)
 		pd[k] = true
 		mod.erase(k)
 		cold.erase(k)

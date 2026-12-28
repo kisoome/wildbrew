@@ -108,6 +108,7 @@ func _volcano(_f: Vector3, aim: Vector3) -> void:
 		var o := ground(p) + Vector3(0, 1.5, 0)
 		if i % 2 == 0:
 			G.fx.puffs(o + Vector3(0, 2, 0), 4.2, "fire", 7, 2.4, Color(.18, .13, .17), 3.0)
+		ter.pour(p + _disc(1.5), 4.5, 1.1, Vector3.ZERO, 1.5, true)   # and down the sides it comes
 		var c = mag.nearest(p + _disc(20), 14)
 		var tg: Vector3 = c.global_position if c else ground(p + _disc(26))
 		var fl := 1.7
@@ -399,6 +400,7 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 		return
 	unmaking = true
 	var o := pp()
+	var since: float = G.now
 	var T = G.terrain   # every computer turns back its own copy of the world
 	var W = G.world
 	_snd("time", 4, .5)
@@ -442,6 +444,9 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 		var R := 6.0 + 45.0 * t + 62.0 * t * t
 		if t > 4.6:
 			R = 9000.0
+		T.slabs.unmake(o, R)
+		if R > 420.0:
+			G.main.sky.moon_back()
 		for i in 3:
 			if is_instance_valid(walls[i]):
 				var rr: float = minf(R, 2400.0) * [1.0, .95, .86][i]
@@ -493,6 +498,7 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 		if e.get("ch", 0.0) > 0 or e.has("burn"):
 			W.regrow_(e, false)
 	W.fire.clear()
+	T.slabs.unmade(since)
 	unmaking = false
 
 
@@ -875,6 +881,8 @@ func _release() -> void:
 	var a: Vector3 = own.aim_pos()
 	var H := hold
 	hold = {}
+	if H.is_empty():   # already let go of
+		return
 	match H.id:
 		"tidebind":
 			var p: Vector3 = H.h.global_position

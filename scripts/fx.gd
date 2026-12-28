@@ -307,6 +307,8 @@ func stream(parent: Node3D, el: String, rate := 40, size := .3, life := .7, spee
 ## cel explosion cloud built of melting spheres
 func puffs(p: Vector3, r: float, el: String, n := 14, life := 1.1, smoke := Color(.20, .16, .22), up := 1.0, hot := .16) -> void:
 	var c := pal(el)
+	if hot < 0:   # plain dust: nothing in it ever glowed
+		c = [smoke, smoke.darkened(.14), smoke]
 	var key := "p%s%.1f%.1f" % [el, snappedf(r, .5), up]
 	var m := _pmat(key, func(m):
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -321,7 +323,7 @@ func puffs(p: Vector3, r: float, el: String, n := 14, life := 1.1, smoke := Colo
 		m.scale_min = r * .26
 		m.scale_max = r * .60
 		m.scale_curve = _curve([0, .25, .10, .85, .4, 1.0, 1, .72]))
-	var mk := "pm%s%s" % [el, smoke.to_html()]
+	var mk := "pm%s%s%s" % [el, smoke.to_html(), "d" if hot < 0 else ""]
 	if not meshes.has(mk):
 		var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 28; s.rings = 15
 		s.material = G.shader_mat("puff", {"hot": c[0], "mid": c[1], "smoke": smoke, "hot_t": hot, "smoke_t": hot + .24})
@@ -458,7 +460,7 @@ func crook(a: Vector3, b: Vector3, jag := .16) -> PackedVector3Array:
 		for i in l.size() - 1:
 			var d := l[i + 1] - l[i]
 			q.append(l[i])
-			q.append(l[i] + d * randf_range(.4, .6) + G.rv(1.0).slide(d.normalized()) * d.length() * jag)
+			q.append(l[i] + d * randf_range(.4, .6) + (G.rv(1.0).slide(d.normalized()) * d.length() * jag if d.length() > .001 else Vector3.ZERO))
 		q.append(l[l.size() - 1])
 		l = q
 		L *= .5

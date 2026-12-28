@@ -52,7 +52,7 @@ func run(M) -> void:
 	elif part.begins_with("new"):
 		await load("res://scripts/checks2.gd").new().go(self, M, int(part.right(1)))
 	elif part.begins_with("dig"):
-		await load("res://scripts/checks5.gd").new().go(self, M, int(part.right(1)))
+		await load("res://scripts/checks5.gd").new().go(self, M, int(part.trim_prefix("dig")))
 	elif part.begins_with("live"):
 		await load("res://scripts/checks4.gd").new().go(self, M, int(part.right(1)))
 	elif part.begins_with("forms"):

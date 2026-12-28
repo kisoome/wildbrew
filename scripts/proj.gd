@@ -79,7 +79,9 @@ func _process(dt: float) -> void:
 					hits.append(c)
 					global_position = q
 					if cut or pierce > 0:
+						mag.wor.edge = _edge(q) if cut else null
 						mag.strike(c, s, k, vel.normalized() * 6)
+						mag.wor.edge = null
 						G.fx.burst(q, s.el, 10, 7, .25, .5)
 						pierce -= 1
 						if cut and pierce < -6:
@@ -107,7 +109,10 @@ func _process(dt: float) -> void:
 		if e.r > 0 and to.y < e.p.y + 4.5 * e.s and to.y > e.p.y - 1 and not hits.has(e.i * 1000 + hash(e.key) % 997):
 			if cut or pierce > 0:
 				hits.append(e.i * 1000 + hash(e.key) % 997)
-				mag.wor.hurt(e.p + Vector3(0, 1, 0), .5, 95 * k * size, s.el, vel.normalized())
+				if cut:
+					mag.wor.swipe(_edge(to), e.p + Vector3(0, 1, 0), .5, 95 * k * size, vel.normalized(), false, s.el)
+				else:
+					mag.wor.hurt(e.p + Vector3(0, 1, 0), .5, 95 * k * size, s.el, vel.normalized())
 			elif not foe:
 				global_position = to
 				end(null)
@@ -134,6 +139,13 @@ func _process(dt: float) -> void:
 	elif body:
 		body.rotate_y(spin * dt)
 		body.rotate_x(spin * .7 * dt)
+
+
+## the plane this crescent flies in
+func _edge(p: Vector3) -> Vector4:
+	var side := vel.cross(Vector3.UP).normalized()
+	var a: float = body.get_child(0).rotation.z if body and body.get_child_count() > 0 else .25
+	return mag.wor.halves.plane(p, (side * cos(a) + Vector3.UP * sin(a)).cross(vel.normalized()))
 
 
 func _bounce(n: Vector3) -> void:

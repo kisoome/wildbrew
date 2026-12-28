@@ -61,6 +61,12 @@ func go(c_, M_, part: String) -> void:
 	if kind in ["story", "saga"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
+	if kind == "luna":
+		G.day_t = .0
+		G.main.sky.lost(true)
+	if kind == "cuts":   # one that was there before the guest came
+		put(Vector3(671, 0, -135))
+		c_stroke([-.42, .16, .36, .20])
 	for i in 100:
 		if G.net.live:
 			break
@@ -235,7 +241,7 @@ func land() -> Dictionary:
 		for v in V.bl[k]:
 			s += v
 		cv[k] = s
-	return {"h": h, "off": off, "al": al, "cv": cv}
+	return {"h": h, "off": off, "al": al, "cv": cv, "gaps": G.terrain.slabs.seams.map(func(q): return Vector3(q.K.e + q.K.n).snapped(Vector3.ONE * .1))}
 
 
 func mobs() -> Dictionary:
@@ -273,7 +279,8 @@ func same_land(what: String) -> void:
 	for i in a.al.size():
 		y += absi(a.al[i] - b.al[i])
 	ok(y <= 6, "%s: house pieces differ by %d" % [what, y])
-	print(what, ": worst ground ", worst, ", props off ", a.off.size(), "/", b.off.size(), ", houses differ ", y)
+	ok(a.gaps == b.gaps, "%s: the same gaps on both: %d and %d" % [what, a.gaps.size(), b.gaps.size()])
+	print(what, ": gaps ", a.gaps.size(), ", worst ground ", worst, ", props off ", a.off.size(), "/", b.off.size(), ", houses differ ", y)
 
 
 func same_mobs(what: String) -> void:
@@ -438,6 +445,7 @@ func story() -> void:
 	G.terrain.pour(G.terrain.at(spot), 6, 2)
 	ok(G.terrain.caves.bl.size() > 0, "a tunnel under the field")
 	await same_land("a tunnel")
+	await blades(spot)
 	var home: Vector3 = G.world.B.list[0].p
 	for b in G.world.B.list:
 		if b.p.distance_to(spot) < home.distance_to(spot):
@@ -478,6 +486,7 @@ func story() -> void:
 	await G.wait(.4)
 	w = await ask("who")
 	ok(not w.dead and not G.net.pal.dead, "and gets up again")
+	await duel()
 	# hearts and days
 	M.cleanse(G.world.hearts[0])
 	await G.wait(.4)
@@ -724,6 +733,11 @@ func photo() -> void:
 	await ask("put", [spot + Vector3(0, 0, -6)])
 	await ask("face", [PI])
 	await G.wait(1.2)
+	await duel(true)
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -6)])
+	await ask("face", [PI])
+	await G.wait(.6)
 	await ask("say", ["prepare to be composted"])
 	G.net.say("big words for someone in a borrowed hat")
 	await G.wait(.3)
@@ -821,3 +835,333 @@ func chat() -> void:
 		await ask("say", ["spam %d" % i])
 	await G.wait(.3)
 	ok(said().size() == 7 and said()[-1] == "Guest  spam 11", "only the latest lines stay")
+
+
+func c_halves(_a) -> Array:
+	var H = G.world.halves
+	return [H.bits.size() + H.lying.size(), H.tops.size(), G.terrain.slabs.live.size()]
+
+
+func c_slash(a) -> void:
+	G.world.fell(G.world.by_id(a[0]), Vector3.RIGHT, G.world.halves.plane(a[1], a[2]))
+
+
+## what one of us cuts falls in two for both
+func blades(spot: Vector3) -> void:
+	var T = G.terrain
+	var W = G.world
+	W.halves.clear()
+	var l: Array = W.near(spot, 60.0).filter(func(e): return e.k.begins_with("tree") and not e.has("solid"))
+	ok(l.size() > 1, "trees to cut")
+	var was: Array = await ask("halves")
+	W.fell(l[0], Vector3.RIGHT, W.halves.plane(l[0].p + Vector3(0, 1.5, 0), Vector3(.3, 1, 0)))
+	await G.wait(.8)
+	var now: Array = await ask("halves")
+	ok(W.halves.bits.size() + W.halves.lying.size() == 2 and now[0] == was[0] + 2, "a tree in two on both screens: %s" % [now])
+	await ask("slash", [l[1].id, l[1].p + Vector3(0, 1.5, 0), Vector3(0, 1, .3)])
+	await G.wait(.8)
+	ok(W.halves.bits.size() + W.halves.lying.size() == 4, "and when the guest does it")
+	var b = null
+	for q in W.B.list:
+		if q.kind == "house" and q.alive == q.pc.size() and (b == null or q.p.distance_to(spot) < b.p.distance_to(spot)):
+			b = q
+	W.storey(b, W.halves.plane(b.p + Vector3(0, 2.2, 0), Vector3(.4, 1, 0)))
+	await G.wait(.7)
+	now = await ask("halves")
+	ok(now[1] == 1 and W.halves.tops.size() == 1, "a house loses its top on both")
+	await G.wait(5.0)
+	var wolf = M.spawn("wolf", T.at(spot + Vector3(4, 0, -6)))
+	await G.wait(1.0)
+	W.halves.clear()
+	was = await ask("halves")
+	W.edge = W.halves.plane(wolf.mid(), Vector3(.2, 1, 0))
+	wolf.damage(9999, "metal")
+	W.edge = null
+	await G.wait(.7)
+	now = await ask("halves")
+	ok(W.halves.bits.size() == 2 and now[0] == was[0] + 2, "a wolf as well")
+	# a mountain
+	var P0 := Vector3(654, 0, 631)
+	var f := Vector3(-sin(1.889), 0, -cos(1.889))
+	var top := P0
+	for i in 60:
+		var q := P0 + f * i * 3
+		if T.h(q.x, q.z) > T.h(top.x, top.z):
+			top = q
+	var y: float = lerpf(T.h(P0.x, P0.z), T.h(top.x, top.z), .55)
+	var S = T.slice(P0 + Vector3(0, T.h(P0.x, P0.z) + 1.5, 0), Vector3(top.x, y, top.z), Vector2(.2, .1), PackedVector2Array([Vector2(top.x, top.z)]))
+	ok(S != null and not S.still, "a peak comes loose")
+	await G.wait(.6)
+	now = await ask("halves")
+	ok(now[2] == 1, "over there too")
+	for i in 60:
+		await G.wait(.5)
+		if T.slabs.live.is_empty():
+			break
+	ok(T.slabs.live.is_empty(), "it has come down")
+	await same_land("a mountain cut in two")
+	await G.wait(1.0)
+	var mine: PackedFloat32Array = c_peak([top])
+	var other: PackedFloat32Array = await ask("peak", [top])
+	var far := 0
+	for i in mine.size():
+		far += int(absf(mine[i] - other[i]) > .3)
+	ok(far < mine.size() / 200, "the peak itself: %d of %d places differ" % [far, mine.size()])
+	ok(T.h(top.x, top.z) < y + 1.0 or absf(T.h(top.x, top.z) - y) < 8.0, "and it is lower: cut at %.0f, now %.0f" % [y, T.h(top.x, top.z)])
+	W.halves.clear()
+
+
+func c_peak(a) -> PackedFloat32Array:
+	var o := PackedFloat32Array()
+	for z in range(-120, 121, 3):
+		for x in range(-120, 121, 3):
+			o.append(G.terrain.h(a[0].x + x, a[0].z + z))
+	return o
+
+
+func c_twos(_a) -> Array:
+	var l: Array = G.world.halves.bits.filter(func(q): return q.has("who"))
+	return [l.size(), G.player.cut_, G.player.mdl.visible, G.net.pal.cut_, G.net.pal.mdl.visible]
+
+
+## the last blow of a duel, off a blade
+func duel(pics := false) -> void:
+	var W = G.world
+	fix()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -5)])
+	await ask("heal")
+	if pics:
+		await ask("put", [spot + Vector3(1.3, 0, -2.6)])
+		G.player.pitch = -.22
+	await G.wait(1.0)
+	var hit := func(k: float, blade: bool) -> void:
+		var pal = G.net.pal
+		W.edge = W.halves.plane(pal.mid() + Vector3(0, .15, 0), Vector3(.35, 1, 0)) if blade else null
+		W.blunt = not blade
+		G.net.rival.damage(k, "metal", Vector3(2, 0, 0))
+		W.edge = null
+		W.blunt = false
+	hit.call(30.0, true)
+	await G.wait(.6)
+	var mine := c_twos(null)
+	var other: Array = await ask("twos")
+	ok(mine[0] == 0 and other[0] == 0 and other[2], "a cut that does not end it only hurts")
+	for blade in [true, false]:
+		var w: Dictionary = {}
+		for i in 30:
+			hit.call(4000.0, blade)
+			if pics and blade and i > 0:
+				for k in 12:
+					await M.get_tree().process_frame
+					if G.net.pal.cut_:
+						break
+				if G.net.pal.cut_:
+					w = {"dead": true}
+					break
+			await G.wait(.45)
+			w = await ask("who")
+			if w.dead:
+				break
+		if pics and blade:
+			for i in 4:
+				await G.wait([.0, .2, .4, 1.5][i])
+				await c.snap(M, "net_two_%d" % i)
+		await G.wait(.5)
+		mine = c_twos(null)
+		other = await ask("twos")
+		if blade:
+			ok(w.dead and mine[0] == 2 and mine[3] and not mine[4], "the last blow splits the guest here %s" % [mine])
+			ok(other[0] == 2 and other[1] and not other[2], "and on their own screen %s" % [other])
+			await G.wait(4.5)
+			ok(c_twos(null)[0] == 2, "both halves stay while they are down")
+		else:
+			ok(w.dead and mine[0] == 0 and other[0] == 0 and mine[4], "a fist leaves them whole")
+		await G.wait(1.0)
+		await ask("up")
+		await G.wait(.6)
+		mine = c_twos(null)
+		other = await ask("twos")
+		ok(mine[0] == 0 and mine[4] and other[0] == 0 and other[2] and not G.net.pal.dead, "up again and in one piece %s %s" % [mine, other])
+	# and the other way round
+	await ask("put", [spot + Vector3(0, 0, -5)])
+	put(spot)
+	fix()
+	await G.wait(.5)
+	for i in 30:
+		await ask("slay")
+		await G.wait(.45)
+		if G.player.dead:
+			break
+	await G.wait(.5)
+	mine = c_twos(null)
+	other = await ask("twos")
+	ok(G.player.dead and mine[0] == 2 and mine[1] and other[0] == 2 and other[3], "the guest can do it to the host %s %s" % [mine, other])
+	M.respawn(true)
+	await G.wait(.6)
+	mine = c_twos(null)
+	other = await ask("twos")
+	ok(not G.player.dead and mine[0] == 0 and mine[2] and other[0] == 0 and other[4], "who is whole again too")
+	put(spot)
+	fix()
+
+
+func c_slay(_a) -> void:
+	var W = G.world
+	W.edge = W.halves.plane(G.net.pal.mid(), Vector3(-.3, 1, .2))
+	G.net.rival.damage(4000.0, "metal", Vector3(0, 0, 2))
+	W.edge = null
+
+
+# ------------------------------------------------------------ Sever, from both sides
+func c_stroke(a) -> int:
+	var A = G.main.legends
+	var l := []
+	var e: Vector3 = G.terrain.at(Vector3(671, 0, -135)) + Vector3(0, 2.6, 0)
+	for i in 50:
+		var q := Vector2(a[0], a[1]).lerp(Vector2(a[2], a[3]), i / 49.0)
+		l.append(Vector3(sin(q.x - 4.59) * cos(q.y), sin(q.y), -cos(q.x - 4.59) * cos(q.y)))
+	A._stroke(A.Line.read(e, l, 5.0))
+	return 0
+
+
+func c_gaps(_a) -> Array:
+	var T = G.terrain
+	return [T.slabs.seams.size(), T.slabs.live.size()]
+
+
+func cuts() -> void:
+	var T = G.terrain
+	await ask("rules", [{"mobs": false}])
+	put(Vector3(671, 0, -135))
+	await ask("put", [T.at(Vector3(668, 0, -138))])
+	await G.wait(1.0)
+	var q: Array = await ask("gaps")
+	ok(T.slabs.seams.size() == 1 and q[0] == 1, "a gap from before is there for whoever joins: %s" % [q])
+	c_stroke([-.28, -.2, -.28, 1.0])
+	await G.wait(1.5)
+	ask_.rpc_id(G.net.other, "stroke", [-.02, -.2, -.02, 1.0])   # the guest makes the one that sets it free
+	var most := 0
+	var there := 0
+	for i in 12:
+		await G.wait(.4)
+		most = maxi(most, T.slabs.live.size())
+		q = await ask("gaps")
+		there = maxi(there, q[1])
+	ok(most > 0 and there > 0, "the block comes loose on both: %d and %d" % [most, there])
+	for i in 50:
+		await G.wait(.4)
+		q = await ask("gaps")
+		if T.slabs.live.is_empty() and q[1] == 0:
+			break
+	ok(T.slabs.live.is_empty() and q[1] == 0, "and comes to rest on both")
+	await G.wait(1.5)
+	await same_land("after the block")
+	var at_: Vector3 = T.at(Vector3(671, 0, -135))
+	var far := 0
+	var n := 0
+	for k in 5:
+		var p := at_ + Vector3(-sin(4.59), 0, -cos(4.59)) * k * 25.0
+		var mine: PackedFloat32Array = c_peak([p])
+		var other: PackedFloat32Array = await ask("peak", [p])
+		for i in mine.size():
+			far += int(absf(mine[i] - other[i]) > .3)
+			n += 1
+	ok(far < n / 200, "the land there: %d of %d places differ" % [far, n])
+	G.main.legends._rewind(at_, at_)
+	await G.wait(.5)
+
+
+# ------------------------------------------------------------ lava, from both sides
+func c_lava(_a) -> Array:
+	var L = G.terrain.lava
+	return [L.lakes.size(), L.rest.size(), L.live.size()]
+
+
+func c_melt(a) -> int:
+	G.terrain.pour(a[0], 4, 2.0, Vector3.ZERO, 0.0, true)
+	return 0
+
+
+func magma() -> void:
+	var T = G.terrain
+	await ask("rules", [{"mobs": false}])
+	put(spot)
+	var q: Array = await ask("lava")
+	ok(q == c_lava([]) and q[0] == 5 and q[2] == 0, "the same lakes on both: %s" % [q])
+	await ask("melt", [T.at(spot + Vector3(0, 0, -20))])
+	await G.wait(.6)
+	ok(T.lava.live.size() == 1, "what the guest pours is here too")
+	T.pour(T.at(spot + Vector3(200, 0, 0)), 4, 2.0, Vector3.ZERO, 0.0, true)
+	await G.wait(.6)
+	q = await ask("lava")
+	ok(q[2] == 2, "and the other way: %s" % [q])
+	# the guest steps into a lake
+	await ask("heal")
+	var l: Array = T.lava.lakes[2]
+	await ask("put", [Vector3(l[0] + 3, l[3] - .4, l[1])])
+	await G.wait(.5)
+	q = [await ask("who")]
+	ok(q[0].hp < q[0].max or q[0].dead, "it burns a guest: %s" % [q[0].hp])
+
+
+# ------------------------------------------------------------ the moon, from both sides
+func c_moon(_a) -> Array:
+	var K = G.main.sky
+	return [K.moon_dead, K.moon_gone, K.mt, K.shine]
+
+
+func c_shoot(_a) -> int:
+	_shoot()
+	return 0
+
+
+func _shoot() -> void:
+	var P = G.player
+	var m: Vector3 = G.main.sky.moon_pos()
+	P.yaw = atan2(-m.x, -m.z)
+	P.pitch = asin(m.y)
+	await G.wait(.5)
+	var L: Dictionary = D.leg_spell("kame")
+	var t := 0.0
+	while t < 1.4:
+		P.sel = 0
+		P.cds.clear()
+		P.mana = 9999
+		if t == 0.0:
+			var s: Dictionary = P.mg.resolve(L)
+			s.id = L.id
+			G.net.cast(s, P.hand(), P.aim, 1)
+		P.mg.cast(L, P.hand(), P.aim)
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+
+
+func luna() -> void:
+	var K = G.main.sky
+	await ask("rules", [{"mobs": false}])
+	put(spot)
+	await ask("put", [G.terrain.at(spot + Vector3(12, 0, 0))])
+	var q: Array = await ask("moon")
+	ok(q[0] == true, "whoever joins later finds no moon either: %s" % [q])
+	G.main.legends._rewind(Vector3.ZERO, Vector3.ZERO)
+	await ask("unmake")
+	for i in 40:
+		await G.wait(.3)
+		q = await ask("moon")
+		if K.mt == 0 and q[2] == 0 and not K.moon_dead and not q[0]:
+			break
+	ok(K.moon_up() and not q[0] and q[1] == 0, "back on both")
+	await ask("shoot")
+	for i in 40:
+		await G.wait(.3)
+		if K.moon_dead:
+			break
+	await G.wait(3.5)
+	q = await ask("moon")
+	ok(K.moon_dead and q[0] and K.mt > K.BURST and q[2] > K.BURST, "the guest shoots it down for both: %s, here %.1f" % [q, K.mt])
+
+
+func c_unmake(_a) -> int:
+	G.main.legends._rewind(Vector3.ZERO, Vector3.ZERO)
+	return 0

@@ -50,7 +50,10 @@ func damage(k: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false)
 	if G.player.has_state("ambush"):
 		k *= 3.0
 	G.net._war()
-	G.net.tell("hit", [k, el, push, el2, quiet])
+	var cut = G.world.edge
+	if cut == null and "metal" in [el, el2] and not G.world.blunt:
+		cut = G.world._slant(n.global_position, 1.8 * n.size)
+	G.net.tell("hit", [k, el, push, el2, quiet, false, cut])
 	var shown: float = G.net.soften(k, n.maxhp_)
 	if not G.rules.hurt:
 		return 0.0

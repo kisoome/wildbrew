@@ -103,6 +103,8 @@ var talk_t := 0.0
 var graze_k := 0.0
 var say_n: Label3D
 # ---- shared worlds
+var cut = null           # the blade that hurt it last, and when
+var cut_t := -9.0
 var nid := 0             # its number on both computers
 var own_ := 0            # the player it follows, if any
 var by := 0              # who hurt it last
@@ -344,6 +346,10 @@ func _foe(p: Vector3, r: float):
 func damage(n: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false) -> float:
 	if dead or ghost:
 		return 0.0
+	cut = G.world.edge
+	cut_t = G.now
+	if cut == null and "metal" in [el, el2] and not G.world.blunt:
+		cut = G.world._slant(global_position, hgt * 2.0)
 	var er := []             # what this blow used up
 	var big := false
 	var note := ""
@@ -410,7 +416,7 @@ func damage(n: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false)
 	if G.net.client:   # the host keeps the score
 		hp = maxf(.01, hp - n)
 		flash = 1.0
-		G.net.tell("hurt", [nid, n, el, push, el2, er])
+		G.net.tell("hurt", [nid, n, el, push, el2, er, cut])
 	else:
 		take(n, el, el2, push, -1 if G.npc else (G.by if G.by != 0 else G.net.me))
 	return n
@@ -469,6 +475,8 @@ func die(n: float, el: String) -> void:
 	if dead:
 		return
 	dead = true
+	if G.now - cut_t > .3 or boss:   # something else finished it
+		cut = null
 	G.net.tell_die(self, n, el)
 	if boss:
 		G.main.saga.fell(self)
@@ -509,6 +517,13 @@ func die(n: float, el: String) -> void:
 		G.world.scatter("p_beam" if wood else "p_stone0", mid(), 10, 7, vel * .4, .9)
 		G.fx.burst(mid(), "nature", 30, 6, .35, 1.2, 2)
 	if d.snd != "": Sfx.at(d.snd, global_position, 2, .8)
+	if cut is Vector4 and G.world.halves.body(self, cut, vel):
+		G.fx.streaks(mid(), "light", 12, 9, .4, .3, Vector3.UP)
+		for c in get_children():
+			if c is GPUParticles3D:
+				c.emitting = false
+		create_tween().tween_callback(queue_free).set_delay(.6)
+		return
 	G.fx.burst(mid(), el if el != "" else "arcane", 30, 7, .3, .9)
 	G.fx.puffs(mid(), .8 * sc, el if el != "" else "shadow", 8, .7, D.EL[el].edge if el != "" else Color(.3, .2, .4))
 	if kind in ["golem"]:
@@ -653,6 +668,8 @@ func _process(dt: float) -> void:
 			np += qp.normalized() * dt * 4.0
 	if fly == 0 and not poly_:
 		np = G.terrain.stop(global_position, np, 1.4 + rad)
+	if G.terrain.slabs.live.size() > 0 and fly == 0:
+		np += G.terrain.slabs.drift(np) * Vector3(1, 0, 1) * dt
 	gnd = G.terrain.walk(np.x, np.z, np.y)
 	var wat: float = G.terrain.pond(np.x, np.z)
 	if gnd < wat - .4 and fly == 0:   # they float, and go where it goes

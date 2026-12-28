@@ -3,15 +3,30 @@ render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled, depth_prepa
 #include "res://shaders/common.gdshaderinc"
 // Solid cartoon cumulus you can fly through. Edges fray, bellies are shaded, sun side is crisp.
 uniform float gone = 0.0;
+uniform vec3 punch = vec3(0., 1., 0.);   // see sky.gdshader
+uniform float punch_r = 0.;
 varying vec3 wn;
 varying vec3 op;
 varying vec3 wp;
+float rough(vec3 to) {     // no blast is perfectly round
+	vec3 q = normalize(to - punch * dot(to, punch) + 1e-5);
+	return 1. + (textureLod(noise_tex, q.xy * .13 + q.zz * .09, 3.).r - .5) * .55;
+}
 void vertex() {
 	float n = textureLod(noise_tex, VERTEX.xy * .16 + VERTEX.zz * .21 + fx_time * .006, 0.).r;
 	VERTEX += NORMAL * (n - .45) * .26;
 	op = VERTEX;
 	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	vec3 to = wp - CAMERA_POSITION_WORLD;
+	float far = length(to), r = punch_r * smoothstep(60., 220., far);
+	if (r > .001) {      // it slides aside, round the hole
+		to /= far;
+		r *= rough(to);
+		float a = acos(clamp(dot(to, punch), -1., 1.)), b = sqrt(a * a + r * r);
+		wp = CAMERA_POSITION_WORLD + (punch * cos(b) + normalize(to - punch * dot(to, punch) + 1e-5) * sin(b)) * far;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.)).xyz;
+	}
 }
 void fragment() {
 	float n = texture(noise_tex, op.xy * .55 + op.zz * .4 + fx_time * .004).r;
@@ -21,6 +36,7 @@ void fragment() {
 	float dist = distance(CAMERA_POSITION_WORLD, wp);
 	float a = f * 1.6 + (n * .6 + n2 * .4 - .5) * 1.1 - .24;
 	a -= gone * 2.4;
+	a = min(a, (acos(clamp(dot(normalize(wp - CAMERA_POSITION_WORLD), punch), -1., 1.)) - punch_r * rough(normalize(wp - CAMERA_POSITION_WORLD)) * .97) * 30. + step(punch_r, .001) + step(dist, 220.) * 9.);
 	a = min(a, (dist - 9. - n * 14.) * .1);
 	if (a < .0) discard;
 	float dusk = smoothstep(.45, .05, abs(sun_vec.y)) * (1. - night);

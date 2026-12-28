@@ -7,6 +7,7 @@ var debris := []
 var dmm := {}
 var shapes := {}
 var spin: Node3D
+var thinking := 0
 
 
 func setup() -> void:
@@ -445,7 +446,7 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		return
 	var rr := r * clampf(dmg / 42.0, .25, 1.0)
 	for b in list:
-		if b.alive <= 0 or b.p.distance_to(p) > b.r + r:
+		if b.alive <= 0 or b.p.distance_to(p) > b.r + r or G.now - b.get("cut_at", -9.0) < .7:
 			continue
 		if el == "fire" or el == "storm":
 			G.world.fire.ignite_build(b, p, r)
@@ -467,6 +468,21 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		Sfx.at("rubble", p, 4)
 		G.fx.dust(p, minf(4.0, rr * .7))
 		settle(b)
+
+
+## has the ground under this house gone down since anyone last looked?
+func sunk(b: Dictionary) -> bool:
+	var now := PackedFloat32Array()
+	for i in 5:
+		var q: Vector3 = b.p + (Vector3(cos(i * PI / 2), 0, sin(i * PI / 2)) * b.r * .45 if i < 4 else Vector3.ZERO)
+		now.append(G.terrain.h(q.x, q.z))
+	if not b.has("gy"):   # its first time: it was built on level ground
+		b["gy"] = PackedFloat32Array([b.p.y, b.p.y, b.p.y, b.p.y, b.p.y])
+	var yes := false
+	for i in 5:
+		yes = yes or now[i] < b.gy[i] - .6
+	b["gy"] = now
+	return yes
 
 
 func settle(b: Dictionary) -> void:
@@ -626,6 +642,9 @@ func loose(b: Dictionary) -> Array:
 
 func _collapse(b: Dictionary) -> void:
 	await G.wait(.12)
+	while thinking == Engine.get_process_frames():   # one house a frame
+		await get_tree().process_frame
+	thinking = Engine.get_process_frames()
 	for pass_ in 30:
 		var fall := loose(b)
 		if fall.is_empty():
@@ -734,8 +753,11 @@ func _process(dt: float) -> void:
 				if q.v.length_squared() < 1.2:
 					q.z = true
 		var n: int = cnt[q.k]
+		cnt[q.k] = n + 1
+		if q.z and q.t >= 1.0 and q.get("n", -1) == n:   # lying still, and drawn already
+			continue
+		q["n"] = n if q.z and q.t >= 1.0 else -1
 		dmm[q.k].set_instance_transform(n, Transform3D(q.b.scaled(Vector3.ONE * minf(1.0, q.t)) if q.t < 1.0 else q.b, q.p))
 		dmm[q.k].set_instance_color(n, q.c)
-		cnt[q.k] = n + 1
 	for k in dmm:
 		dmm[k].visible_instance_count = cnt[k]

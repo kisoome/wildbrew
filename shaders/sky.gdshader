@@ -7,6 +7,9 @@ global uniform float night;
 uniform float eclipse = 0.;
 uniform float clear = 0.;
 uniform float moon_gone = 0.;
+uniform vec3 punch = vec3(0., 1., 0.);   // where something went through the clouds
+uniform float punch_r = 0.;              // how far it has pushed them aside, as an angle
+uniform vec2 ring = vec2(0.);            // the wave that runs ahead of them: how far out, how strong
 float fb(vec2 p) {
 	return textureLod(noise_tex, p, 0.).r * .50 + textureLod(noise_tex, p * 2.3 + 3.1, 0.).r * .26 + textureLod(noise_tex, p * 5.1 + 1.7, 0.).r * .15 + textureLod(noise_tex, p * 12.7 + 4.3, 0.).r * .09;
 }
@@ -54,10 +57,20 @@ void sky() {
 	float cur = smoothstep(.06, .0, abs(d.z / (d.y + .4) * .25 + au - .6)) ;
 	c += mix(vec3(.1, .9, .6), vec3(.6, .2, .9), smoothstep(.3, .9, d.y)) * cur * night * .35 * smoothstep(.15, .4, d.y);
 	// painterly cumulus: hard edges, two tones, fluffy rims
-	if (d.y > -.02) {
-		vec2 p = d.xz / (d.y + .22) * .12;
+	float ca = acos(clamp(dot(d, punch), -1., 1.));
+	vec3 around = normalize(d - punch * dot(d, punch) + 1e-5);
+	float pr = punch_r * (1. + (textureLod(noise_tex, around.xy * .13 + around.zz * .09, 3.).r - .5) * .55);     // no blast is perfectly round
+	if (d.y > -.02 && ca > pr) {
+		vec3 e = d;
+		if (pr > .001) {      // what was here has moved outward: nothing is lost, it only makes room
+			float was = sqrt(ca * ca - pr * pr);
+			e = punch * cos(was) + around * sin(was);
+			e.y = max(e.y, 0.);
+		}
+		vec2 p = e.xz / (e.y + .22) * .12;
 		p += fx_time * vec2(.0011, .0005);
-		float cover = mix(.60, .36, mood.a) + clear * .5;
+		float packed = smoothstep(.02, .3, punch_r) * exp(-pow((ca - pr) / (.05 + punch_r * .22), 2.));     // they pile up round the hole
+		float cover = mix(.60, .36, mood.a) + clear * .5 - packed * .12;
 		float n = fb(p);
 		float shape = smoothstep(cover, cover + .014, n);
 		float lit = fb(p + normalize(sun_vec.xz + .001) * .012);
@@ -69,6 +82,12 @@ void sky() {
 		sc = mix(sc, vec3(.70, .38, .55), dusk * .6 * (1. - night));
 		vec3 cc = mix(lc, sc, core * .75 * (1. - body * .5));
 		c = mix(c, cc, shape * smoothstep(.0, .14, d.y) * .96);
+	}
+	if (ring.y > .001) {
+		float rn = textureLod(noise_tex, d.xz * 1.3 + d.y * .7, 0.).r;
+		float x = (ca - ring.x) / (.022 + ring.x * .05);
+		float front = exp(-x * x) + .45 * smoothstep(-5., 0., x) * step(x, 0.);
+		c += mix(vec3(.55, .70, 1.1), vec3(1.2, 1.05, .85), front) * front * ring.y * smoothstep(.15, .5, rn + .15) * smoothstep(-.02, .12, d.y);
 	}
 	// spells stain the whole sky
 	float sw = textureLod(noise_tex, d.xz / (abs(d.y) + .25) * .12 + fx_time * .006, 0.).r;

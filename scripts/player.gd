@@ -102,6 +102,8 @@ var push_t := -9.0
 var ail_t := 0.0
 var foe_t := -99.0       # when your friend last hurt you
 var alt: Node3D
+var cut = null           # the blade in the blow that is landing
+var cut_ := false        # lying in two pieces
 var was_ill := false
 var hgt: float:
 	get:
@@ -364,6 +366,24 @@ func heal(n: float, show := true) -> void:
 		G.fx.text(mid() + Vector3(0, .9, 0), "+%d" % int(n), Color("8aff9a"), .7)
 
 
+## the blow that ends it came off a blade: in two, until you get up
+func split(q: Vector4) -> void:
+	if cut_ or not dead:
+		return
+	cut_ = G.world.halves.wizard(self, q, vel + facing() * .2)
+	if cut_:
+		G.fx.burst(mid(), "metal", 14, 7, .22, .4)
+		Sfx.at("slash", mid(), 6, .6)
+
+
+func mend() -> void:
+	if cut_:
+		G.world.halves.whole(self)
+		mdl.visible = true
+	cut_ = false
+	cut = null
+
+
 func die() -> void:
 	dead = true
 	die_t = 0.0
@@ -374,11 +394,14 @@ func die() -> void:
 		G.main.slow = .28   # the world holds its breath
 		get_tree().create_timer(.7, false).timeout.connect(func(): G.main.slow = 1.0)
 	st.clear()
-	G.fx.boom(mid(), 2.0, "arcane")
+	if cut == null:
+		G.fx.boom(mid(), 2.0, "arcane")
 	G.fx.shake(.7)
 	Sfx.ui("hurt", 0, .6)
 	drop_v = Vector3(G.to(2), 5.0, G.to(2)) + vel * .3
-	G.net.fallen(t - foe_t < 6.0)
+	if cut != null:
+		split(cut)
+	G.net.fallen(t - foe_t < 6.0, cut if cut_ else null)
 	G.main.on_death(G.net.live and t - foe_t < 6.0)
 
 
@@ -431,6 +454,7 @@ func _death(dt: float) -> void:
 
 
 func revive() -> void:
+	mend()
 	dead = false
 	die_t = 0.0
 	mdl.rotation.x = 0
@@ -831,6 +855,8 @@ func _physics_process(dt: float) -> void:
 				vel.y = maxf(vel.y, lerpf(vel.y, -2.3, minf(1, dt * 9)))
 	var fv := vel.y   # how fast we were falling, before the ground had its say
 	velocity = vel
+	if G.terrain.slabs.live.size() > 0 and not fly:   # riding a mountain down
+		global_position += G.terrain.slabs.drift(global_position) * Vector3(1, 0, 1) * dt
 	var old := global_position
 	move_and_slide()
 	vel = velocity

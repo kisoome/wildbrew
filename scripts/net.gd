@@ -3,16 +3,16 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 5
+const VER := 6
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
-	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_"],
-	["hurt_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
+	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
+	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -202,9 +202,13 @@ func _on_hello(a: Array) -> void:
 	_make_pal(str(a[1]).left(16), a[2])
 	if G.sandbox and not G.rules_set:   # you came here to fight, didn't you
 		G.rules.hurt = true
-	tell("welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch, G.main.saga.lit.keys()])
+	tell("welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch, G.main.saga.lit.keys(), G.main.sky.moon_dead])
+	G.terrain.slabs.hurry()
 	tiles = G.terrain.mod.keys()
 	_send_things()
+	var lines: Array = G.terrain.slabs.seams.filter(func(q): return not q.K.has("lift"))
+	if lines.size() > 0:
+		tell("ops", [epoch, lines.map(func(q): return [0, "slit_", [G.terrain.slabs.Line.pack(q.K), q.mid]])])
 	var l := []
 	mobs.clear()
 	for c in G.creatures:
@@ -235,6 +239,7 @@ func _on_welcome(a: Array) -> void:
 	G.rules = a[4]
 	epoch = int(a[9])
 	G.main.begin("join")
+	G.main.sky.lost(a.size() > 11 and a[11] == true)
 	_make_pal(str(a[1]).left(16), a[2])
 	G.retune()
 
@@ -556,7 +561,9 @@ func _on_look(a: Array) -> void:
 func _on_hit(a: Array) -> void:
 	_war()
 	hits += 1
+	G.player.cut = a[6] if a.size() > 6 and a[6] is Vector4 and a[6].is_finite() else null
 	G.player.struck(float(a[0]), str(a[1]), a[2], str(a[3]), bool(a[4]))
+	G.player.cut = null
 
 
 func _on_bite(a: Array) -> void:
@@ -602,15 +609,20 @@ func _on_chat(a: Array) -> void:
 
 
 ## somebody lost
-func fallen(by_friend: bool) -> void:
+func fallen(by_friend: bool, cut = null) -> void:
 	if live:
 		if by_friend:
 			score[1] += 1
 			G.ui.shout("%s got you" % pal_name, Color("ff8a9a"))
-		tell("down", [by_friend])
+		tell("down", [by_friend, cut])
 
 
 func _on_down(a: Array) -> void:
+	if a.size() > 1 and a[1] is Vector4 and a[1].is_finite() and is_instance_valid(pal):
+		if pal.dead:
+			pal.split(a[1])
+		else:
+			pal.cut = a[1]
 	if a[0]:
 		score[0] += 1
 		G.ui.shout("%s is down!" % pal_name, Color("ffd23a"))
@@ -737,13 +749,15 @@ func _on_die(a: Array) -> void:
 	if c != null and client:
 		c.by = _owner_in(int(a[3])) if int(a[3]) > 0 else int(a[3])
 		c.venom = 0
+		c.cut = a[4]
+		c.cut_t = G.now
 		c.die(float(a[1]), str(a[2]))
 
 
 func tell_die(c, n: float, el: String) -> void:
 	if live and not client:
 		mobs.erase(c.nid)
-		tell("die", [c.nid, n, el, c.by if c.by <= 0 else (1 if c.by == me else 2)])
+		tell("die", [c.nid, n, el, c.by if c.by <= 0 else (1 if c.by == me else 2), c.cut])
 
 
 func _on_hurt(a: Array) -> void:
@@ -753,6 +767,8 @@ func _on_hurt(a: Array) -> void:
 			if s == "venom":
 				c.venom = 0
 			c.st.erase(s)
+		c.cut = a[6]
+		c.cut_t = G.now
 		c.take(float(a[1]), str(a[2]), str(a[4]), a[3], other)
 
 
@@ -970,6 +986,11 @@ func _on_day(a: Array) -> void:
 		G.day = int(a[0])
 		own_day += 1
 		G.main.dawn()
+
+
+func _on_moon(a: Array) -> void:
+	if a.size() == 1 and a[0] is Vector3 and a[0].is_finite() and a[0].length() > .1:
+		G.main.sky.smash(a[0])
 
 
 func _on_cleanse(a: Array) -> void:
