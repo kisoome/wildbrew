@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 #include "res://shaders/common.gdshaderinc"
 // Lightning: a white wire inside a glow. NORMAL carries which way the wire runs; UV.y when that bit lights up; UV2.x how thick it is.
 uniform vec4 hot : source_color = vec4(1.);

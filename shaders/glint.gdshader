@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, blend_add, depth_draw_never;
+render_mode unshaded, shadows_disabled, cull_disabled, blend_add, fog_disabled, depth_draw_never;
 // soft halo plus a slowly turning star, so herbs can be spotted from across a field
 uniform vec4 col : source_color = vec4(1.);
 uniform float amt = .5;

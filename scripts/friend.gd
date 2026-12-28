@@ -258,5 +258,6 @@ func _physics_process(dt: float) -> void:
 	elif mg.beams.size() > 0:
 		for k in mg.beams.keys():
 			mg.stop_beam(k)
-	var swim := gnd < -.95 and global_position.y < -.4
+	var wat: float = G.terrain.pond(global_position.x, global_position.z)
+	var swim := wat - gnd > .95 and global_position.y < wat - .4
 	_pose(dt, Vector2(vel.x, vel.z).length(), swim, has_state("fly"))

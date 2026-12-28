@@ -51,6 +51,8 @@ func run(M) -> void:
 		await misc(M)
 	elif part.begins_with("new"):
 		await load("res://scripts/checks2.gd").new().go(self, M, int(part.right(1)))
+	elif part.begins_with("dig"):
+		await load("res://scripts/checks5.gd").new().go(self, M, int(part.right(1)))
 	elif part.begins_with("live"):
 		await load("res://scripts/checks4.gd").new().go(self, M, int(part.right(1)))
 	elif part.begins_with("forms"):
@@ -496,7 +498,7 @@ func spell(M, e: String) -> void:
 	await view(M, at0, .9 if at0.x == -8 else 1.7 if b[0] in OPEN else .15, {"moon": .10, "lance": .22, "starfall": .16, "tornado": .30, "tsunami": .04, "cleave": -.28, "supernova": .16, "zeus": .18, "blackhole": -.02, "nuke": .06, "kame": -.04, "furnace": .10, "punch": .0, "timestop": .0, "shrine": -.08}.get(b[0], -.10))
 	if there.size() > 3:
 		var spot: Vector3 = G.world.spots.get(there[0], Vector3(float(there[0]), 0, 0))   # a name and steps from it, or two numbers
-		await view(M, Vector3(spot.x, 0, (spot.z if G.world.spots.has(there[0]) else 0.0) + float(there[1])), float(there[2]), -.08)
+		await view(M, Vector3(spot.x, 0, (spot.z if G.world.spots.has(there[0]) else 0.0) + float(there[1])), float(there[2]), float(there[4]) if there.size() > 4 else -.08)
 	var P = G.player
 	var f: Vector3 = P.facing()
 	var at_: Vector3 = G.terrain.at(P.global_position + f * (44 if b[0] in ["supernova", "zeus", "furnace", "blackhole", "kame", "nuke", "moon", "meteor", "volcano", "dragon", "tornado", "tsunami"] else 13))
@@ -521,7 +523,9 @@ func spell(M, e: String) -> void:
 					G.magic.do_beam(L, P.hand(), at_ + Vector3(0, .8, 0), true)
 				else:
 					G.magic.cast(L, P.hand(), at_ + Vector3(0, .8, 0))
-			if L.leg == "cleave" and t < 1.7:
+			if L.leg == "cleave" and there.size() > 3 and t < 1.7:   # one stroke, up and over
+				P.pitch = -.22 + t * .28
+			elif L.leg == "cleave" and t < 1.7:
 				var u := t / 1.7 * TAU
 				P.yaw = .15 + sin(u) * .34
 				P.pitch = -.17 - cos(u) * .10

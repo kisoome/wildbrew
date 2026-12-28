@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, blend_add, depth_draw_never;
+render_mode unshaded, shadows_disabled, cull_disabled, blend_add, fog_disabled, depth_draw_never;
 #include "res://shaders/common.gdshaderinc"
 // A ring of pushed air, brushed on: hard on the outside, nothing on the inside.
 uniform vec4 col : source_color = vec4(.6, .9, 1., 1.);

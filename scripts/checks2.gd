@@ -76,7 +76,11 @@ func fires(M) -> void:
 	var spot := Vector3.ZERO
 	for i in 300:
 		var p: Vector3 = G.terrain.at(Vector3(30, 0, 0) + G.disc(90))
-		if G.terrain.grass(p.x, p.z) > .8 and p.y > 1:
+		var fine: bool = p.y > 1
+		for o in 24:   # meadow all around, not one green spot on a rock
+			var q: Vector3 = G.terrain.at(p + Vector3(cos(o * .7), 0, sin(o * .7)) * (1 + o % 5 * 2))
+			fine = fine and G.terrain.grass(q.x, q.z) > .7 and G.terrain.scorch(q.x, q.z) < .1
+		if fine:
 			spot = p
 			break
 	put(spot + Vector3(14, 0, 0))
@@ -93,8 +97,8 @@ func fires(M) -> void:
 			break
 	C.ok(F.cells.size() < 8, "and dies down again: %d" % F.cells.size())
 	F.clear()
-	F.spark(spot + Vector3(0, 0, 30), 3)
-	F.douse(spot + Vector3(0, 0, 30), 12)
+	F.spark(spot, 3)
+	F.douse(spot, 12)
 	C.ok(F.cells.is_empty(), "water puts it out")
 	var b = null
 	for q in G.world.B.list:

@@ -228,7 +228,14 @@ func land() -> Dictionary:
 	var al := PackedInt32Array()
 	for b in G.world.B.list:
 		al.append(b.alive)
-	return {"h": h, "off": off, "al": al}
+	var cv := {}   # everything with a roof: what is left of every block of rock
+	var V = G.terrain.caves
+	for k in V.bl:
+		var s := 0.0
+		for v in V.bl[k]:
+			s += v
+		cv[k] = s
+	return {"h": h, "off": off, "al": al, "cv": cv}
 
 
 func mobs() -> Dictionary:
@@ -250,6 +257,12 @@ func same_land(what: String) -> void:
 		worst = maxf(worst, d)
 		n += int(d > .3)
 	ok(n < 12, "%s: ground differs in %d of %d places, worst %.2f m" % [what, n, a.h.size(), worst])
+	var c := 0
+	for k in a.cv:
+		c += int(not b.cv.has(k) or absf(b.cv[k] - a.cv[k]) > 40.0)
+	for k in b.cv:
+		c += int(not a.cv.has(k))
+	ok(c == 0, "%s: %d of %d hollow blocks differ" % [what, c, a.cv.size()])
 	var x := 0
 	for i in a.off:
 		x += int(not b.off.has(i))
@@ -418,6 +431,13 @@ func story() -> void:
 	await ask("cast", [D.from_parts("fire", "bomb", "giant", ""), G.terrain.at(spot + Vector3(12, 0, -24))])
 	await G.wait(2.5)
 	await same_land("bombs from both")
+	var deep: Vector3 = G.terrain.at(spot + Vector3(-20, 0, 30)) - Vector3(0, 9, 0)
+	for i in 4:
+		G.terrain.bore(deep + Vector3(i * 8, 0, 0), deep + Vector3(i * 8 + 8, 0, 2), 3.0, 3.0)
+	G.terrain.cut(deep + Vector3(0, 0, 14), deep + Vector3(20, 0, 14), 2, 2, 8.0)
+	G.terrain.pour(G.terrain.at(spot), 6, 2)
+	ok(G.terrain.caves.bl.size() > 0, "a tunnel under the field")
+	await same_land("a tunnel")
 	var home: Vector3 = G.world.B.list[0].p
 	for b in G.world.B.list:
 		if b.p.distance_to(spot) < home.distance_to(spot):

@@ -636,6 +636,7 @@ func _beacon(p: Vector3) -> Node3D:
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sm.disable_fog = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	sm.albedo_color = Color(1, .85, .5, .0)

@@ -596,7 +596,7 @@ func _process(dt: float) -> void:
 	if has("chill") or has("slow"): mv *= .5
 	if has("heavy"): mv *= .6
 	var stuck := has("frozen") or has("root") or has("stag") or has("shock") or has("gold") or has("float") or has("bubble") or has("dance")
-	var gnd: float = G.terrain.walk(global_position.x, global_position.z)
+	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var fly: float = 0.0 if poly_ else d.get("fly", 0.0)
 	if d.get("wild", "") == "bird":
 		fly = perch
@@ -651,9 +651,14 @@ func _process(dt: float) -> void:
 		if Vector2(qp.x, qp.z).length() < rad + .45 and absf(qp.y) < 1.8:
 			qp.y = 0
 			np += qp.normalized() * dt * 4.0
-	gnd = G.terrain.walk(np.x, np.z)
-	if gnd < -.4 and fly == 0:
-		gnd = -.4
+	if fly == 0 and not poly_:
+		np = G.terrain.stop(global_position, np, 1.4 + rad)
+	gnd = G.terrain.walk(np.x, np.z, np.y)
+	var wat: float = G.terrain.pond(np.x, np.z)
+	if gnd < wat - .4 and fly == 0:   # they float, and go where it goes
+		gnd = wat - .4
+		if not ghost and not boss:
+			vel += G.terrain.water.current(np.x, np.z).limit_length(12) * dt * 6.0
 	if np.y <= gnd + .02 and (fly == 0 or air):
 		if air and vel.y < -13 and not boss:
 			var hurt := (-vel.y - 11) * 5.0 * (3.0 if has("heavy") else 1.0)

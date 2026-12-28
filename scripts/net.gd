@@ -3,12 +3,12 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 4
+const VER := 5
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
-	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_"],
+	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_"],
 	["hurt_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]

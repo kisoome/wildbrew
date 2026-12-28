@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 #include "res://shaders/common.gdshaderinc"
 // Glowing gas with new stars in it.
 uniform vec4 a : source_color = vec4(1., .4, .75, 1.);

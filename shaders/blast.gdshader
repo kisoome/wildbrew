@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 #include "res://shaders/common.gdshaderinc"
 // The skin of an explosion the size of a county.
 uniform vec4 hot : source_color = vec4(1.);

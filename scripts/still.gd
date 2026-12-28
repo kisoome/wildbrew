@@ -9,10 +9,17 @@ class Land:
 			return G.terrain.hs
 	var LAVA := 0
 	func h(x: float, z: float) -> float: return G.terrain.h(x, z)
-	func walk(x: float, z: float) -> float: return G.terrain.walk(x, z)
+	func walk(x: float, z: float, y := 1e9) -> float: return G.terrain.walk(x, z, y)
+	func under(x: float, z: float, y: float) -> float: return G.terrain.under(x, z, y)
+	func open(p: Vector3) -> float: return G.terrain.open(p)
+	func roofed(p: Vector3) -> bool: return G.terrain.roofed(p)
+	func pond(x: float, z: float) -> float: return G.terrain.pond(x, z)
+	func pour(_p, _r, _a, _v := Vector3.ZERO, _o := 0.0) -> void: pass
+	func bore(_a, _b, _r, _s, _n := 0.0) -> void: pass
+	func cut(_a, _b, _w, _v, _s, _d := 0) -> void: pass
 	func at(p: Vector3) -> Vector3: return G.terrain.at(p)
 	func surf(p: Vector3) -> Vector3: return G.terrain.surf(p)
-	func normal(x: float, z: float) -> Vector3: return G.terrain.normal(x, z)
+	func normal(x: float, z: float, y := 1e9) -> Vector3: return G.terrain.normal(x, z, y)
 	func ray(a: Vector3, b: Vector3, d: float, w := true) -> Vector3: return G.terrain.ray(a, b, d, w)
 	func frost(x: float, z: float) -> float: return G.terrain.frost(x, z)
 	func scorch(x: float, z: float) -> float: return G.terrain.scorch(x, z)

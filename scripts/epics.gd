@@ -830,6 +830,7 @@ func _haaa(z: float) -> void:
 	var t := 0.0
 	var tk := 0.0
 	var gk := 0.0
+	var dug := 0
 	var e := Vector3.ZERO
 	while t < life and not own.dead:
 		await frame()
@@ -900,7 +901,9 @@ func _haaa(z: float) -> void:
 				ter.daub(q, R * 2.0, 0, 1.0)
 			x += R * 1.9 + 1.0
 		if at_end:
-			ter.crater(e, 3.0 + z * 3.0, 1.0 + z, .15)
+			dug += 1
+			if dug % 2 == 0:   # and on through
+				ter.bore(e - d * 1.5, e + d * (5.0 + z * 4.0), R * 1.5 + 1.0, R * 1.5 + .6, .10)
 			ter.daub(e, 5 + z * 4, 0, 1.0)
 			wor.hurt(e, 4 + z * 4, 260, "light", d * 12)
 			G.fx.puffs(e, 2.4 + z * 2, "water", 4, .7, Color(.55, .7, .85))

@@ -177,7 +177,7 @@ func knock_player(p: Vector3, r: float) -> void:
 ## what each element does to the land itself
 func ground(p: Vector3, r: float, el: String, k := 1.0) -> void:
 	var T = ter
-	var g: float = maxf(T.h(p.x, p.z), 0.0)
+	var g: float = maxf(T.under(p.x, p.z, p.y), T.pond(p.x, p.z))
 	if p.y - g > r * 1.1:
 		return
 	match el:
@@ -870,7 +870,7 @@ func _process(dt: float) -> void:
 		aim += Vector3(sin(w) * 1.2, sin(w * 1.3) * .8 + .6, cos(w) * 1.2)
 		q.v = q.v.lerp((aim - q.n.global_position).normalized() * 25, minf(1, dt * 5.5))
 		var np: Vector3 = q.n.global_position + q.v * dt
-		var g: float = maxf(ter.h(np.x, np.z), 0) + .3
+		var g: float = maxf(ter.under(np.x, np.z, np.y), ter.pond(np.x, np.z)) + .3
 		if np.y < g:
 			np.y = g
 			if randf() < dt * 9:

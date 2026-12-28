@@ -113,7 +113,7 @@ func _process(dt: float) -> void:
 				end(null)
 				return
 	global_position = to
-	var g: float = mag.ter.h(to.x, to.z)
+	var g: float = mag.ter.under(to.x, to.z, to.y - .6)
 	var wet = g < 0.0 and s.el != "ice"
 	if to.y < maxf(g, 0.0) + size * .3:
 		global_position.y = maxf(g, 0.0) + size * .3
@@ -124,7 +124,7 @@ func _process(dt: float) -> void:
 			vel.y = maxf(vel.y, 0) + 2.0
 			mag.ter.daub(global_position, 1.3 * size, 2, .9)
 		elif bounces > 0:
-			_bounce(mag.ter.normal(to.x, to.z) if g > 0 else Vector3.UP)
+			_bounce(mag.ter.normal(to.x, to.z, to.y) if g > 0 else Vector3.UP)
 			return
 		else:
 			end(null)

@@ -390,7 +390,7 @@ func _death(dt: float) -> void:
 	vel.x = lerpf(vel.x, 0, minf(1, dt * 3)); vel.z = lerpf(vel.z, 0, minf(1, dt * 3))
 	vel.y -= 24 * dt
 	np += vel * dt
-	var g: float = maxf(G.terrain.walk(np.x, np.z), -.6)
+	var g: float = maxf(G.terrain.walk(np.x, np.z, np.y), G.terrain.pond(np.x, np.z) - .6)
 	if np.y < g:
 		np.y = g
 		vel.y = 0
@@ -760,12 +760,15 @@ func _physics_process(dt: float) -> void:
 	if st.size() > 0:
 		sp *= (.6 if has("chill") or has("slow") else 1.0) * (.7 if has("heavy") else 1.0) * (.8 if has("shrink") else 1.0) * (.4 if has("dance") else 1.0)
 	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
-	var gnd: float = G.terrain.walk(global_position.x, global_position.z)
+	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var surf_walk: bool = has_side("wave") or has_state("haste")
-	if surf_walk and gnd < .05:
-		gnd = .06
-	var deep := gnd < -.95
-	var swim := deep and global_position.y < -.55
+	var wat: float = G.terrain.pond(global_position.x, global_position.z)   # where the water stands
+	if surf_walk and gnd < wat + .05 and global_position.y > wat - 1.0:
+		gnd = wat + .06
+	var deep := wat - gnd > .95
+	var swim := deep and global_position.y < wat - .55
+	if wat - global_position.y > .35 and not surf_walk:   # it takes you along
+		vel += G.terrain.water.current(global_position.x, global_position.z).limit_length(12) * dt * (3.2 if swim else 1.1)
 	var quick := has_state("quick")
 	if quick:
 		var mouse := not ui and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -811,7 +814,7 @@ func _physics_process(dt: float) -> void:
 		vel.x = hv.x
 		vel.z = hv.z
 		if swim:
-			vel.y = lerpf(vel.y, (-.62 + sin(t * 2) * .05 - global_position.y) * 5.0, minf(1, dt * 6))
+			vel.y = lerpf(vel.y, (wat - .62 + sin(t * 2) * .05 - global_position.y) * 5.0, minf(1, dt * 6))
 			air = false
 			coyote = .1
 		elif has("float") or has("bubble"):
@@ -828,14 +831,19 @@ func _physics_process(dt: float) -> void:
 				vel.y = maxf(vel.y, lerpf(vel.y, -2.3, minf(1, dt * 9)))
 	var fv := vel.y   # how fast we were falling, before the ground had its say
 	velocity = vel
+	var old := global_position
 	move_and_slide()
 	vel = velocity
 	var np := global_position
 	np = G.world.push_out(np, .35 * size) if not has_state("mist") else np
-	gnd = G.terrain.walk(np.x, np.z)
-	if surf_walk and gnd < .05:
-		gnd = .06
-	var nrm: Vector3 = G.terrain.normal(np.x, np.z)
+	if vel.y > 0 and G.terrain.roofed(np) and G.terrain.open(np + Vector3(0, 1.75 * size, 0)) < .1:   # mind your head
+		vel.y = 0
+		np.y = old.y
+	np = G.terrain.stop(old, np, 1.3 * size + (qs * .06 if quick else 0.0))
+	gnd = G.terrain.walk(np.x, np.z, np.y)
+	if surf_walk and gnd < wat + .05 and np.y > wat - 1.0:
+		gnd = wat + .06
+	var nrm: Vector3 = G.terrain.normal(np.x, np.z, np.y)
 	var was := air
 	if np.y <= gnd or (not air and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
 		if np.y < gnd - .01 or not air:
@@ -870,7 +878,7 @@ func _physics_process(dt: float) -> void:
 		if not has_buff("fire"):
 			damage(14, "fire")
 	global_position = np
-	if not air and gnd > .3:
+	if not air and gnd > maxf(wat, 0.0) + .3:
 		safe = np
 		jumps = 2 if has_side("dash") else 0
 	if has_state("giant") and not air and Vector2(vel.x, vel.z).length() > 2:
@@ -930,6 +938,8 @@ func jump() -> void:
 ## what is underfoot, for footsteps
 func _ground_snd() -> String:
 	var p := global_position
+	if G.terrain.roofed(p):
+		return "step_stone"
 	if is_on_floor() and p.y > G.terrain.h(p.x, p.z) + .3:
 		return "step_wood" if G.world.near(p, 1.0).is_empty() and p.y < 4.0 else "step_stone"
 	if p.y < .12:
@@ -966,7 +976,7 @@ func _land(v: float) -> void:
 		Sfx.at(_ground_snd(), global_position, minf(4.0, -4 + v * .5), .8)
 	if v > 15:
 		land_t = .4
-	if v > 18.5 and G.terrain.h(global_position.x, global_position.z) > -.5:
+	if v > 18.5 and G.terrain.under(global_position.x, global_position.z, global_position.y) > G.terrain.pond(global_position.x, global_position.z) - .5:
 		if soft_fall():
 			if has_state("feather"):
 				G.fx.burst(global_position, "wind", 30, 5, .3, 1.2, 2)
@@ -1024,7 +1034,7 @@ func _process(dt: float) -> void:
 	if hand_at and staff and dead:   # it clatters down beside you
 		drop_v.y -= 18 * dt * G.ts
 		var q := staff.global_position + drop_v * dt * G.ts
-		var fl: float = maxf(G.terrain.h(q.x, q.z), 0.0) + .06
+		var fl: float = maxf(G.terrain.under(q.x, q.z, q.y), G.terrain.pond(q.x, q.z)) + .06
 		if q.y < fl:
 			if drop_v.y < -3: Sfx.at("bones", q, -6, 1.3)
 			q.y = fl
@@ -1084,10 +1094,19 @@ func _camera(dt: float) -> void:
 	if h:
 		d = maxf(.7, piv.distance_to(h.position) - .3)
 	var slide := lerpf(.10, .42, clampf(zoom_d / 3.0, 0.0, 1.0))   # rather over the hill than into your hat
+	var inside: bool = G.terrain.roofed(global_position + Vector3(0, .5, 0))
+	if inside or G.terrain.roofed(piv + back * d):   # a roof: stay out of the rock, and that is all
+		var o := global_position + Vector3(0, 1.3 * size, 0)
+		if G.terrain.open(piv) < .4:
+			piv = o
+		var s := .5
+		while s < d and G.terrain.open(piv + back * s) > .35:
+			s += .3
+		d = minf(d, maxf(.7, s - .3))
 	var chest := global_position + Vector3(0, 1.0 * size, 0)
 	var lift := 0.0
 	var tall := lerpf(.25, .95, clampf(zoom_d / 3.0, 0.0, 1.0))   # the grass counts
-	for i in 14:
+	for i in (0 if inside else 14):
 		var p2 := piv + back * d
 		var need = G.terrain.h(p2.x, p2.z) + _over(d)
 		for k in range(1, int(d / 1.2)):   # high enough to see all of you
@@ -1103,7 +1122,7 @@ func _camera(dt: float) -> void:
 	cam_up = lerpf(cam_up, lift, 1.0 - exp(-dt * 9.0))
 	cam_r = d if d < cam_r else lerpf(cam_r, d, 1.0 - exp(-dt * 7.0))
 	var p := piv + back * cam_r + Vector3(0, cam_up * clampf(cam_r / maxf(d, .1), 0.0, 1.0), 0)
-	p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z) + .33, .3))
+	p.y = maxf(p.y, .3 if G.terrain.roofed(p) else maxf(G.terrain.h(p.x, p.z) + .33, .3))
 	var sh: float = G.fx.trauma * G.fx.trauma
 	var tt := Time.get_ticks_msec() * .001
 	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)

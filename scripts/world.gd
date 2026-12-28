@@ -795,7 +795,7 @@ func _items(dt: float) -> void:
 			it.v.y -= 20.0 * dt
 			it.p += it.v * dt
 			it.n.rotate_y(dt * 5.0)
-			var g: float = maxf(G.terrain.h(it.p.x, it.p.z), 0.0)
+			var g: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y), G.terrain.pond(it.p.x, it.p.z))
 			if it.p.y < g and it.v.y < 0:
 				it.p.y = g
 				it.v = Vector3.ZERO if it.v.y > -4 else Vector3(it.v.x * .5, -it.v.y * .4, it.v.z * .5)

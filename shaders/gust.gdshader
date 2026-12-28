@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_disabled, blend_add, depth_draw_never;
+render_mode unshaded, shadows_disabled, cull_disabled, blend_add, fog_disabled, depth_draw_never;
 #include "res://shaders/common.gdshaderinc"
 // The standing edge of a blast: a clean lip of light at the ground, brushed out upwards.
 uniform vec4 col : source_color = vec4(.6, .9, 1., 1.);

@@ -29,6 +29,8 @@ var stir := {}            # tiles touched lately, while a friend is here
 var cold := {}
 var lod_i := 0
 var BIO := {}
+var water = null         # everything that runs
+var caves = null         # everything that has a roof
 
 
 func _gz(n: String) -> PackedByteArray:
@@ -74,6 +76,12 @@ func setup() -> void:
 		for i in q.size() - 1:
 			ways.append([Vector2(q[i][0], q[i][1]), Vector2(q[i + 1][0], q[i + 1][1])])
 	_chunks()
+	caves = load("res://scripts/caves.gd").new()
+	add_child(caves)
+	caves.setup(self)
+	water = load("res://scripts/water.gd").new()
+	add_child(water)
+	water.setup(self)
 
 
 var keep := []
@@ -154,6 +162,8 @@ func lod(cam: Vector3) -> void:
 	for i in chunks.size():
 		var c: MeshInstance3D = chunks[i]
 		var d: float = maxf(absf(c.position.x + 32 - cam.x), absf(c.position.z + 32 - cam.z)) - 32.0
+		if caves.near.has(i):   # the seam between flat ground and hollow rock only fits at full detail
+			d = minf(d, 1.0)
 		var l := 0 if d < 46.0 else (1 if d < 120.0 else (2 if d < 260.0 else (3 if d < 560.0 else 4)))
 		if c.mesh != meshes[l]:
 			c.mesh = meshes[l]
@@ -161,6 +171,8 @@ func lod(cam: Vector3) -> void:
 
 
 func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
+	if height:
+		caves.follow(rc)
 	for z in range(maxi(rc.position.y, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
 		for x in range(maxi(rc.position.x, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
 			var k := z * 32 + x
@@ -175,6 +187,8 @@ func restore() -> void:
 	hs = h0.duplicate()
 	paint = paint0.duplicate()
 	hd.clear(); pd.clear(); cold.clear(); mod.clear()
+	caves.clear()
+	water.reset()
 	if rd:
 		rd.texture_update(htex, 0, hs.to_byte_array())
 		rd.texture_update(ptex, 0, paint)
@@ -214,6 +228,7 @@ func _process(_dt: float) -> void:
 			var o: int = ((k / 32) * TL + z) * N + (k % 32) * TL
 			b.append_array(hs.slice(o, o + TL))
 		_send(k, b.to_byte_array(), hst, htex)
+		water.ground(k, b)
 		hd.erase(k)
 		budget -= 1
 		if budget <= 0: return
@@ -263,34 +278,76 @@ func blight(x: float, z: float) -> float:
 	return paint[(clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)) * 4 + 3] / 255.0
 
 
+## the ground for someone at height y, who may well have a roof over their head
+func under(x: float, z: float, y: float) -> float:
+	return caves.under(x, z, y) if caves.top.size() > 0 and caves.hollow(x, z) else h(x, z)
+
+
+## how far p is out in the open. Below zero: inside the ground
+func open(p: Vector3) -> float:
+	return caves.dens(p) if caves.top.size() > 0 and caves.hollow(p.x, p.z) else p.y - h(p.x, p.z)
+
+
+## is there rock overhead?
+func roofed(p: Vector3) -> bool:
+	return caves.top.size() > 0 and caves.hollow(p.x, p.z) and h(p.x, p.z) > p.y + 2.5
+
+
+## a step from a to b at that height, stopped by any wall too tall to step on
+func stop(a: Vector3, b: Vector3, step := 1.3) -> Vector3:
+	if under(b.x, b.z, b.y) - b.y < step:
+		return b
+	if under(a.x, a.z, a.y) - a.y >= step:   # already in it: let them out
+		return b
+	if under(b.x, a.z, b.y) - b.y < step:
+		return Vector3(b.x, b.y, a.z)
+	if under(a.x, b.z, b.y) - b.y < step:
+		return Vector3(a.x, b.y, b.z)
+	return Vector3(a.x, b.y, a.z)
+
+
 ## walkable height: frozen water counts as ground
-func walk(x: float, z: float) -> float:
-	var y := h(x, z)
-	if y < .05 and frost(x, z) > .3:
-		return .08
+func walk(x: float, z: float, at_y := 1e9) -> float:
+	var y := h(x, z) if at_y > 1e8 else under(x, z, at_y)
+	if frost(x, z) > .3:
+		var w := pond(x, z)
+		if w > y - .05 and (at_y > 1e8 or w < at_y + 1.6):
+			return w + .08
 	return y
 
 
+## how high the water stands, or -99
+func pond(x: float, z: float) -> float:
+	return water.level(x, z)
+
+
+func _here(p: Vector3) -> float:   # under a roof if that is where p is
+	return caves.under(p.x, p.z, p.y) if caves.top.size() > 0 and caves.hollow(p.x, p.z) and caves.dens(p + Vector3(0, .7, 0)) > 0 else h(p.x, p.z)
+
+
 func at(p: Vector3) -> Vector3:
-	return Vector3(p.x, h(p.x, p.z), p.z)
+	return Vector3(p.x, _here(p), p.z)
 
 
 func surf(p: Vector3) -> Vector3:
-	return Vector3(p.x, maxf(h(p.x, p.z), 0.0), p.z)
+	return Vector3(p.x, maxf(_here(p), pond(p.x, p.z)), p.z)
 
 
-func normal(x: float, z: float) -> Vector3:
+func normal(x: float, z: float, y := 1e9) -> Vector3:
+	if y < 1e8 and caves.top.size() > 0 and caves.hollow(x, z):
+		var p := Vector3(x, y, z)
+		return Vector3(caves.dens(p + Vector3(.7, 0, 0)) - caves.dens(p - Vector3(.7, 0, 0)), caves.dens(p + Vector3(0, .7, 0)) - caves.dens(p - Vector3(0, .7, 0)) + .001, caves.dens(p + Vector3(0, 0, .7)) - caves.dens(p - Vector3(0, 0, .7))).normalized()
 	return Vector3(h(x - 1, z) - h(x + 1, z), 2.0, h(x, z - 1) - h(x, z + 1)).normalized()
 
 
-func ray(from: Vector3, dir: Vector3, dist: float, water := true) -> Vector3:
+func ray(from: Vector3, dir: Vector3, dist: float, wet := true) -> Vector3:
 	var p := from
 	var t := 0.0
+	var deep: bool = caves.top.size() > 0
 	while t < dist:
-		var g := h(p.x, p.z)
-		if water:
-			g = maxf(g, 0.0)
-		var d := p.y - g
+		var d: float = caves.dens(p) if deep and caves.hollow(p.x, p.z) else p.y - h(p.x, p.z)
+		if wet:
+			d = minf(d, p.y - water.level(p.x, p.z))
 		if d < .05:
 			return p
 		var s := clampf(d * .45, .15, 9.0)
@@ -307,10 +364,197 @@ func _rect(p: Vector3, r: float) -> Rect2i:
 
 
 func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
+	if r >= 2.0 and depth > .3:
+		if roofed(p):   # down here it takes a bite out of whatever is around it
+			bore(p, p, r * .85, r * .85)
+			return
+		if r < BLAST:
+			var tall := false
+			for i in 8:
+				var q := p + Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * r * .8
+				tall = tall or h(q.x, q.z) > p.y + r * .9
+			if tall:   # the side of a cliff: a hollow, not a scratch
+				bore(p, p, r * .9, r * .9)
 	G.net.op(0, "crater_", [p, r, depth, rim])
 
 
+const DRY_ := -98.0
+const BLAST := 25.0      # from this size on, nothing above it stays up either
+
+
+## a round passage through anything in its way
+func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough := .14) -> void:
+	G.net.op(0, "bore_", [a, b, r0, r1, rough])
+	_undermine((a + b) * .5, a.distance_to(b) * .5 + maxf(r0, r1) + 2)
+
+
+## what stood on ground that is no longer there comes down
+func _undermine(p: Vector3, r: float) -> void:
+	if G.world == null:
+		return
+	var n := 0
+	for e in G.world.near(p, r):
+		if e.on and not e.has("solid") and h(e.p.x, e.p.z) < e.p.y - 1.5:
+			n += 1
+			if n < 9:
+				G.world.fell(e, Vector3(G.to(1), 0, G.to(1)))
+			else:
+				G.world.vanish(e)
+
+
+func bore_(a: Vector3, b: Vector3, r0: float, r1: float, rough := .14) -> void:
+	r0 = clampf(r0, .5, 30.0)
+	r1 = clampf(r1, .5, 30.0)
+	if a.distance_to(b) > 80.0:
+		b = a + (b - a).limit_length(80.0)
+	var ab := b - a
+	var side := ab.cross(Vector3.UP).normalized() if Vector2(ab.x, ab.z).length() > .1 else Vector3.RIGHT
+	var n := int(ab.length() / 2.0) + 1
+	var roof := false
+	var rock := false
+	for i in n + 1:
+		var t := float(i) / n
+		var r := lerpf(r0, r1, t)
+		for s in [0.0, -.7, .7]:
+			var q: Vector3 = a + ab * t + side * r * s
+			var y := h(q.x, q.z)
+			rock = rock or y > q.y - r
+			roof = roof or y > q.y + r * .75 + .8 or caves.hollow(q.x, q.z)
+	if not rock and not roof:
+		return
+	var rc := _rect(a, maxf(r0, r1) + 3).merge(_rect(b, maxf(r0, r1) + 3))
+	if roof:
+		caves.bore(a, b, r0, r1, rough)
+		_touch(rc, false, true)
+		for k in pd:
+			hd[k] = true
+		return
+	for z in range(rc.position.y, rc.end.y + 1):   # nothing overhead: a groove will do
+		for x in range(rc.position.x, rc.end.x + 1):
+			var p := Vector2(x - H - a.x, z - H - a.z)
+			var f := Vector2(ab.x, ab.z)
+			var t := clampf(p.dot(f) / maxf(f.length_squared(), .001), 0, 1)
+			var r := lerpf(r0, r1, t) * (1.0 + nz[4].get_noise_2d(x * 1.6, z * 1.6) * rough)
+			var d := p.distance_to(f * t)
+			if d >= r:
+				continue
+			var y := a.y + ab.y * t - sqrt(r * r - d * d)
+			var i := z * N + x
+			if hs[i] > y + .02:
+				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * clampf((hs[i] - y) * 1.5, 0, 1)))
+				hs[i] = maxf(y, -18.0)
+	_touch(rc, true, true)
+
+
+## a canyon with an open sky: everything above the line from a to b goes, w0 wide here and w1 there.
+## Outside that the walls climb `steep` metres for every metre, however tall the mountain was
+func cut(a: Vector3, b: Vector3, w0: float, w1: float, steep: float, sd := 0) -> void:
+	G.net.op(0, "cut_", [a, b, w0, w1, steep, sd])
+	_undermine((a + b) * .5, a.distance_to(b) * .5 + maxf(w0, w1) + 30)
+
+
+func cut_(a: Vector3, b: Vector3, w0: float, w1: float, steep: float, sd := 0) -> void:
+	steep = maxf(steep, .8)
+	w0 = clampf(w0, .5, 60.0)
+	w1 = clampf(w1, .5, 60.0)
+	var f := Vector2(b.x - a.x, b.z - a.z)
+	if f.length() > 120.0 or f.length() < .01:
+		return
+	var tall := 0.0
+	for i in 9:
+		var q := a.lerp(b, i / 8.0)
+		for s in [-1.0, -.4, 0.0, .4, 1.0]:
+			var o: Vector2 = f.orthogonal().normalized() * s * maxf(w0, w1)
+			tall = maxf(tall, h(q.x + o.x, q.z + o.y) - q.y)
+	var wide := maxf(w0, w1) * 1.35 + minf(tall / steep, 46.0) + 2.0
+	var L := f.length()
+	var fn := f / L
+	var o_ := fn.orthogonal() * wide
+	var box := Rect2(a.x, a.z, 0, 0)
+	for q in [Vector2(a.x, a.z) - fn * 2.0, Vector2(b.x, b.z) + fn * 2.0]:
+		box = box.expand(q + o_).expand(q - o_)
+	var r0 := _rect(Vector3(box.position.x, 0, box.position.y), 1)
+	var rc := r0.merge(_rect(Vector3(box.end.x, 0, box.end.y), 1))
+	var rows := rc.size.y + 1
+	var got := []
+	got.resize((rows + 7) / 8)
+	var work := func(q: int) -> void:   # eight rows to a thread; nobody writes to the land until all are done
+		got[q] = _cut_rows(rc, rc.position.y + q * 8, mini(rc.position.y + q * 8 + 8, rc.end.y + 1), a, b, fn, L, wide, w0, w1, steep, sd)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, got.size(), -1, true))
+	for q in got:
+		var ix: PackedInt32Array = q[0]
+		var vs: PackedFloat32Array = q[1]
+		var ds: PackedByteArray = q[2]
+		for n in ix.size():
+			var i := ix[n]
+			hs[i] = vs[n]
+			i = i * 4 + 2
+			if ds[n] > paint[i]:
+				paint[i] = ds[n]
+	_touch(rc, true, true)
+
+
+func _cut_rows(rc: Rect2i, z0: int, z1: int, a: Vector3, b: Vector3, fn: Vector2, L: float, wide: float, w0: float, w1: float, steep: float, sd: int) -> Array:
+	var ix := PackedInt32Array()
+	var vs := PackedFloat32Array()
+	var ds := PackedByteArray()
+	for z in range(z0, z1):
+		var pz := z - H - a.z   # only the stretch of this row that lies in the strip
+		var xa := rc.position.x + H * 0.0
+		var xb := rc.end.x + H * 0.0
+		if absf(fn.x) > .001:
+			var u0 := (-2.0 - pz * fn.y) / fn.x
+			var u1 := (L + 2.0 - pz * fn.y) / fn.x
+			xa = maxf(xa, minf(u0, u1) + a.x + H)
+			xb = minf(xb, maxf(u0, u1) + a.x + H)
+		if absf(fn.y) > .001:
+			var u0 := (pz * fn.x - wide) / fn.y
+			var u1 := (pz * fn.x + wide) / fn.y
+			xa = maxf(xa, minf(u0, u1) + a.x + H)
+			xb = minf(xb, maxf(u0, u1) + a.x + H)
+		for x in range(ceili(xa), floori(xb) + 1):
+			var i := z * N + x
+			var y := hs[i]
+			var p := Vector2(x - H - a.x, pz)
+			var al := p.dot(fn)
+			if al < -2.0 or al > L + 2.0:
+				continue
+			var t := clampf(al / L, 0, 1)
+			var lv := a.y + (b.y - a.y) * t
+			if y <= lv:
+				continue
+			var d := absf(p.x * fn.y - p.y * fn.x)
+			var w := lerpf(w0, w1, t)
+			if d > w * 1.35 + (y - lv) / steep:
+				continue
+			# ribs down the walls, where the rock tore rather than broke
+			var run := (x - H) * fn.x + (z - H) * fn.y
+			w *= 1.0 + nz[4].get_noise_2d(run * 2.2 + sd, 7.0) * .30 + nz[3].get_noise_2d(run * 5.0, d * .35 + sd) * .10
+			var e := d / w
+			var g := lv + minf(e * e * e * e, 1.0) * minf(w * .12, 1.6) + nz[3].get_noise_2d(x * 1.5, z * 1.5) * minf(w * .06, .5)
+			if e > 1.0:
+				g += (d - w) * steep * (1.0 + nz[4].get_noise_2d(run * 3.0, sd + 40.0) * .35)
+			if g < y:
+				ix.append(i)
+				vs.append(maxf(g, -18.0))
+				ds.append(int(255 * clampf((y - g) * .8, 0, 1)))
+	return [ix, vs, ds]
+
+
+## water out of nowhere: amount metres deep in the middle, already moving
+func pour(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0) -> void:
+	G.net.op(0, "pour_", [p, r, amount, push, out])
+
+
+func pour_(p: Vector3, r: float, amount: float, push := Vector3.ZERO, out := 0.0) -> void:
+	water.pour(p, r, amount, push, out)
+
+
 func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
+	if r > 2.5:   # and whatever stood there is thrown out of the way first
+		var w := pond(p.x, p.z)
+		if w > DRY_ and p.y < w + r:
+			water.pour(p, r * 1.2, -minf(r * .45, 12.0), Vector3.ZERO, minf(r * .8, 14.0))
 	var rc := _rect(p, r * 1.7)
 	for z in range(rc.position.y, rc.end.y + 1):
 		for x in range(rc.position.x, rc.end.x + 1):
@@ -322,6 +566,13 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 				continue
 			var i := z * N + x
 			var y := hs[i]
+			if r >= BLAST and y > p.y:   # nothing that size leaves a mountain standing in the middle of it
+				var g := p.y + maxf(0.0, d - .8) * r * 1.5
+				if g < y:
+					y = g
+					paint[i * 4 + 2] = 255
+			elif y > p.y + r:
+				continue
 			if d < 1.0:
 				var bowl := (1.0 - d * d)
 				y = maxf(y - depth * bowl, minf(y, p.y - depth * 1.25))
@@ -460,7 +711,7 @@ func daub_(p: Vector3, r: float, ch: int, amt: float) -> void:
 	for z in range(rc.position.y, rc.end.y + 1):
 		for x in range(rc.position.x, rc.end.x + 1):
 			var d := Vector2(x - H - p.x, z - H - p.z).length() / r
-			if d >= 1.0:
+			if d >= 1.0 or amt > 0 and hs[z * N + x] > p.y + r * 1.1 + 3.0:   # a fire at its foot does not blacken a whole mountain
 				continue
 			var i := (z * N + x) * 4 + ch
 			var k := minf(1.0, (1.0 - d) * 2.2)
@@ -490,9 +741,12 @@ func heal_(p: Vector3, r: float, k: float) -> void:
 				continue
 			var i := z * N + x
 			var q := k * minf(1.0, (1.0 - d) * 3.0)
-			hs[i] = lerpf(hs[i], h0[i], q)
+			if caves.top.is_empty() or not caves.top.has(caves.tile(x, z)):
+				hs[i] = lerpf(hs[i], h0[i], q)
 			for c in 4:
 				paint[i * 4 + c] = int(lerpf(paint[i * 4 + c], paint0[i * 4 + c] if paint0.size() > 0 else 0, q))
+	caves.heal(rc, p, r, k)
+	water.calm(p, r, k)
 	_touch(rc, true, true)
 
 
@@ -511,6 +765,8 @@ func mend(k: int, q: float) -> void:
 				i += 1
 	hd[k] = true
 	if q >= 1.0:
+		caves.forget(k)
+		water.calm(Vector3((k % 32) * 64 + 32 - H, 0, (k / 32) * 64 + 32 - H), 50.0, 1.0)
 		pd[k] = true
 		mod.erase(k)
 		cold.erase(k)
@@ -554,12 +810,23 @@ func tile_out(k: int) -> PackedByteArray:
 		var o: int = ((k / 32) * TL + z) * N + (k % 32) * TL
 		a.append_array(hs.slice(o, o + TL))
 		b.append_array(paint.slice(o * 4, (o + TL) * 4))
-	return (a.to_byte_array() + b).compress(FileAccess.COMPRESSION_ZSTD)
+	var d: Dictionary = caves.pack(k)
+	var c := var_to_bytes(d) if d.size() > 0 else PackedByteArray()
+	var all := a.to_byte_array() + b + c
+	var out := PackedByteArray([0, 0, 0, 0])
+	out.encode_u32(0, all.size())
+	return out + all.compress(FileAccess.COMPRESSION_ZSTD)
+
+
+const MOST := 6000000    # more than any piece of land can weigh
 
 
 func tile_in(k: int, z_: PackedByteArray) -> void:
-	var raw := z_.decompress(TL * TL * 8, FileAccess.COMPRESSION_ZSTD)
-	if k < 0 or k > 1023 or raw.size() != TL * TL * 8:
+	var size := z_.decode_u32(0) if z_.size() > 8 else 0
+	if k < 0 or k > 1023 or size < TL * TL * 8 or size > MOST:
+		return
+	var raw := z_.slice(4).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != size:
 		return
 	for z in TL:
 		var i: int = ((k / 32) * TL + z) * N + (k % 32) * TL
@@ -568,6 +835,7 @@ func tile_in(k: int, z_: PackedByteArray) -> void:
 			hs[i] = raw.decode_float(o)
 			paint.encode_u32(i * 4, raw.decode_u32(TL * TL * 4 + o))
 			i += 1
+	caves.unpack(k, bytes_to_var(raw.slice(TL * TL * 8)) if raw.size() > TL * TL * 8 else {})
 	hd[k] = true
 	pd[k] = true
 	mod[k] = true

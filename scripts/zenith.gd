@@ -104,6 +104,7 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 	G.fx.trail(b, "arcane", .8, 60, .35, true, [Color(2.0, 1.7, 2.3), Color("b04aff"), Color("8a2aff")])
 	var d: Vector3 = (own.aim_pos() - o).normalized()
 	var hit := []
+	var bored := b.global_position
 	var gone := 0.0
 	while gone < 170.0:   # not an explosion. A subtraction
 		await frame()
@@ -128,9 +129,9 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 				wor.vanish(e)
 				G.fx.burst(e.p + Vector3(0, 1.5, 0), "arcane", 14, 5, .25, .7)
 		wor.hit_builds(q, R + .4, 999, d * 3)
-		var g: float = ter.h(q.x, q.z)
-		if q.y - R < g:
-			ter.crater(q, R * 1.15, minf(g - (q.y - R), R * 1.6) * .55 + .1, 0.0)
+		if q.distance_to(bored) > 5.0:
+			ter.bore(bored, q, R * 1.12, R * 1.12, .03)   # as smooth as if it had been drawn with a compass
+			bored = q
 	var e := b.global_position
 	G.fx.boom(e, 9, "void", "arcane")
 	G.fx.dome(e, 26, Color("c88aff"), .8)
@@ -245,12 +246,15 @@ func _punch(_from: Vector3, _aim: Vector3) -> void:
 	var R := 2.0
 	var hit := []
 	var n := 0
+	var base := Vector3(p.x, maxf(p.y, .6), p.z)
+	var sd := randi() % 1000
+	var cut_r := 5.0
 	var hs: Array = [] if ghost else wor.builds.filter(func(b): return b.alive > 0 and (b.p - p).slide(Vector3.UP).normalized().dot(d) > .84 and b.p.distance_to(p) < 260)
-	while R < 250:
+	while R < 380:
 		await frame()
 		var dt := minf(.05, tick())
 		var r0 := R
-		R += dt * 230
+		R += dt * 320
 		n += 1
 		fist.global_position = ground(p + d * R) + Vector3(0, 3 + R * .05, 0)
 		fist.scale = Vector3.ONE * (1.5 + R * .06)
@@ -259,15 +263,18 @@ func _punch(_from: Vector3, _aim: Vector3) -> void:
 			var q := maxf(1.0, R - i * 13)
 			rs[i].global_position = p + d * q + Vector3(0, 1.5 + q * .05, 0)
 			rs[i].global_basis = face_ * Basis.from_scale(Vector3(q * .46, 8 + q * .1, q * .46))
-			rs[i].material_override.set_shader_parameter("prog", smoothstep(150.0, 250.0, R))
+			rs[i].material_override.set_shader_parameter("prog", smoothstep(240.0, 380.0, R))
 		if not ghost:
 			wor.wipe(p, r0, R, d, .86)
 			for b in hs:
 				if b.alive > 0 and b.p.distance_to(p) < R:
 					wor.hit_builds(b.p, b.r + 2, 400, d * 34 + Vector3(0, 12, 0))
 			hs = hs.filter(func(b): return b.p.distance_to(p) >= R)
+		if R - cut_r > 9.0 or R >= 380:   # everything in front of the fist, down to where you stand, all the way to the horizon
+			var wide := func(x: float) -> float: return (3.0 + x * .15) * smoothstep(382.0, 330.0, x) + .5
+			ter.cut(base + d * cut_r, base + d * R, wide.call(cut_r), wide.call(R), 2.3, sd)
+			cut_r = R
 		var g := ground(p + d * R)
-		ter.crater(g, 3.5 + R * .10, 1.6, .15)
 		for i in 3:
 			var a := G.to(.5)
 			var q := ground(p + d.rotated(Vector3.UP, a) * R)

@@ -496,6 +496,7 @@ func _tsunami(from: Vector3, aim: Vector3) -> void:
 					var q := ground(mid_ + side * w.s * away + d * i * W * .27)
 					wor.hurt(q + Vector3(0, 1.5, 0), 4.2, 60, "water", -side * w.s * 11)
 					if i % 2 == 0:
+						ter.pour(q - side * w.s * 2.0, 9.0, .55, -side * w.s * 6.0)
 						ter.daub(q, 4.6, 0, -1.0)
 						ter.daub(q, 4.0, 2, .28)
 						G.fx.puffs(q - side * w.s * 5 + Vector3(0, .6, 0), 2.2, "water", 2, .8, Color(.85, .96, 1.0), .6, -1.0)
@@ -510,6 +511,8 @@ func _tsunami(from: Vector3, aim: Vector3) -> void:
 	Sfx.at("splash", mid_, 9, .45)
 	Sfx.at("boom_l", mid_, 5, .8)
 	G.fx.ring(ground(mid_), 34, "water", 1.1, .3)
+	for i in 7:   # and all of it has to go somewhere
+		ter.pour(mid_ + d * (i - 3) * W * .30, 15.0, 6.5, side * (4.0 if i % 2 else -4.0), 9.0)
 	for i in 9:
 		var q := ground(mid_ + d * (i - 4) * W * .23)
 		G.fx.puffs(q + Vector3(0, 2, 0), 5, "water", 7, 1.5, Color(.88, .97, 1.0), 1.4, -1.0)
@@ -586,6 +589,40 @@ func _ribbon(im: ImmediateMesh, pts: Array, w: float, y: float, tall: float) -> 
 	im.surface_end()
 
 
+## all the way through and out at the other side. Whatever stands on the line ends up in two halves
+func _sever(pts: Array) -> Array:
+	var a: Vector3 = pts[0]
+	var b: Vector3 = pts[-1]
+	var lv := maxf(minf(a.y, b.y) - 2.0, -4.0)
+	var l := pts.duplicate()
+	var d: Vector3 = b - pts[maxi(0, pts.size() - 6)]
+	d.y = 0
+	if d.length() > .5:   # drawn at a mountain: the cut carries on until the mountain does not
+		d = d.normalized()
+		var on := 0
+		for i in range(1, 40):
+			var y: float = ter.h(b.x + d.x * i * 8, b.z + d.z * i * 8)
+			if y > a.y + 7.0:
+				on = i + 1
+			elif i - on > 3:
+				break
+		for i in range(1, on + 1):
+			l.append(ground(b + d * i * 8.0))
+	var top := lv
+	var from: Vector3 = l[0]
+	for i in range(1, l.size()):
+		top = maxf(top, l[i].y)
+		var to: Vector3 = l[i]
+		if Vector2(to.x - from.x, to.z - from.z).length() < 9.0 and i < l.size() - 1:
+			continue
+		var deep := minf(lv, minf(from.y, to.y) - 7.5)
+		ter.cut(Vector3(from.x, deep, from.z), Vector3(to.x, deep, to.z), 1.7, 1.7, 13.0, 5)
+		from = to
+	if top - lv > 14.0:
+		_shout("Clean through", Color("d8e4ff"))
+	return l
+
+
 func _slice(pts: Array, k := 1.0) -> void:
 	_snd("slash", 5, .5)
 	var h := Node3D.new()
@@ -611,10 +648,14 @@ func _slice(pts: Array, k := 1.0) -> void:
 	_flash(Color.WHITE, .45)
 	_shake(.8)
 	Sfx.at("boom_l", pts[n / 2], 4, 1.2)
-	ter.carve(pts, 2.1, 7.5)
+	var far := _sever(pts)
+	if far.size() > n:   # light runs along it into the distance
+		for i in range(n, far.size(), 2):
+			G.fx.light(far[i] + Vector3(0, 3, 0), Color("a8c8ff"), 22, 6, .6)
+			G.fx.dust(far[i], 4)
 	var wall: MeshInstance3D = G.fx.mi(ImmediateMesh.new(), G.fx.swirl_mat([Color(2.2, 2.2, 2.2), Color("bcd4ff"), Color("5a7ae8")], {"rep": Vector2(1.4, .5), "scroll": Vector2(.1, -1.6), "cut": .34, "fade_a": .0, "fade_b": .7, "power": 2.4}))
 	wall.extra_cull_margin = 400
-	_ribbon(wall.mesh, pts, 0, -1.0, 13.0)
+	_ribbon(wall.mesh, far, 0, -1.0, 13.0 if far.size() == n else 26.0)
 	G.fx.tween_mat(wall.material_override, "prog", 0.0, 1.0, .75, .12)
 	G.fx.free_later(wall, .9)
 	for i in range(0, n, 2):
