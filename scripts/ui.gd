@@ -60,8 +60,8 @@ func box(bg := BG, bc := LINE, w := 3, rad := 18, pad := 16) -> StyleBoxFlat:
 func setup() -> void:
 	layer = 10
 	var ft := SystemFont.new()
-	ft.font_names = PackedStringArray(["Segoe Print", "Ink Free", "Comic Sans MS", "sans-serif"])
-	ft.font_weight = 700
+	ft.font_names = PackedStringArray(["Segoe UI Black", "Segoe UI", "Trebuchet MS", "sans-serif"])
+	ft.font_weight = 900
 	f_title = ft
 	var fb := SystemFont.new()
 	fb.font_names = PackedStringArray(["Segoe UI Semibold", "Segoe UI", "Trebuchet MS", "sans-serif"])
@@ -210,7 +210,8 @@ func _hud() -> void:
 	toasts.alignment = BoxContainer.ALIGNMENT_END
 	hud.add_child(place(toasts, .5, 1, Vector2(0, -158), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN))
 	ban = VBoxContainer.new()
-	root.add_child(place(ban, .5, 0, Vector2(0, 118), Control.GROW_DIRECTION_BOTH))
+	ban.add_theme_constant_override("separation", 0)
+	root.add_child(place(ban, .5, 0, Vector2(0, 116), Control.GROW_DIRECTION_BOTH))
 	bossb = VBoxContainer.new()
 	bossn = ol(lab("", 24, Color("ffb0a0"), true), 9)
 	bossn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -231,7 +232,7 @@ func toast(t: String, col := Color.WHITE, snd := "") -> void:
 	for c in toasts.get_children():
 		if c.text == t:
 			return
-	var l := ol(lab(t, 20, col), 8)
+	var l := ol(lab(t, 16, col), 6)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toasts.add_child(l)
 	if toasts.get_child_count() > 3:
@@ -239,30 +240,13 @@ func toast(t: String, col := Color.WHITE, snd := "") -> void:
 	var tw := l.create_tween()
 	l.modulate.a = 0
 	tw.tween_property(l, "modulate:a", 1.0, .15)
-	tw.tween_interval(3.0)
+	tw.tween_interval(2.4)
 	tw.tween_property(l, "modulate:a", 0.0, .5)
 	tw.tween_callback(l.queue_free)
 
 
-var shouting: Label
-func shout(t: String, col := Color("ffd23a")) -> void:
-	if is_instance_valid(shouting):
-		shouting.queue_free()
-	var l := ol(lab(t, 46, col, true), 16)
-	shouting = l
-	root.add_child(place(l, .5, .27, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH))
-	await get_tree().process_frame
-	if not is_instance_valid(l):
-		return
-	l.pivot_offset = l.size * .5
-	l.scale = Vector2.ONE * 1.9
-	l.rotation = G.to(.05)
-	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, .16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(.75)
-	tw.tween_property(l, "modulate:a", 0.0, .35)
-	tw.parallel().tween_property(l, "position:y", l.position.y - 40, .35)
-	tw.tween_callback(l.queue_free)
+func shout(_t: String, _col := Color("ffd23a")) -> void:   # (board.gd)
+	pass
 
 
 func banner(a: String, b := "", col := Color("ffe07a")) -> void:
@@ -277,15 +261,15 @@ func _next_ban() -> void:
 		return
 	ban_on = true
 	var q: Array = ban_q.pop_front()
-	var l := ol(lab(q[0], 38, q[2], true), 14)
-	var m := ol(lab(q[1], 20, Color("f4ecff")), 8)
+	var l := ol(lab(q[0], 24, q[2], true), 9)
+	var m := ol(lab(q[1], 15, Color("f4ecff")), 6)
 	for x in [l, m]:
 		x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ban.add_child(x)
 	ban.modulate.a = 0
 	var tw := create_tween()
 	tw.tween_property(ban, "modulate:a", 1.0, .25)
-	tw.tween_interval(2.6 if ban_q.is_empty() else 1.6)
+	tw.tween_interval(2.4 if ban_q.is_empty() else 1.3)
 	tw.tween_property(ban, "modulate:a", 0.0, .4)
 	tw.tween_callback(func():
 		l.queue_free()
@@ -515,7 +499,7 @@ func _cauldron() -> void:
 	h.add_child(lv)
 	lv.add_child(lab("Your satchel (click to throw in, order matters)", 15, Color("b8a8d8")))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(520, 520)
+	sc.custom_minimum_size = Vector2(520, 520 if not G.duel.on else 252)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	lv.add_child(sc)
 	var g := GridContainer.new()
@@ -534,6 +518,8 @@ func _cauldron() -> void:
 					Sfx.ui("deny", -8)))
 	if g.get_child_count() == 0:
 		lv.add_child(lab("Empty! Pick what grows around you, and hunt what bites.", 18, Color("ffb0a0")))
+	if G.duel.on:
+		legends_list(lv)
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.add_theme_constant_override("separation", 10)
@@ -545,7 +531,10 @@ func _cauldron() -> void:
 		b.button_pressed = pot_mode == m
 		b.custom_minimum_size.x = 120
 		mh.add_child(b)
-	mh.add_child(lab("   drink it" if pot_mode else "   learn it forever", 15, Color("b8a8d8")))
+	if G.duel.on:
+		mh.add_child(lab("   ingredients only" if pot_mode else "   one mana shard. You have %d, and %d scroll%s" % [G.duel.shards, G.duel.scrolls, "" if G.duel.scrolls == 1 else "s"], 15, Color("8af0ff")))
+	else:
+		mh.add_child(lab("   drink it" if pot_mode else "   learn it forever", 15, Color("b8a8d8")))
 	rv.add_child(mh)
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 10)
@@ -584,7 +573,8 @@ func _cauldron() -> void:
 	bh.add_theme_constant_override("separation", 10)
 	var bb := btn("  Brew!  ", brew, 26)
 	bb.add_theme_font_override("font", f_title)
-	bb.disabled = rec.size() < 3
+	var lack: String = G.duel.short_of(rec, pot_mode) if rec.size() >= 3 else ""
+	bb.disabled = rec.size() < 3 or lack != ""
 	bb.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 16, 10))
 	bh.add_child(bb)
 	bh.add_child(btn("Surprise me", func():
@@ -610,7 +600,9 @@ func _cauldron() -> void:
 	rv.add_child(bh)
 	if rec.size() >= 3:
 		var pv := D.brew(rec, pot_mode)
-		if G.found.has(pv.id):
+		if lack != "":
+			rv.add_child(lab(lack, 15, Color("ffb0a0")))
+		elif G.found.has(pv.id):
 			rv.add_child(lab("You know this one: %s. Brewing again raises its mastery." % pv.name if not pot_mode else "A familiar smell: " + pv.name, 15, Color("a8f0b0")))
 		elif not G.sandbox:
 			rv.add_child(lab("Never brewed before. The surface trembles...", 15, Color("ffb0e8")))
@@ -622,6 +614,10 @@ func _cauldron() -> void:
 	card.add_child(cv)
 	if last_made:
 		_card(cv, last_made)
+	elif G.duel.on:
+		var l := lab("First slot sets the element, second the shape, third the twist. A fourth fuses in another element, a fifth adds one more twist.\n\nHover an ingredient to see what it does in each slot.", 16, Color("cfc4e4"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(l)
 	else:
 		cv.add_child(lab("Rumours", 20, Color("ff9ad0"), true))
 		var c := 0
@@ -677,8 +673,12 @@ func _equip(s: Dictionary) -> HBoxContainer:
 	return e
 
 
+func legends_list(_cv: VBoxContainer) -> void:
+	pass
+
+
 func brew() -> void:
-	if rec.size() < 3:
+	if rec.size() < 3 or G.duel.short_of(rec, pot_mode) != "":
 		return
 	var r := rec.duplicate()
 	rec = []
@@ -731,7 +731,7 @@ func _book() -> void:
 			c.add_child(g)
 			for id in D.LEG:
 				var L: Array = D.LEG[id]
-				var got: bool = G.found.has("L" + id) or G.sandbox
+				var got: bool = G.found.has("L" + id) or G.sandbox or G.duel.on
 				var hn: bool = G.hints.has(id)
 				var pc := PanelContainer.new()
 				pc.custom_minimum_size = Vector2(346, 104)
@@ -780,7 +780,7 @@ func _book() -> void:
 				c.add_child(h)
 			c.add_child(lab("\nFoes defeated %d     Brews %d     Herbs gathered %d     Biggest hit %d     Hearts cleansed %d / 4" % [G.tally.kills, G.tally.crafted, G.tally.picked, G.tally.best, G.hearts.size()], 16, Color("b8a8d8")))
 		_:
-			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
+			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.add_child(l)
 
@@ -918,7 +918,7 @@ func _switch(f: Control, t: String, on: bool, cb: Callable) -> void:
 
 ## the switches for testing in peace, or for a proper fight
 func _rules(v: VBoxContainer) -> void:
-	v.add_child(lab("Rules" + ("   (shared with %s)" % G.net.pal_name if G.net.live else ""), 15, Color("ff9ad0")))
+	v.add_child(lab("Rules" + ("   (shared with everyone here)" if G.net.live else ""), 15, Color("ff9ad0")))
 	var f := HFlowContainer.new()
 	f.add_theme_constant_override("h_separation", 5); f.add_theme_constant_override("v_separation", 5)
 	v.add_child(f)
@@ -1097,8 +1097,8 @@ func _pause() -> void:
 
 func _death() -> void:
 	var duel: bool = G.main.lost_duel
-	var v := frame("Beaten by %s" % G.net.pal_name if duel else "You have been composted", Vector2(520, 210))
-	v.add_child(lab("You %d  :  %d %s\nNothing lost but pride." % [G.net.score[0], G.net.score[1], G.net.pal_name] if duel else "You keep your spells. You dropped a third of your gold.\nMogwort says he'll look after it.", 17))
+	var v := frame("Beaten by %s" % G.net.name_by(G.player.foe) if duel else "You have been composted", Vector2(520, 210))
+	v.add_child(lab("Nothing lost but pride." if duel else "You keep your spells. You dropped a third of your gold.\nMogwort says he'll look after it.", 17))
 	if G.net.live or G.sandbox:
 		v.add_child(btn("Get up right here", func(): G.main.respawn(true), 22))
 	v.add_child(btn("Wake up at the hut", func(): G.main.respawn(), 22))

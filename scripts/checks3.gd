@@ -5,6 +5,9 @@ var c
 var M
 var spot := Vector3(22, 0, -20)
 var hit_ := false
+var T:
+	get:
+		return G.terrain
 
 
 @rpc("any_peer", "call_remote", "reliable", 1)
@@ -25,6 +28,11 @@ func ask(k: String, a := []):
 	return await back
 
 
+func ask_to(id: int, k: String, a := []):
+	ask_.rpc_id(id, k, a)
+	return await back
+
+
 func ok(b: bool, m: String) -> void:
 	c.ok(b, m)
 
@@ -39,6 +47,7 @@ func go(c_, M_, part: String) -> void:
 	await G.wait(.3)
 	if part.begins_with("netc"):
 		G.net.nick = "Guest"
+		await G.wait(float(c.opt("late", "0")))
 		for i in 40:
 			if G.net.live:
 				break
@@ -57,7 +66,7 @@ func go(c_, M_, part: String) -> void:
 		G.ui.show_panel("friend")
 		await G.wait(.3)
 		await c.snap(M, "net_menu")
-	G.ui._open_door("new" if kind in ["story", "saga"] else "sandbox")   # the same buttons a player presses
+	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee"] else "sandbox")   # the same buttons a player presses
 	if kind in ["story", "saga"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
@@ -76,7 +85,8 @@ func go(c_, M_, part: String) -> void:
 		await G.wait(1.5)
 		await call(kind)
 		if G.net.live:
-			ask_.rpc_id(G.net.other, "bye", [])
+			for id in G.net.pals:
+				ask_.rpc_id(id, "bye", [])
 			await G.wait(.6)
 	c.finish(M)
 
@@ -477,7 +487,7 @@ func story() -> void:
 			break
 	ok(w.dead, "a duel can be won")
 	await G.wait(.4)
-	ok(G.net.score == [1, 0] and w.score == [0, 1], "score %s here, %s there" % [G.net.score, w.score])
+	ok(G.net.score[1] == [1, 0] and G.net.score[G.net.other] == [0, 1] and w.score == G.net.score, "score %s here, %s there" % [G.net.score, w.score])
 	ok(G.net.pal.dead, "the guest falls over here")
 	await G.wait(3.0)
 	w = await ask("who")
@@ -1165,3 +1175,471 @@ func luna() -> void:
 func c_unmake(_a) -> int:
 	G.main.legends._rewind(Vector3.ZERO, Vector3.ZERO)
 	return 0
+
+
+# ------------------------------------------------------------ more than two
+func c_seen(_a) -> Dictionary:
+	var o := {}
+	for id in G.net.pals:
+		var q: Dictionary = G.net.pals[id]
+		o[id] = [q.name, q.node.global_position, q.spells.size(), q.node.dead]
+	return o
+
+
+func c_zap(a) -> void:
+	G.net.pals[a[0]].shape.damage(float(a[1]), "fire", Vector3.ZERO)
+
+
+func c_state(_a) -> Dictionary:
+	var P = G.player
+	return {"hp": P.hp, "dead": P.dead, "foe": P.foe, "at": P.global_position, "score": G.net.score, "n": G.creatures.filter(func(q): return q.kind != "player").size(), "open": G.ui.open}
+
+
+func c_nids(_a) -> Array:
+	var l = G.net.mobs.keys().filter(func(i): return G.net.who(i) != null)
+	l.sort()
+	return l
+
+
+func c_owner(a) -> int:
+	var q = G.net.who(a[0])
+	return q.own_ if q != null else -99
+
+
+func c_dig(a) -> void:
+	for i in 6:
+		G.terrain.crater(a[0] + Vector3(i * 2.0, 0, i), 4.0, 1.2)
+		await G.wait(.15)
+
+
+func c_quit(_a) -> void:
+	set_meta("done", 1)
+
+
+func _all_in(n: int) -> Array:
+	for i in 100:
+		if G.net.pals.size() >= n:
+			break
+		await G.wait(.2)
+	await G.wait(1.5)
+	return G.net.pals.keys()
+
+
+## the host and three guests, the third one late
+func crowd() -> void:
+	var l: Array = await _all_in(2)
+	ok(l.size() == 2, "two guests at once")
+	await ask_to(l[0], "dig", [T.at(Vector3(60, 0, -60))])
+	ask_.rpc_id(l[1], "dig", [T.at(Vector3(66, 0, -60))])
+	c_dig([T.at(Vector3(63, 0, -57))])
+	await back
+	await G.wait(.5)
+	l = await _all_in(3)
+	ok(l.size() == 3, "and one who comes late")
+	await G.wait(4.0)
+	put(spot)
+	for i in 3:
+		await ask_to(l[i], "put", [spot + Vector3(4 + i * 3, 0, -4)])
+	await G.wait(1.0)
+	var names := {}
+	for id in l:
+		names[G.net.pals[id].name] = 1
+		var w: Dictionary = await ask_to(id, "seen")
+		var good := w.size() == 3
+		for j in w:
+			var at: Vector3 = G.player.global_position if j == 1 else G.net.pals[j].node.global_position
+			good = good and w[j][1].distance_to(at) < 1.0 and (j == 1 or w[j][0] == G.net.pals[j].name)
+		ok(good, "%s sees the other three where they stand" % G.net.pals[id].name)
+		var m: Dictionary = await ask_to(id, "land")
+		ok(m == land(), "%s has the same land" % G.net.pals[id].name)
+		var n: Array = await ask_to(id, "nids")
+		var mine := c_nids(null)
+		ok(n == mine, "%s has the same creatures: %d, %d here" % [G.net.pals[id].name, n.size(), mine.size()])
+	ok(names.size() == 3, "nobody shares a name: %s" % [names.keys()])
+	# one guest hurts another
+	await c_rules([{"ff": true, "hurt": true, "hp": 1.0}])
+	for id in l:
+		await ask_to(id, "heal")
+	fix()
+	await G.wait(.4)
+	var was: Dictionary = await ask_to(l[1], "state")
+	var third: Dictionary = await ask_to(l[2], "state")
+	await ask_to(l[0], "zap", [l[1], 60.0])
+	await G.wait(.5)
+	var now: Dictionary = await ask_to(l[1], "state")
+	var other3: Dictionary = await ask_to(l[2], "state")
+	ok(now.hp < was.hp and now.foe == l[0] and other3.hp >= third.hp - .1 and G.player.hp >= G.max_hp() - .1, "a guest hurts another guest and nobody else: %.0f to %.0f" % [was.hp, now.hp])
+	for i in 40:
+		await ask_to(l[0], "zap", [l[1], 4000.0])
+		await G.wait(.2)
+		now = await ask_to(l[1], "state")
+		if now.dead:
+			break
+	await G.wait(.6)
+	var same := true
+	for id in l:
+		var w: Dictionary = await ask_to(id, "state")
+		same = same and w.score == G.net.score
+	ok(now.dead and G.net.score[l[0]] == [1, 0] and G.net.score[l[1]] == [0, 1] and same, "the same score everywhere: %s" % [G.net.score])
+	# spells cross over to everyone
+	await ask_to(l[2], "cast", [D.from_parts("fire", "bolt", "homing"), T.at(spot + Vector3(0, 0, -30))])
+	await G.wait(.8)
+	var w0: Dictionary = await ask_to(l[0], "seen")
+	ok(w0[l[2]][2] > 0 and G.net.pals[l[2]].spells.size() > 0, "a spell of the third is known to the first and to the host")
+	# a pet knows whose it is
+	var wolf = M.spawn("wolf", T.at(spot + Vector3(2, 0, -9)))
+	await G.wait(.5)
+	await ask_to(l[1], "tame", [wolf.nid])
+	await G.wait(.6)
+	var own: int = await ask_to(l[2], "owner", [wolf.nid])
+	ok(wolf.own_ == l[1] and own == l[1], "a pet belongs to the same person everywhere")
+	# one goes home
+	ask_.rpc_id(l[0], "quit", [])
+	for i in 40:
+		if G.net.pals.size() == 2:
+			break
+		await G.wait(.25)
+	await G.wait(.5)
+	var left_: Dictionary = await ask_to(l[1], "seen")
+	ok(G.net.live and G.net.pals.size() == 2 and left_.size() == 2, "one leaves, the rest stay")
+
+
+# ------------------------------------------------------------ the duel
+func c_mark(_a) -> String:
+	G.gold = 77
+	G.bag = {"starshard": 3, "oldbone": 5}
+	G.level = 3
+	G.xp = 12
+	G.hints = {"kame": true}
+	G.book[0]["rank"] = 2
+	return _life()
+
+
+func _life() -> String:
+	return JSON.stringify([G.gold, G.bag, G.level, G.xp, G.hints, G.book, G.found.keys(), G.sandbox, G.rules, G.known, G.potions, G.quests, G.stats, G.seals, G.places])
+
+
+func c_life(_a) -> String:
+	return _life()
+
+
+func c_duel(_a) -> Dictionary:
+	var U = G.duel
+	var P = G.player
+	return {"on": U.on, "phase": U.phase, "shards": U.shards, "scrolls": U.scrolls, "things": U.things.size(), "wins": U.wins, "champ": U.champ, "at": P.global_position, "bag": G.bag.size(), "book": G.book.size(), "hp": P.hp, "top": G.max_hp(), "dead": P.dead, "open": G.ui.open,
+		"hurt": G.rules.hurt, "cast": U.casting(), "stones": _stones(), "gold": G.gold, "score": G.net.score, "left": U.left, "builds": G.world.B.list.size(), "won": G.net.won}
+
+
+func _stones() -> int:
+	var n := 0
+	for b in G.world.B.list.slice(G.duel.n0):
+		n += b.alive
+	return n
+
+
+func c_go_to(a) -> void:
+	G.player.global_position = a[0]
+	G.player.vel = Vector3.ZERO
+
+
+## what brewing costs, tried on the guest
+func c_brewing(_a) -> Array:
+	var U = G.duel
+	var o := []
+	G.bag = {"embercap": 9, "sunpetal": 9, "skyfeather": 9, "dewbell": 9, "oakheart": 9, "jestercap": 1}
+	G.ui.show_panel("cauldron")
+	G.ui.rec = ["embercap", "embercap", "skyfeather"]
+	G.ui.brew()
+	o.append([U.shards, G.book.size()])
+	G.ui.rec = ["dewbell", "skyfeather", "oakheart"]
+	G.ui.brew()
+	o.append([U.shards, G.book.size()])
+	G.ui.rec = ["oakheart", "skyfeather", "embercap"]
+	G.ui.brew()   # no shard left
+	o.append([U.shards, G.book.size()])
+	G.ui.pot_mode = true
+	G.ui.rec = ["oakheart", "sunpetal", "embercap"]
+	G.ui.brew()
+	o.append([U.shards, G.potions.size()])
+	G.ui.pot_mode = false
+	G.ui.brew_leg("poly")   # no scroll
+	o.append([U.scrolls, G.book.size()])
+	U.scrolls = 1
+	G.ui.brew_leg("poly")   # lacks the odd egg: the scroll fills in
+	o.append([U.scrolls, G.book.size(), G.bag.get("jestercap", 0), G.bag.get("oddegg", 0)])
+	G.ui.close()
+	return o
+
+
+## a potion in a duel: knocked away once, then drunk
+func c_sip(_a) -> Array:
+	var P = G.player
+	var o := []
+	P.drink()
+	await G.wait(.3)
+	P.damage(4.0, "fire")
+	await G.wait(1.2)
+	o.append(G.potions[0].n if G.potions.size() > 0 else 0)
+	P.drink()
+	await G.wait(1.4)
+	o.append(G.potions[0].n if G.potions.size() > 0 else 0)
+	return o
+
+
+func c_die(_a) -> void:
+	for i in 20:
+		G.player.ghost_t = 0.0
+		G.player.shield = 0.0
+		G.player.damage(9999.0, "fire")
+		if G.player.dead:
+			return
+		await G.wait(.1)
+
+
+func _till(ph: String, secs := 12.0) -> bool:
+	var t0: float = G.net.clock
+	while G.net.clock - t0 < secs:
+		if G.duel.phase == ph:
+			await G.wait(.6)
+			return true
+		await G.wait(.1)
+	return false
+
+
+## one duel from the first minute to the last, on short clocks
+func match() -> void:
+	var pics: bool = c.opt("pics", "0") == "1"
+	var U = G.duel
+	var l: Array = await _all_in(int(c.opt("n", "2")))
+	var ids: Array = [1] + l
+	var lives := {1: c_mark(null)}
+	for id in l:
+		lives[id] = await ask_to(id, "mark")
+	var before := land()
+	var builds: int = G.world.B.list.size()
+	G.terrain.crater(T.at(Vector3(40, 0, -40)), 6.0, 2.0)
+	await G.wait(1.0)
+	if pics:
+		G.ui.show_panel("duel")
+		await G.wait(.5)
+		await c.snap(M, "d_setup")
+		G.ui.close()
+	var t0 := Time.get_ticks_msec()
+	ok(U.start({"mins": 1.0, "wins": 2, "wild": true}) == "", "it starts")
+	print("start took ", Time.get_ticks_msec() - t0, " ms, stones ", _stones())
+	await G.wait(2.0)
+	var st := {1: c_duel(null)}
+	for id in l:
+		st[id] = await ask_to(id, "duel")
+	var good := true
+	for id in ids:
+		var w: Dictionary = st[id]
+		good = good and w.on and w.phase == "wilds" and w.shards == 2 and w.scrolls == 0 and w.bag == 0 and w.book == 1 and w.top == st[1].top and w.things == U.things.size() and w.stones == st[1].stones and w.at.distance_to(U.homes[id]) < 2.0
+	ok(good, "everyone starts alike, %d things lie about" % U.things.size())
+	var far := []
+	for i in ids.size():
+		far.append(snappedf(U.homes[ids[i]].distance_to(U.homes[ids[(i + 1) % ids.size()]]), 1.0))
+	print("homes apart ", far, "  middle ", U.homes[1])
+	var each := {}
+	for i in U.things:
+		var q: Dictionary = U.things[i]
+		each[[q.whose, q.kind]] = each.get([q.whose, q.kind], 0) + 1
+	print("things ", each)
+	ok(land().h == before.h, "the land is whole again")
+	if pics:
+		G.player.pitch = -.05
+		for i in U.things:
+			var q: Dictionary = U.things[i]
+			if q.kind == 0 and q.whose == 1:
+				put(G.terrain.at(q.p + Vector3(1.6, 0, 3.8)))
+				G.player.yaw = .785
+				break
+		await G.wait(1.0)
+		G.ui.shout("Triple!")
+		G.ui.shout("Rampage!", Color("ff9a3a"))
+		await G.wait(.4)
+		await c.snap(M, "d_shard")
+		for i in U.things:
+			var q: Dictionary = U.things[i]
+			if q.kind == 1 and q.whose == 0:
+				put(G.terrain.at(q.p + Vector3(4, 0, 4)))
+				G.player.yaw = .785
+				break
+		await G.wait(3.0)
+		await c.snap(M, "d_scroll")
+		G.bag = {"embercap": 3, "sunpetal": 4, "jestercap": 1, "skyfeather": 2}
+		U.scrolls = 1
+		G.ui.rec = ["embercap", "sunpetal", "skyfeather"]
+		G.ui.show_panel("cauldron")
+		await G.wait(.5)
+		await c.snap(M, "d_brew")
+		G.ui.show_panel("map")
+		await G.wait(.5)
+		await c.snap(M, "d_map")
+		G.ui.close()
+		U.scrolls = 0
+	var b: Array = await ask_to(l[0], "brewing")
+	ok(b == [[1, 2], [0, 3], [0, 3], [0, 1], [0, 3], [0, 4, 0, 0]], "shards and scrolls are paid, potions are free of them: %s" % [b])
+	b = await ask_to(l[0], "sip")
+	ok(b == [2, 1], "a potion can be knocked away, or takes a second: %s" % [b])
+	# two hands on one scroll
+	for i in U.things.keys():
+		if U.things[i].kind == 1 and U.things[i].whose == 0:
+			var p: Vector3 = U.things[i].p
+			for id in l:
+				ask_.rpc_id(id, "go_to", [p])
+			c_go_to([p])
+			for id in l:
+				await back
+			break
+	await G.wait(1.5)
+	var sum: int = U.scrolls
+	var left_ := []
+	for id in l:
+		var w: Dictionary = await ask_to(id, "duel")
+		sum += w.scrolls
+		left_.append(w.things)
+	ok(sum == 1 and left_.all(func(n): return n == U.things.size()), "one scroll, one owner: %d, left %s of %d" % [sum, left_, U.things.size()])
+	# falling out there
+	await ask_to(l[0], "die")
+	await G.wait(1.0)
+	var w1: Dictionary = await ask_to(l[0], "duel")
+	await G.wait(6.0)
+	var w2: Dictionary = await ask_to(l[0], "duel")
+	ok(w1.dead and w1.open == "" and not w2.dead and w2.at.distance_to(U.homes[l[0]]) < 3.0, "whoever falls in the wilds gets up at their start")
+	U.left = .5
+	ok(await _till("ready"), "the bell")
+	await G.wait(1.0)
+	good = true
+	for id in l:
+		var w: Dictionary = await ask_to(id, "duel")
+		good = good and w.phase == "ready" and w.at.distance_to(U.ring()) < 24.0 and not w.cast and not w.hurt and w.hp == w.top and w.stones == _stones()
+	ok(good and _stones() > 500, "everyone stands in the ring, whole and waiting. %d stones" % _stones())
+	if pics:
+		await G.wait(2.5)
+		await c.snap(M, "d_ready")
+		var at: Vector3 = G.player.global_position
+		G.player.global_position = U.ring() + Vector3(0, 26, 62)
+		var cam := Camera3D.new()
+		M.add_child(cam)
+		cam.fov = 60
+		cam.look_at_from_position(U.ring() + Vector3(40, 46, 74), U.ring() + Vector3(0, 0, 0))
+		G.player.global_position = at
+		cam.current = true
+		await G.wait(1.0)
+		await c.snap(M, "d_ring")
+		G.player.cam.current = true
+		cam.queue_free()
+	var round1 := 0
+	for k in 2:
+		U.left = minf(U.left, .5)
+		ok(await _till("fight"), "round %d" % U.round_)
+		await G.wait(1.0)
+		if pics and k == 0:
+			G.magic.cast(G.book[0], G.player.hand(), U.ring() + Vector3(0, 1, 0))
+			for q in G.world.B.list.slice(U.n0, U.n0 + 3):
+				G.world.B.hit(q.p + Vector3(0, 3, 0), 7.0, 90.0, Vector3.ZERO)
+			G.terrain.crater(U.ring(), 8.0, 3.0)
+			await G.wait(.7)
+			await c.snap(M, "d_fight")
+		elif k == 0:
+			for q in G.world.B.list.slice(U.n0, U.n0 + 3):
+				G.world.B.hit(q.p + Vector3(0, 3, 0), 7.0, 90.0, Vector3.ZERO)
+			await G.wait(.8)
+		round1 = _stones()
+		for id in l:   # the host takes them down one after another
+			for i in 40:
+				G.net.pals[id].shape.damage(4000.0, "metal", Vector3.ZERO)
+				await G.wait(.25)
+				if G.net.pals[id].node.dead:
+					break
+			if U.phase == "fight" and id != l[-1]:
+				await G.wait(3.0)
+				ok(U.phase == "fight", "it goes on until one is left")
+		ok(await _till("pause"), "round over")
+		if pics and k == 0:
+			await G.wait(.5)
+			await c.snap(M, "d_pause")
+		if k == 0:
+			ok(U.wins[1] == 1 and U.last_win == 1, "one round to the host %s" % [U.wins])
+			U.left = .5
+			ok(await _till("ready"), "again")
+			await G.wait(.6)
+			ok(_stones() > round1, "the ring is repaired between rounds: %d, then %d" % [round1, _stones()])
+			good = true
+			for id in l:
+				var w: Dictionary = await ask_to(id, "duel")
+				good = good and not w.dead and w.hp == w.top and w.book == (4 if id == l[0] else 1) and w.wins == U.wins
+			ok(good, "everyone is back up with the same spells")
+	U.left = .3
+	ok(await _till("over"), "the duel is decided")
+	await G.wait(1.0)
+	if pics:
+		await c.snap(M, "d_over")
+	good = U.champ == 1
+	for id in l:
+		var w: Dictionary = await ask_to(id, "duel")
+		good = good and w.champ == 1 and w.open == "duel_end" and w.score == G.net.score
+	ok(good, "every screen says the same, %s" % [G.net.score])
+	U.finish()
+	await G.wait(2.0)
+	var ok_ := true
+	for id in ids:
+		var w: Dictionary = c_duel(null) if id == 1 else await ask_to(id, "duel")
+		var t: String = _life() if id == 1 else await ask_to(id, "life")
+		var paid: int = 150 if id == 1 else 40
+		ok_ = ok_ and not w.on and w.gold == 77 + paid and w.builds == builds and w.won == (1 if id == 1 else 0)
+		var a: Array = JSON.parse_string(lives[id])
+		var z: Array = JSON.parse_string(t)
+		z[0] -= paid
+		if JSON.stringify(a) != JSON.stringify(z):
+			ok_ = false
+			for i in a.size():
+				if JSON.stringify(a[i]) != JSON.stringify(z[i]):
+					print("changed for %d: item %d  %s  ->  %s" % [id, i, str(a[i]).left(300), str(z[i]).left(300)])
+	ok(ok_, "everyone has their own life back, and the prize")
+	ok(land().h == before.h and land().off == before.off, "no trace of it on the land")
+	if pics:
+		G.look = {"hat": 6}
+		G.ui.show_panel("style")
+		await G.wait(1.0)
+		await c.snap(M, "d_crown")
+		G.ui.close()
+		await G.wait(.3)
+
+
+## remembers its own life, and looks again once the line is gone
+func c_alone(_a) -> void:
+	var was := c_mark(null)
+	set_meta("was", was)
+	while G.net.live:
+		await G.wait(.2)
+	await G.wait(1.5)
+	c.ok(not G.duel.on and _life() == was, "the host is gone, and the guest has their own life back")
+	c.ok(G.world.B.list.size() == G.duel.n0, "and the ring is gone")
+	set_meta("done", 1)
+
+
+## people who walk out of a duel
+func flee() -> void:
+	var l: Array = await _all_in(2)
+	var mine := c_mark(null)
+	ask_.rpc_id(l[1], "alone", [])
+	await G.wait(.6)
+	ok(G.duel.start({"mins": 1.0, "wins": 1, "wild": false}) == "", "it starts")
+	await G.wait(2.0)
+	ok(G.rules.ff == false, "no fighting out there when that is switched off")
+	ok(G.duel.start({"mins": 1.0, "wins": 1, "wild": false}) != "", "not twice")
+	ask_.rpc_id(l[0], "quit", [])
+	for i in 60:
+		if G.net.pals.size() == 1:
+			break
+		await G.wait(.2)
+	await G.wait(.5)
+	ok(G.duel.on and G.duel.phase == "wilds" and G.duel.homes.size() == 2, "one leaves, two go on")
+	G.duel.left = .3
+	ok(await _till("ready"), "the bell")
+	G.main.to_title()   # the host has had enough
+	await G.wait(1.5)
+	ok(not G.duel.on and _life() == mine, "the host has their own life back as well")
+	await G.wait(3.0)

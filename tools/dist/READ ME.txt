@@ -3,10 +3,10 @@ WILDBREW
 Unzip the whole folder first, then double-click Wildbrew.exe.
 Keep Wildbrew.exe and Wildbrew.pck together. Nothing needs to be installed.
 
-PLAYING WITH A FRIEND
-1. Both join the same Radmin VPN network.
-2. One of you clicks "Play with a friend" and picks a game under Host.
-3. The other clicks "Play with a friend", types the host's Radmin address
+PLAYING WITH FRIENDS (UP TO 8 PLAYERS)
+1. Everyone joins the same Radmin VPN network.
+2. One of you clicks "Play with friends" and picks a game under Host.
+3. Everyone else clicks "Play with friends", types the host's Radmin address
    (it starts with 26) and presses Join.
 
 The first time you host, Windows asks whether "Godot Engine" may use the
@@ -19,6 +19,6 @@ KEYS
 WASD move, mouse look, Space jump, Shift sprint
 Left mouse cast, right mouse staff, 1 to 8 pick a spell
 C cauldron, Tab spell book, M map, Q potion, E use
-Enter chat, X sandbox rules and spells, Esc pause
+Enter chat, T scoreboard (hold), X sandbox rules and spells, Esc pause
 
 Made with Godot Engine. Its licence is in the licenses folder.

@@ -1,5 +1,7 @@
 extends "res://scripts/player.gd"
 ## The other player, as seen from here. Moves the way their computer says and replays what they cast.
+var id := 0              # their number
+var called := "Friend"
 var looks := {}
 var np := Vector3.ZERO
 var nv := Vector3.ZERO
@@ -27,7 +29,7 @@ func setup() -> void:
 	super()
 	np = global_position
 	plate = Label3D.new()
-	plate.text = G.net.pal_name
+	plate.text = called
 	plate.font = G.ui.f_title
 	plate.font_size = 46
 	plate.outline_size = 16
@@ -256,13 +258,14 @@ func _physics_process(dt: float) -> void:
 		if fell < -12 and (has_state("titan") or has_state("giant")):
 			G.fx.boom(global_position + Vector3(0, .5, 0), clampf(-fell * .34, 4, 11), "earth")
 	_sides(dt)
-	if beam != "" and G.net.spells.has(beam):
+	var known: Dictionary = G.net.pals[id].spells if G.net.pals.has(id) else {}
+	if beam != "" and known.has(beam):
 		beam_t -= dt
 		var tick := beam_t <= 0
 		if tick:
 			beam_t = .1
 		cast_t = maxf(cast_t, .2)
-		_beams(G.net.spells[beam], tick)
+		_beams(known[beam], tick)
 	elif mg.beams.size() > 0:
 		for k in mg.beams.keys():
 			mg.stop_beam(k)

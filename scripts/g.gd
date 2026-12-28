@@ -9,7 +9,8 @@ var fx
 var magic
 var ui
 var life
-var net: Node            # the friend at the other end, if any
+var net: Node            # whoever is at the other end, if anyone
+var duel                # the duel, when there is one
 var by := 0              # whose hand is behind the damage being dealt: 0 yours, -1 nobody's, else a player number
 var npc := false        # damage being dealt by a villager
 var creatures := []
@@ -122,7 +123,7 @@ func path() -> String:
 
 
 func save() -> void:
-	if sandbox:
+	if sandbox or duel and duel.on:
 		return
 	var ids := []
 	for b in bar:
@@ -202,7 +203,7 @@ func need_xp() -> int:
 
 
 func add_xp(n: int) -> void:
-	if sandbox:
+	if sandbox or duel and duel.on:
 		return
 	xp += n
 	while xp >= need_xp():
@@ -233,7 +234,7 @@ func power() -> float:
 
 
 func slots() -> int:
-	if sandbox:
+	if sandbox or duel and duel.on:
 		return 5
 	return mini(5, 3 + hearts.size())
 
@@ -276,6 +277,8 @@ func quest_tick(kind: String, what: String, n := 1) -> void:
 
 
 func give_hint() -> bool:
+	if duel and duel.on:   # you know them all
+		return false
 	var left := []
 	for id in D.LEG:
 		if not hints.has(id) and not found.has("L" + id):

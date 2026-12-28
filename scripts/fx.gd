@@ -686,12 +686,12 @@ func text(p: Vector3, s: String, c: Color, size := 1.0) -> void:
 	l.text = s
 	l.font = G.ui.f_title if G.ui else null
 	l.font_size = 72
-	l.outline_size = 22
+	l.outline_size = 18
 	l.modulate = c
 	l.outline_modulate = Color(.10, .05, .16)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
-	l.pixel_size = .0052 * size
+	l.pixel_size = .0043 * size
 	l.render_priority = 5
 	add_child(l)
 	l.global_position = p + G.rv(.4)

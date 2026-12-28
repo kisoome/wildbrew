@@ -42,7 +42,7 @@ func _ready() -> void:
 	G.main = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	G.ui = load("res://scripts/pages.gd").new()
+	G.ui = load("res://scripts/board.gd").new()
 	add_child(G.ui)
 	G.ui.setup()
 	var cr := ColorRect.new()
@@ -98,6 +98,8 @@ func _build() -> void:
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
 	saga = _node("saga", "Saga")
+	G.duel = load("res://scripts/duel.gd").new()
+	add_child(G.duel)
 	_water()
 	_grass()
 	_far()
@@ -510,12 +512,13 @@ func _director(dt: float) -> void:
 	G.life.tick(dt)
 	if G.net.client:
 		return
-	saga.tick(dt)
+	if not G.duel.on:
+		saga.tick(dt)
 	var both: Array = G.net.folk()
 	var pl: Vector3 = both.pick_random().global_position
 	for h in G.world.hearts:
 		var id: String = h.get_meta("id")
-		if h.visible and not guards_up.has(id) and G.net.gap(h.global_position) < 62 and G.rules.mobs:
+		if h.visible and not guards_up.has(id) and G.net.gap(h.global_position) < 62 and G.rules.mobs and not G.duel.on:
 			guards_up[id] = true
 			var k: String = {"grove": "shroom", "peak": "wraith", "mesa": "golem", "bog": "skeleton"}[id]
 			for i in (3 if k == "golem" else 5):
@@ -523,7 +526,7 @@ func _director(dt: float) -> void:
 				spawn(k, G.terrain.at(h.global_position + Vector3(cos(a), 0, sin(a)) * 8), {"guard": h, "elite": i == 0})
 			G.ui.banner(h.get_meta("name"), "Defeat its guardians, then break it", Color("ff8ad8"))
 			G.net.tell("news", [h.get_meta("name"), "Defeat its guardians, then break it", Color("ff8ad8")])
-	if boss_day != G.day and Vector2(pl.x, pl.z).distance_to(G.world.LAVA_P) < 85 and not G.sandbox:
+	if boss_day != G.day and Vector2(pl.x, pl.z).distance_to(G.world.LAVA_P) < 85 and not G.sandbox and not G.duel.on:
 		boss_day = G.day
 		var b := spawn("dragon", G.world.crater(12), {"boss": true})
 		G.ui.boss(b)
@@ -549,7 +552,7 @@ func _director(dt: float) -> void:
 		elif not c.guard and not c.keep and not c.boss:
 			n += 1
 	calm = calm.filter(func(q): return q[1] > G.now)
-	if n >= (13 if night else 9) * (1.6 if both.size() > 1 else 1.0):
+	if n >= (13 if night else 9) * (1.0 + .6 * mini(4, both.size() - 1)):
 		return
 	var a := randf() * TAU
 	var p: Vector3 = G.terrain.at(pl + Vector3(cos(a), 0, sin(a)) * randf_range(62, 105))
@@ -680,6 +683,7 @@ func craft(rec: Array, pot: bool) -> Dictionary:
 		G.known[rec[i]][[0, 1, 2, 0, 2][i]] = true
 	G.tally.crafted += 1
 	var s: Dictionary = D.brew(rec, pot)
+	G.duel.pay(s, pot)
 	Sfx.ui("brew", -4)
 	if pot:
 		var hit := false
@@ -748,7 +752,7 @@ func _dir(p: Vector3) -> String:
 
 
 func goal_text() -> String:
-	if G.sandbox:
+	if G.sandbox or G.duel.on:
 		return ""
 	match G.tut:
 		0:
@@ -856,6 +860,9 @@ func use() -> void:
 
 
 func on_death(duel := false) -> void:
+	if G.duel.on:
+		G.duel.fell()
+		return
 	lost_duel = duel
 	if not duel:   # a friend does not rob you
 		G.gold = int(G.gold * .67)
@@ -866,6 +873,9 @@ func on_death(duel := false) -> void:
 
 ## step from one place you know to another
 func travel(n: String) -> void:
+	if G.duel.on:
+		G.ui.toast("No shortcuts in a duel", Color("ffb0a0"), "deny")
+		return
 	if fight_t > 0 and not G.sandbox:
 		G.ui.toast("Not while something is chasing you", Color("ffb0a0"), "deny")
 		return
@@ -926,7 +936,7 @@ func _input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN: _sel(posmod(G.player.sel + 1, 8))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.physical_keycode
-		if o == "death":
+		if o in ["death", "duel_end"]:
 			return
 		if k == KEY_ESCAPE:
 			if o != "":
@@ -1036,7 +1046,7 @@ func _process(dt: float) -> void:
 		goal = 1.0
 	if G.fx.hitstop > 0 and not G.net.live:
 		goal = minf(goal, .06)
-	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style", "stall", "ending"] and not G.test and not G.net.live
+	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style", "stall", "ending", "duel"] and not G.test and not G.net.live
 	G.ts = 0.0001 if paused else goal
 	var d := dt * G.ts
 	G.now += d
@@ -1093,8 +1103,10 @@ func _slow() -> void:
 	for c in G.creatures:
 		if c.team == 0 and (c.tgt != null or G.net.client and c.visible and not c.has("poly")) and c.global_position.distance_to(p) < 26:
 			fight = true
-	if G.net.at_war() and G.net.gap(G.player.global_position) < 1.0 and G.net.pal.global_position.distance_to(p) < 70:
-		fight = true
+	if G.net.at_war():
+		for i in G.net.pals:
+			if G.net.pals[i].node.global_position.distance_to(p) < 70:
+				fight = true
 	fight_t = 6.0 if fight else fight_t - .25
 	var town: bool = p.distance_to(G.world.spots["village"]) < (75.0 if Sfx.cur == "music_village" else 48.0)
 	Sfx.play_music("music_fight" if fight_t > 0 else ("music_night" if is_night() else ("music_village" if town else "music_day")))

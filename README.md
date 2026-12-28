@@ -22,7 +22,8 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | C | Cauldron |
 | Tab or B | Spell book |
 | M or J | Map and journal (click a place you have found to travel there) |
-| Enter | Chat with your friend (Enter sends, Esc cancels) |
+| Enter | Chat with whoever is here (Enter sends, Esc cancels) |
+| T | Hold for the scoreboard, when others are here |
 | H | Hide the HUD |
 | Esc | Pause, or close a panel |
 
@@ -65,17 +66,27 @@ Choose Sandbox on the title screen. Everything is unlocked and mana is free. The
 | N | Random spell |
 | [ and ] | Step backward or forward through every spell |
 
-## Playing with a friend
+## Playing with friends
 
-Two players, joined directly over Radmin VPN or a home network. Both need the same version of this folder.
+Up to eight players in one world, joined directly over Radmin VPN or a home network. Everyone needs the same version of this folder.
 
 1. Join the same Radmin network.
-2. One of you picks **Play with a friend** on the title screen, then a game under Host. You can also open a game you are already in, from Pause.
-3. The other picks **Play with a friend**, types the host's Radmin address (it starts with 26) and presses Join.
+2. One of you picks **Play with friends** on the title screen, then a game under Host. You can also open a game you are already in, from Pause.
+3. Everyone else picks **Play with friends**, types the host's Radmin address (it starts with 26) and presses Join.
 
 If Windows asks whether Godot may use the network, the host has to allow it. The game uses UDP port 24680.
 
 You share the world, the creatures and the damage you do to both. Each of you keeps your own bag, spell book, gold and quests, and the guest's are saved to their own adventure. Friendly fire is always on in the adventure. Losing to your friend costs no gold. The game does not pause while a friend is there.
+
+### Duels
+
+With somebody in your world, the host picks **Duel** from Pause.
+
+- **The wilds.** Everyone starts with one small spell, two mana shards and an empty bag, equally far apart. A spell takes a shard, a legendary takes a legendary scroll (which can also stand in for one missing ingredient), and potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
+- **The colosseum.** When the time is up you all stand in the ring with what you made. The last one standing wins the round, and the ring is repaired between rounds.
+- **Afterwards.** Your own bag, book, level and gold come back untouched, plus 150 gold for the winner and 40 for the others. The winner also gets a crown in the wardrobe.
+
+The host chooses the time in the wilds, the rounds needed, and whether you may fight before the ring.
 
 ## Saving
 
@@ -92,4 +103,4 @@ Spells, ingredients and progress are saved. Damage to the land is not: the world
 
 Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends2`, `new0` to `new6`, `live0` to `live4`. Each is independent.
 
-For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.
+For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. `crowd` and `match` want three and two guests (add `n=2` to the host). Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.

@@ -30,6 +30,7 @@ var tip: Node3D
 var hand_at: BoneAttachment3D
 var sel := 0
 var psel := 0
+var gulp_t := 0.0        # in a duel a potion takes a moment to get down
 var cds := {}
 var cast_t := 0.0
 var melee_t := 0.0
@@ -100,7 +101,8 @@ var free_t := -9.0       # nobody can be held still over and over
 var held_from := 0.0
 var push_t := -9.0
 var ail_t := 0.0
-var foe_t := -99.0       # when your friend last hurt you
+var foe_t := -99.0       # when another player last hurt you
+var foe := 0             # and which
 var alt: Node3D
 var cut = null           # the blade in the blow that is landing
 var cut_ := false        # lying in two pieces
@@ -168,6 +170,8 @@ func restyle() -> void:
 	load("res://scripts/look.gd").apply(mdl, my_look())
 	mats.clear()
 	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
+		if mi.material_override != null:   # (the crown)
+			continue
 		for i in mi.mesh.get_surface_count():
 			mats.append(mi.get_surface_override_material(i))
 
@@ -330,6 +334,9 @@ func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
 		G.fx.dome(mid(), 1.6, Color("b8d0ff"), .25)
 	hp -= n
 	last_hurt = G.now
+	if gulp_t > 0 and not quiet:
+		gulp_t = 0.0
+		G.ui.toast("Knocked out of your hand. The bottle survived", Color("ffb0a0"), "deny")
 	vel += push * (.3 if has_state("giant") or has_state("titan") else 1.0)
 	if push.y > 1:
 		air = true
@@ -401,7 +408,7 @@ func die() -> void:
 	drop_v = Vector3(G.to(2), 5.0, G.to(2)) + vel * .3
 	if cut != null:
 		split(cut)
-	G.net.fallen(t - foe_t < 6.0, cut if cut_ else null)
+	G.net.fallen(foe if t - foe_t < 6.0 else 0, cut if cut_ else null)
 	G.main.on_death(G.net.live and t - foe_t < 6.0)
 
 
@@ -449,6 +456,8 @@ func _death(dt: float) -> void:
 		Sfx.at("shadow", np, 0, .7)
 	if self != G.player:
 		return
+	if G.duel.watch() != null:
+		return
 	yaw += dt * .22
 	pitch = lerpf(pitch, -.62, minf(1, dt * .8))
 
@@ -487,7 +496,7 @@ func spell():
 
 
 func try_cast(first: bool, tick := false) -> void:
-	if stuck():
+	if stuck() or gulp_t > 0 or not G.duel.casting():
 		return
 	var s = spell()
 	if s == null:
@@ -633,13 +642,20 @@ func dash(dir: Vector3, s: Dictionary, k: float) -> void:
 	mg.impact(mid(), s, k * .8, 2.6)
 
 
-func drink() -> void:
+func drink(now := false) -> void:
 	if G.potions.is_empty():
 		G.ui.toast("No potions. Switch the cauldron to Potion mode (C)", Color("ffb0a0"))
 		return
 	if stuck():
 		return
 	psel = posmod(psel, G.potions.size())
+	if G.duel.on and not now:
+		if gulp_t <= 0 and G.duel.casting():
+			gulp_t = 1.0
+			mg.stop_beam()
+			G.ui.toast("Drinking...", Color("a0e8ff"))
+			Sfx.ui("gulp", -6, .8)
+		return
 	var p: Dictionary = G.potions[psel]
 	var s: Dictionary = p.spell
 	p.n -= 1
@@ -755,6 +771,10 @@ func _physics_process(dt: float) -> void:
 	if combo_t < 0: combo = 0
 	if streak_t < 0: streak_n = 0
 	land_t -= dt; reach_t -= dt
+	if gulp_t > 0:
+		gulp_t -= dt
+		if gulp_t <= 0 and not dead:
+			drink(true)
 	if dead:
 		_death(dt)
 		return
@@ -1096,6 +1116,8 @@ func _over(d: float) -> float:   # how high above the ground the camera keeps
 
 
 func _camera(dt: float) -> void:
+	var see = G.duel.watch()   # out of the fight: look over somebody else's shoulder
+	var gp: Vector3 = global_position if see == null else see.global_position
 	if G.main.photo:
 		eye = cam.global_transform
 		return
@@ -1107,9 +1129,9 @@ func _camera(dt: float) -> void:
 	cam_d = lerpf(cam_d, want, minf(1, dt * 4))
 	var q := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var room := clampf(cam_r / maxf(cam_d, 1.0), 0.0, 1.0)   # with a wall at your back it all stays close
-	var piv := global_position + Vector3(0, 1.55 * size + (zoom_d * .10 + zoom_o.y) * room, 0) + q.x * (.55 * size + zoom_o.x * room)
+	var piv := gp + Vector3(0, 1.55 * size + (zoom_d * .10 + zoom_o.y) * room, 0) + q.x * (.55 * size + zoom_o.x * room)
 	if zoom_o.length() > .1:   # not through a wall
-		var me := global_position + Vector3(0, 1.55 * size, 0)
+		var me := gp + Vector3(0, 1.55 * size, 0)
 		var hw := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(me, piv, 1))
 		if hw:
 			piv = me.lerp(hw.position, .8)
@@ -1120,16 +1142,16 @@ func _camera(dt: float) -> void:
 	if h:
 		d = maxf(.7, piv.distance_to(h.position) - .3)
 	var slide := lerpf(.10, .42, clampf(zoom_d / 3.0, 0.0, 1.0))   # rather over the hill than into your hat
-	var inside: bool = G.terrain.roofed(global_position + Vector3(0, .5, 0))
+	var inside: bool = G.terrain.roofed(gp + Vector3(0, .5, 0))
 	if inside or G.terrain.roofed(piv + back * d):   # a roof: stay out of the rock, and that is all
-		var o := global_position + Vector3(0, 1.3 * size, 0)
+		var o := gp + Vector3(0, 1.3 * size, 0)
 		if G.terrain.open(piv) < .4:
 			piv = o
 		var s := .5
 		while s < d and G.terrain.open(piv + back * s) > .35:
 			s += .3
 		d = minf(d, maxf(.7, s - .3))
-	var chest := global_position + Vector3(0, 1.0 * size, 0)
+	var chest := gp + Vector3(0, 1.0 * size, 0)
 	var lift := 0.0
 	var tall := lerpf(.25, .95, clampf(zoom_d / 3.0, 0.0, 1.0))   # the grass counts
 	for i in (0 if inside else 14):

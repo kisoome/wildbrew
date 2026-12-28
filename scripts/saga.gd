@@ -161,7 +161,7 @@ func knock() -> void:
 		G.fx.shake(.15, door_at())
 		return
 	if G.net.client:
-		G.net.tell("saga", ["knock"])
+		G.net.tell_to(1, "saga", ["knock"])
 	else:
 		open()
 

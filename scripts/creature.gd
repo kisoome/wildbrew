@@ -254,7 +254,7 @@ func befriend(t_: float) -> void:
 	if l.size() > 14:
 		l[0].life = .1
 		if G.net.client:
-			G.net.tell("fade", [l[0].nid])
+			G.net.tell_to(1, "fade", [l[0].nid])
 
 
 func tamed(t_: float, who: int) -> void:
@@ -272,7 +272,7 @@ func tamed(t_: float, who: int) -> void:
 	var h: GPUParticles3D = G.fx.stream(self, "arcane", 2, .20, 1.3, .5, .12, 8)
 	h.position.y = hgt * 2.0 + .5
 	G.fx.burst(mid() + Vector3(0, hgt, 0), "arcane", 20, 3, .4, 1.4, 8, [Color.WHITE, Color("ff7ab8"), Color("ff4a90")])
-	G.fx.text(mid() + Vector3(0, hgt + .8, 0), "New friend!" if who == G.net.me else "%s's friend!" % G.net.pal_name, Color("ffb0d8"), 1.1)
+	G.fx.text(mid() + Vector3(0, hgt + .8, 0), "New friend!" if who == G.net.me else "%s's friend!" % G.net.name_by(who), Color("ffb0d8"), 1.1)
 
 
 func _rig(m: Node3D) -> void:
@@ -416,7 +416,7 @@ func damage(n: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false)
 	if G.net.client:   # the host keeps the score
 		hp = maxf(.01, hp - n)
 		flash = 1.0
-		G.net.tell("hurt", [nid, n, el, push, el2, er, cut])
+		G.net.tell_to(1, "hurt", [nid, n, el, push, el2, er, cut])
 	else:
 		take(n, el, el2, push, -1 if G.npc else (G.by if G.by != 0 else G.net.me))
 	return n
@@ -597,8 +597,8 @@ func _process(dt: float) -> void:
 			G.fx.burst(mid(), "poison", 4, 1.5, .24, .7)
 		if has("bleed") and not dead:
 			var got := _ache(3.5) * .3
-			if G.net.live and by == G.net.other:
-				G.net.tell("mend", [got])
+			if G.net.pals.has(by):
+				G.net.tell_to(by, "mend", [got])
 			else:
 				G.player.heal(got, false)
 		if dead:
@@ -620,7 +620,7 @@ func _process(dt: float) -> void:
 		return
 	if not poly_ and _own(dt, mv, stuck):
 		return
-	var f: Vector3 = G.magic.force(global_position + Vector3(0, .5, 0), team != 1 or own_ != 0 and own_ != G.net.me, team != 3 and own_ != G.net.other or team == 0) if G.fields.size() > 0 else Vector3.ZERO
+	var f: Vector3 = G.magic.force(global_position + Vector3(0, .5, 0), team != 1 or own_ != 0 and own_ != G.net.me, team != 3 and not G.net.pals.has(own_) or team == 0) if G.fields.size() > 0 else Vector3.ZERO
 	if f != Vector3.ZERO and not ghost and team != 1:
 		vel += f * dt * (.25 if boss else clampf(1.6 / d.m, .3, 1.6))
 		if f.y > 14:
@@ -721,7 +721,7 @@ func _process(dt: float) -> void:
 func _ache(n: float) -> float:
 	var was := G.by
 	G.by = by if by != 0 else G.net.me
-	n = damage(n * (G.net.pal.pw if G.net.pal != null and by == G.net.other else G.power()), "", Vector3.ZERO, "", true)
+	n = damage(n * G.net.pw(by), "", Vector3.ZERO, "", true)
 	G.by = was
 	return n
 
@@ -946,7 +946,7 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 	if kind == "wizard" and (mine or chat_t > t):   # it is rude to run off mid-sentence
 		tgt = null
 		want = Vector3.ZERO
-		var me: Vector3 = G.player.global_position if mine else G.net.pal.global_position if G.net.pal else home
+		var me: Vector3 = G.player.global_position if mine else G.net.near_folk(global_position).global_position
 		rotation.y = lerp_angle(rotation.y, atan2(me.x - global_position.x, me.z - global_position.z), .12)
 		return
 	if tgt == null:
@@ -957,7 +957,7 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 		var boss_ = G.net.lead(self)
 		var hm: Vector3 = boss_.global_position + Vector3(cos(phase), 0, sin(phase)) * 3.2 if pet else home
 		if pet and hm.distance_to(global_position) > 55 and not boss:   # catches up when you are not looking
-			global_position = G.terrain.at(hm + G.disc(4) + (G.player.facing() if boss_ == G.player else G.net.pal.facing()) * -8)
+			global_position = G.terrain.at(hm + G.disc(4) + (G.player.facing() if boss_ == G.player else boss_.facing()) * -8)
 		var dh := hm - global_position
 		dh.y = 0
 		if dh.length() > (1.6 if pet else 9.0):
@@ -1024,7 +1024,7 @@ func move(_n: String, _p: Vector3, _sd: int) -> void:
 func power() -> float:
 	var dm: float = d.dmg * (1.0 + (G.level - 1) * .05 + (G.day - 1) * .06) * (1.6 if elite else 1.0)
 	if team in [1, 3]:
-		dm = maxf(d.dmg, 6) * 2.2 * ((G.net.pal.pw if own_ == G.net.other and G.net.pal != null else G.power()) if kind != "wizard" else 1.0 + G.level * .05)
+		dm = maxf(d.dmg, 6) * 2.2 * (G.net.pw(own_) if kind != "wizard" else 1.0 + G.level * .05)
 	return dm
 
 

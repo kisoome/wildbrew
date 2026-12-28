@@ -284,7 +284,7 @@ func _herd(first: bool) -> void:
 	for c in G.creatures:
 		if c.team == 2 and c.d.has("wild"):
 			n += 1
-	if n > (26 if G.net.pal == null else 36):
+	if n > 26 + 10 * mini(3, G.net.pals.size()):
 		return
 	var a := randf() * TAU
 	var p := pl + Vector3(cos(a), 0, sin(a)) * randf_range(24 if first else 46, 82)

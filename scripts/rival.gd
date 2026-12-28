@@ -8,6 +8,10 @@ func mid() -> Vector3:
 	return n.mid()
 
 
+func facing() -> Vector3:
+	return n.facing()
+
+
 func hidden() -> bool:
 	return n.hidden()
 
@@ -18,17 +22,17 @@ func _gv() -> Vector3:
 
 func _sv(v: Vector3) -> void:
 	if _ok() and G.rules.ff:
-		G.net.later("push", "push", [v])
+		G.net.later("push", "push", [v], n.id)
 
 
 func _sp(p: Vector3) -> void:
 	if _ok() and G.rules.ff:
-		G.net.later("pull", "pull", [p])
+		G.net.later("pull", "pull", [p], n.id)
 
 
 func put(s: String, t: float) -> void:
 	if G.rules.ff and not n.dead:
-		G.net.later("ail" + s, "ail", [s, t])
+		G.net.later("ail" + s, "ail", [s, t], n.id)
 
 
 func poly(t: float) -> void:
@@ -41,7 +45,7 @@ func befriend(_t: float) -> void:
 
 func _status(e: String, _n: float) -> void:
 	if G.rules.ff:
-		G.net.later("st" + e, "hit", [0.0, e, Vector3.ZERO, "", true])
+		G.net.later("st" + e, "hit", [0.0, e, Vector3.ZERO, "", true, 0], n.id)
 
 
 func damage(k: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false) -> float:
@@ -53,7 +57,7 @@ func damage(k: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false)
 	var cut = G.world.edge
 	if cut == null and "metal" in [el, el2] and not G.world.blunt:
 		cut = G.world._slant(n.global_position, 1.8 * n.size)
-	G.net.tell("hit", [k, el, push, el2, quiet, false, cut])
+	G.net.tell_to(n.id, "hit", [k, el, push, el2, quiet, 0, cut])
 	var shown: float = G.net.soften(k, n.maxhp_)
 	if not G.rules.hurt:
 		return 0.0

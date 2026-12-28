@@ -1,0 +1,328 @@
+extends "res://scripts/pages.gd"
+## Who is here and how they are doing, the score sheet, and everything the duel shows on screen.
+const PCOL := [Color("ff7ab8"), Color("7ad0ff"), Color("ffd23a"), Color("9aff8a"), Color("ffa05a"), Color("c89aff"), Color("ff7a6a"), Color("6affd8")]
+var rows: Control
+var pill: Control
+var sheet: Control
+var calls: VBoxContainer
+var shown := {}          # player -> the health bar as it slides
+var pick_ := {"mins": 8, "wins": 2, "wild": true}
+
+
+func _hud() -> void:
+	super()
+	pal_hp.queue_free()
+	rows = Control.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.draw.connect(_draw_rows)
+	pal_l.get_parent().add_child(rows)
+	pill = Control.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.draw.connect(_draw_pill)
+	hud.add_child(place(pill, .5, 0, Vector2(0, 92)))
+	calls = VBoxContainer.new()
+	calls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	calls.add_theme_constant_override("separation", 2)
+	root.add_child(place(calls, 1, .40, Vector2(-26, 0), Control.GROW_DIRECTION_BEGIN))
+	sheet = Control.new()
+	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sheet.visible = false
+	sheet.draw.connect(func(): _draw_sheet(sheet))
+	root.add_child(place(sheet, .5, .30, Vector2.ZERO))
+
+
+## short words about what you just did: a small stack at the right edge, newest on top
+func shout(t: String, col := Color("ffd23a")) -> void:
+	for c in calls.get_children():   # a longer streak replaces the shorter one
+		if c.text == t:
+			c.queue_free()
+	var l := ol(lab(t, 21, col, true), 8)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	calls.add_child(l)
+	calls.move_child(l, 0)
+	if calls.get_child_count() > 4:
+		calls.get_child(-1).queue_free()
+	l.modulate.a = 0
+	var tw := l.create_tween()
+	tw.tween_property(l, "modulate:a", 1.0, .10)
+	tw.tween_interval(1.5)
+	tw.tween_property(l, "modulate:a", 0.0, .4)
+	tw.tween_callback(l.queue_free)
+
+
+# ------------------------------------------------------------ who is here
+func everyone() -> Array:
+	var N = G.net
+	var l = [N.me] + N.pals.keys()
+	if G.duel.on:
+		l = l.filter(func(id): return G.duel.homes.has(id))
+	l.sort_custom(func(a, b): return _rank(a) > _rank(b))
+	return l
+
+
+func _rank(id: int) -> float:
+	var s: Array = G.net.score.get(id, [0, 0])
+	return G.duel.wins.get(id, 0) * 10000.0 + s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0) if G.duel.on else s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0)
+
+
+## the same colour for the same person on every screen
+func colour(id: int) -> Color:
+	var l: Array = [G.net.me] + G.net.pals.keys()
+	l.sort()
+	return PCOL[maxi(0, l.find(id)) % PCOL.size()]
+
+
+func _health(id: int) -> float:
+	if id == G.net.me:
+		return 0.0 if G.player.dead else clampf(G.player.hp / G.max_hp(), 0, 1)
+	var n = G.net.pals[id].node
+	return 0.0 if n.dead else clampf(n.hp / n.maxhp_, 0, 1)
+
+
+func _text(o: Control, p: Vector2, s: String, sz: int, c: Color, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT, big := false) -> void:
+	o.draw_string(f_title if big else f_body, p, s, al, w, sz, c)
+
+
+func _pips(o: Control, p: Vector2, n: int, of: int, c: Color, r := 4.5) -> void:
+	for i in of:
+		var q := p + Vector2(i * (r * 2 + 4), 0)
+		o.draw_circle(q, r + 1.5, Color(.05, .02, .1))
+		o.draw_circle(q, r, c if i < n else Color(.32, .26, .42))
+
+
+func _draw_rows() -> void:
+	var y := 0.0
+	for id in everyone():
+		var c := colour(id)
+		var down: bool = _health(id) <= 0
+		var ink := Color(1, 1, 1, .45) if down else (Color("fff2c0") if id == G.net.me else Color("f4ecff"))
+		_text(rows, Vector2(0, y + 13), G.net.name_by(id), 14, ink, 138)
+		if G.duel.on:
+			_pips(rows, Vector2(212 - (int(G.duel.opt.wins) - 1) * 13, y + 8), G.duel.wins.get(id, 0), int(G.duel.opt.wins), Color("ffd23a"))
+		else:
+			var s: Array = G.net.score.get(id, [0, 0])
+			_text(rows, Vector2(140, y + 13), "%d / %d" % s, 14, ink, 78, HORIZONTAL_ALIGNMENT_RIGHT)
+		rows.draw_rect(Rect2(0, y + 18, 218, 6), Color(.05, .02, .1))
+		rows.draw_rect(Rect2(1, y + 19, 216 * shown.get(id, 1.0), 4), c)
+		y += 31
+
+
+func _clock_text(s: float) -> String:
+	var n := maxi(0, ceili(s))
+	return "%d:%02d" % [n / 60, n % 60]
+
+
+func _draw_pill() -> void:
+	var U = G.duel
+	if not U.on:
+		return
+	var t := ""
+	match U.phase:
+		"wilds": t = "The wilds   " + _clock_text(U.left)
+		"ready": t = "Round %d starts in %d" % [U.round_, maxi(0, ceili(U.left))]
+		"fight": t = "Round %d   %s" % [U.round_, _clock_text(U.left)]
+		"pause": t = "Round over"
+		_: t = "The duel is over"
+	var hot: bool = U.left < 60 and U.phase == "wilds" or U.left < 20 and U.phase == "fight"
+	var wild: bool = U.phase == "wilds"
+	var w: float = f_title.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + (126.0 if wild else 0.0) + 32.0
+	pill.draw_style_box(box(Color(.08, .04, .16, .66), Color("ff8a6a", .9) if hot else Color("ffe07a", .5), 2, 12, 0), Rect2(-w / 2, -17, w, 34))
+	_text(pill, Vector2(-w / 2 + 16, 7), t, 19, Color("ffb090") if hot else Color("fff2c0"), -1, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if wild:
+		_costs(pill, Vector2(w / 2 - 118, 0))
+
+
+## how many shards and scrolls you are carrying, as pictures
+func _costs(o: Control, p: Vector2) -> void:
+	var a := p
+	o.draw_colored_polygon(PackedVector2Array([a + Vector2(0, -10), a + Vector2(6, -2), a + Vector2(0, 10), a + Vector2(-6, -2)]), Color("8af0ff"))
+	o.draw_colored_polygon(PackedVector2Array([a + Vector2(0, -10), a + Vector2(6, -2), a + Vector2(0, 1)]), Color("d8fbff"))
+	_text(o, a + Vector2(13, 7), str(G.duel.shards), 19, Color("c8f6ff"), -1, HORIZONTAL_ALIGNMENT_LEFT, true)
+	a += Vector2(58, 0)
+	o.draw_rect(Rect2(a + Vector2(-5, -8), Vector2(12, 16)), Color("f2e2b4"))
+	o.draw_rect(Rect2(a + Vector2(-8, -10), Vector2(18, 4)), Color("e8b84a"))
+	o.draw_rect(Rect2(a + Vector2(-8, 6), Vector2(18, 4)), Color("e8b84a"))
+	o.draw_rect(Rect2(a + Vector2(-5, -2), Vector2(12, 3)), Color("c8384a"))
+	_text(o, a + Vector2(17, 7), str(G.duel.scrolls), 19, Color("ffe6a0"), -1, HORIZONTAL_ALIGNMENT_LEFT, true)
+
+
+## the whole table
+func _draw_sheet(o: Control, top := 0.0) -> void:
+	var l := everyone()
+	var U = G.duel
+	var w := 560.0
+	var h := 58.0 + l.size() * 44.0
+	var at := Vector2(-w / 2, top)
+	o.draw_style_box(box(Color(.09, .05, .17, .93), Color("ffe07a", .7), 2, 16, 0), Rect2(at, Vector2(w, h)))
+	var heads := [["Player", 26.0, 220.0], ["Rounds", 262.0, 90.0], ["Took down", 356.0, 90.0], ["Fell", 456.0, 80.0]]
+	for q in heads:
+		if U.on or q[0] != "Rounds":
+			_text(o, at + Vector2(q[1], 34), q[0], 14, Color("b8a8d8"), q[2], HORIZONTAL_ALIGNMENT_LEFT if q[0] == "Player" else HORIZONTAL_ALIGNMENT_CENTER)
+	var y := 48.0
+	for id in l:
+		var me: bool = id == G.net.me
+		var s: Array = G.net.score.get(id, [0, 0])
+		o.draw_style_box(box(Color(1, 1, 1, .10 if me else .04), Color(0, 0, 0, 0), 0, 9, 0), Rect2(at + Vector2(14, y), Vector2(w - 28, 38)))
+		o.draw_circle(at + Vector2(34, y + 19), 7, colour(id))
+		_text(o, at + Vector2(52, y + 26), G.net.name_by(id), 19, Color("fff2c0") if me else Color("f4ecff"), 204, HORIZONTAL_ALIGNMENT_LEFT, true)
+		if U.on:
+			var n: int = U.opt.wins
+			_pips(o, at + Vector2(307 - (n - 1) * 8, y + 19), U.wins.get(id, 0), n, Color("ffd23a"), 6.0)
+		_text(o, at + Vector2(356, y + 26), str(s[0]), 19, Color("f4ecff"), 90, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_text(o, at + Vector2(456, y + 26), str(s[1]), 19, Color("f4ecff"), 80, HORIZONTAL_ALIGNMENT_CENTER, true)
+		y += 44
+
+
+func _process(dt: float) -> void:
+	super(dt)
+	if G.player == null or not G.main.playing:
+		sheet.visible = false
+		pill.visible = false
+		return
+	var N = G.net
+	pal_box.visible = N.hosting or N.live
+	pal_l.visible = N.hosting and not N.live
+	if pal_l.visible:
+		pal_l.text = "Waiting for friends at %s" % (my_ip[0] if my_ip.size() > 0 else "port %d" % N.PORT)
+	rows.visible = N.live
+	if N.live:
+		var l := everyone()
+		for id in l:
+			shown[id] = lerpf(shown.get(id, 1.0), _health(id), minf(1, dt * 10))
+		rows.custom_minimum_size = Vector2(218, l.size() * 31 - 6)
+		rows.queue_redraw()
+	pal_box.reset_size()
+	chips.position.y = 152.0 + pal_box.size.y if pal_box.visible else 142.0
+	pill.visible = G.duel.on
+	pill.queue_redraw()
+	tracker.visible = not G.duel.on
+	sheet.visible = N.live and not typing and (open == "" and Input.is_physical_key_pressed(KEY_T) or G.duel.phase == "pause" and open == "")
+	if sheet.visible:
+		sheet.queue_redraw()
+
+
+# ------------------------------------------------------------ pages
+func show_panel(n: String) -> void:
+	super(n)
+	match n:
+		"duel": _duel()
+		"duel_end": _duel_end()
+
+
+func _wrap(v: Control, t: String, sz: int, c: Color, w := 380.0) -> void:
+	var l := lab(t, sz, c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = w
+	v.add_child(l)
+
+
+func _choose(v: Control, title: String, key: String, opts: Array, names: Array) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var t := lab(title, 17, Color("ffe07a"))
+	t.custom_minimum_size.x = 230
+	h.add_child(t)
+	for i in opts.size():
+		var b := btn(names[i], func(): pick_[key] = opts[i]; show_panel("duel"), 16)
+		b.toggle_mode = true
+		b.button_pressed = pick_[key] == opts[i]
+		b.disabled = G.net.client
+		b.custom_minimum_size.x = 84
+		h.add_child(b)
+	v.add_child(h)
+
+
+func _duel() -> void:
+	var v := frame("Duel", Vector2(700, 0))
+	v.add_theme_constant_override("separation", 12)
+	_wrap(v, "First the wilds. Everyone starts with one small spell, two mana shards and an empty bag, equally far from everything. Gather, hunt and brew until the time is up. Then you all stand in the colosseum with what you made, and the last one standing wins the round.", 17, Color("f4ecff"), 640)
+	_wrap(v, "A spell takes a mana shard. A legendary takes a legendary scroll instead, and the scroll can stand in for one ingredient you are missing. Potions take neither, but drinking takes a second. Everybody knows every recipe, and nobody is a higher level.", 16, Color("d0c4e8"), 640)
+	_wrap(v, "Your own bag, book and gold are put away and come back untouched. The winner takes home 150 gold and a crown for the wardrobe, everyone else 40 gold.", 16, Color("d0c4e8"), 640)
+	_choose(v, "Time in the wilds", "mins", [4, 8, 12], ["4 min", "8 min", "12 min"])
+	_choose(v, "Rounds needed to win", "wins", [1, 2, 3], ["1", "2", "3"])
+	_choose(v, "Fighting in the wilds", "wild", [true, false], ["Allowed", "Not yet"])
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var b := btn("  Start the duel  ", func():
+		var e: String = G.duel.start(pick_)
+		if e != "":
+			toast(e, Color("ffb0a0"), "deny"), 22)
+	b.disabled = G.net.client or not G.net.live
+	b.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 14, 9))
+	h.add_child(b)
+	h.add_child(btn("Back", func(): show_panel("pause"), 18))
+	if b.disabled:
+		var l := lab("Only the host can start one" if G.net.client else "Somebody has to join your world first", 15, Color("ffb0a0"))
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+	v.add_child(h)
+
+
+func _duel_end() -> void:
+	var won: bool = G.duel.champ == G.net.me
+	var v := frame("You win the duel!" if won else "%s wins the duel" % G.net.name_by(G.duel.champ) if G.duel.champ != 0 else "The duel is off", Vector2(600, 0))
+	v.get_child(0).get_child(1).queue_free()   # no Close here: everybody goes home together
+	var o := Control.new()
+	o.custom_minimum_size = Vector2(564, 60 + everyone().size() * 44)
+	o.draw.connect(func():
+		o.draw_set_transform(Vector2(o.size.x / 2, 0))
+		_draw_sheet(o))
+	v.add_child(o)
+	_wrap(v, ("150 gold, and a crown is waiting in your wardrobe. Duels won so far: %d" % (G.net.won + 1)) if won else "40 gold for your trouble. Better luck next time.", 17, Color("ffe6a0"), 560)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	if not G.net.client:
+		h.add_child(btn("  Everyone home  ", func(): G.duel.finish(), 20))
+	var l := lab("", 16, Color("b8a8d8"))
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.draw.connect(func(): l.text = "Home in %d seconds" % maxi(0, ceili(G.duel.left)))
+	var tm := Timer.new()
+	tm.wait_time = .25
+	tm.autostart = true
+	tm.timeout.connect(l.queue_redraw)
+	l.add_child(tm)
+	h.add_child(l)
+	v.add_child(h)
+
+
+## the legendaries, those you are closest to first. A click brews one, if it can be done
+func legends_list(cv: VBoxContainer) -> void:
+	cv.add_child(lab("Legendary recipes", 20, Color("ffcf6a"), true))
+	cv.add_child(lab("Each takes a scroll. It can stand in for one missing ingredient." , 14, Color("b8a8d8")))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(520, 200)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cv.add_child(sc)
+	var b := VBoxContainer.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_constant_override("separation", 4)
+	sc.add_child(b)
+	var l := []
+	for id in D.LEG:
+		if not G.found.has("L" + id):
+			l.append([G.duel.lacks(id).size(), id])
+	l.sort()
+	for q in l:
+		var L: Array = D.LEG[q[1]]
+		var can: bool = q[0] <= 1 and G.duel.scrolls > 0
+		var parts := []
+		for i in L[1].split(" "):
+			parts.append(("%s" if G.bag.get(i, 0) > 0 else "(%s)") % D.ING[i][0])
+		var x := btn("%s   %s" % [L[0], ", ".join(PackedStringArray(parts))], func(): brew_leg(q[1]), 14)
+		x.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		x.clip_text = true
+		x.tooltip_text = "%s\n%s\nIn brackets: what you do not have" % [L[5], ", ".join(PackedStringArray(parts))]
+		x.disabled = not can
+		x.add_theme_color_override("font_disabled_color", Color("c8b8e0") if q[0] <= 1 else Color("7a6a94"))
+		b.add_child(x)
+
+
+func brew_leg(id: String) -> void:
+	if G.duel.scrolls < 1 or G.duel.lacks(id).size() > 1:
+		return
+	rec = []
+	pot_mode = false
+	fresh = true
+	last_rec = []
+	last_made = G.main.craft(Array(D.LEG[id][1].split(" ")), false)
+	show_panel("cauldron")

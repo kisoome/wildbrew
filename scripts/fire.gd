@@ -98,6 +98,13 @@ func out_in(id: int, glow: float) -> void:
 		_out(e, glow)
 
 
+## this house is gone for good
+func forget(n: int) -> void:
+	for i in range(hot.size() - 1, -1, -1):
+		if hot[i].n == n:
+			hot.remove_at(i)
+
+
 func _hot(b: Dictionary) -> void:
 	for q in hot:
 		if q.n == b.n:

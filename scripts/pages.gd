@@ -152,10 +152,19 @@ func _draw_compass() -> void:
 	for h in G.world.hearts:
 		if h.visible and h.global_position.distance_to(P) < 420:
 			_mark_on(h.global_position, Color("ff6ad0"))
-	if G.net.pal != null:
-		var F: Vector3 = G.net.pal.global_position
-		_mark_on(F, Color("ff7ab8"), "%s  %d m" % [G.net.pal_name, int(F.distance_to(P))], true)
-	if G.sandbox:
+	if G.duel.phase != "wilds":   # out there you have to find each other
+		for id in G.net.pals:
+			var F: Vector3 = G.net.pals[id].node.global_position
+			_mark_on(F, call("colour", id), "%s  %d m" % [G.net.pals[id].name, int(F.distance_to(P))], true)
+	if G.duel.on:
+		for i in G.duel.things:
+			var q: Dictionary = G.duel.things[i]
+			var far: float = Vector2(q.p.x - P.x, q.p.z - P.z).length()
+			if q.kind == 1 and q.whose in [0, G.net.me]:
+				_mark_on(q.p, Color("ffd23a"), "%d m" % int(far), q.whose == 0)
+			elif q.kind == 0 and far < 95.0:
+				_mark_on(q.p, Color("8af0ff"))
+	if G.sandbox or G.duel.on:
 		return
 	for id in G.main.saga.sellers:
 		var e: Dictionary = G.main.saga.sellers[id]
@@ -224,17 +233,7 @@ func _process(dt: float) -> void:
 	gauge.queue_redraw()
 	_track()
 	var p = G.player
-	pal_box.visible = G.net.hosting or G.net.live
 	chat_v.visible = G.main.playing and (typing or hud.visible)
-	chips.position.y = 208.0 if pal_box.visible else 142.0
-	if G.net.live and G.net.pal != null:
-		pal_l.text = "%s    %d : %d" % [G.net.pal_name, G.net.score[0], G.net.score[1]]
-		pal_hp.visible = true
-		pal_hp.value = lerpf(pal_hp.value, clampf(G.net.pal.hp / G.net.pal.maxhp_, 0, 1), minf(1, dt * 10))
-	elif G.net.hosting:
-		var l: Array = my_ip
-		pal_l.text = "Waiting for a friend at %s" % (l[0] if l.size() > 0 else "port %d" % G.net.PORT)
-		pal_hp.visible = false
 	for i in 8:
 		var ic = bar_i[i]
 		var on: bool = i == p.sel
@@ -564,6 +563,12 @@ func _map() -> void:
 	rv.custom_minimum_size = Vector2(420, 0)
 	rv.add_theme_constant_override("separation", 9)
 	h.add_child(rv)
+	if G.duel.on:
+		rv.add_child(lab("The duel", 24, Color("8af0ff"), true))
+		var l := lab("Gold marks are legendary scrolls. One is yours alone. The others are guarded, and go to whoever gets there first.\n\nShards show up on the compass when you are close, and glow blue.\n\nNo shortcuts: you walk." if G.duel.phase == "wilds" else "Nothing to find in here except each other.", 16, Color("cfc4e4"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rv.add_child(l)
+		return
 	rv.add_child(lab("Click a place you have found to travel there", 15, Color("b8a8d8")))
 	rv.add_child(lab("Journal", 24, Color("8af0ff"), true))
 	var sc := ScrollContainer.new()
@@ -630,11 +635,19 @@ func _draw_map(o: Control) -> void:
 		if s != null:
 			var q := _on_map(s)
 			o.draw_arc(q, 14 + sin(time * 3) * 2, 0, TAU, 32, Color("8af0ff") if i == 0 else Color("a8a0d8"), 3, true)
-	if G.net.pal != null:
-		var fq := _on_map(G.net.pal.global_position)
-		o.draw_circle(fq, 11, Color(.08, .03, .14))
-		o.draw_circle(fq, 8, Color("ff7ab8"))
-		out.call(fq + Vector2(0, -15), G.net.pal_name, 18, Color("ffd8f0"))
+	if G.duel.phase != "wilds":
+		for id in G.net.pals:
+			var fq := _on_map(G.net.pals[id].node.global_position)
+			o.draw_circle(fq, 11, Color(.08, .03, .14))
+			o.draw_circle(fq, 8, call("colour", id))
+			out.call(fq + Vector2(0, -15), G.net.pals[id].name, 18, Color("ffd8f0"))
+	for i in G.duel.things:
+		var t: Dictionary = G.duel.things[i]
+		if t.kind == 1 and t.whose in [0, G.net.me]:
+			var tq := _on_map(t.p)
+			o.draw_circle(tq, 9, Color(.08, .03, .14))
+			o.draw_circle(tq, 6.5, Color("ffd23a"))
+			out.call(tq + Vector2(0, -13), "scroll" if t.whose == 0 else "your scroll", 14, Color("ffe6a0"))
 	var p := _on_map(G.player.global_position)
 	var f := Vector2(G.player.facing().x, G.player.facing().z)
 	var s2 := f.orthogonal()
@@ -697,7 +710,7 @@ func _style() -> void:
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.add_theme_constant_override("separation", 7)
 	sc.add_child(rv)
-	_pick(rv, "Hat", "hat", LOOK.HATS)
+	_pick(rv, "Hat", "hat", LOOK.HATS if G.net.won > 0 or LOOK.full(G.look).hat == 6 else LOOK.HATS.slice(0, 6))
 	_swatch(rv, "hatc", LOOK.CLOTH)
 	_pick(rv, "Hair", "hair", LOOK.HAIRS)
 	_swatch(rv, "hairc", LOOK.HAIR)
@@ -800,7 +813,7 @@ func _title() -> void:
 	b.add_theme_font_override("font", f_title)
 	v.add_child(b)
 	v.move_child(b, v.get_child_count() - 2)
-	var fb := btn("Play with a friend", func(): join_msg = ""; show_panel("friend"), 24)
+	var fb := btn("Play with friends", func(): join_msg = ""; show_panel("friend"), 24)
 	fb.custom_minimum_size = Vector2(330, 58)
 	fb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	fb.add_theme_font_override("font", f_title)
@@ -823,11 +836,22 @@ func _pause() -> void:
 		v.add_child(b)
 		v.move_child(b, 2)
 	if not G.net.client:
-		var t: String = "Friends: %s is here" % G.net.pal_name if G.net.live else ("Friends: waiting" if G.net.hosting else "Open this game to a friend")
+		var t: String = "Friends: %d here" % G.net.pals.size() if G.net.live else ("Friends: waiting" if G.net.hosting else "Open this game to friends")
 		var fb := btn(t, func(): join_msg = ""; show_panel("friend"), 20)
 		fb.add_theme_color_override("font_color", Color("ffb0d8"))
 		v.add_child(fb)
 		v.move_child(fb, 2)
+	if G.duel.on:
+		if not G.net.client:
+			var x := btn("Call off the duel", func(): close(); G.duel.finish(), 20)
+			x.add_theme_color_override("font_color", Color("ffb0a0"))
+			v.add_child(x)
+			v.move_child(x, 2)
+	else:
+		var d := btn("Duel", func(): show_panel("duel"), 20)
+		d.add_theme_color_override("font_color", Color("ffe07a"))
+		v.add_child(d)
+		v.move_child(d, 2)
 
 
 # ------------------------------------------------------------ playing together
@@ -849,7 +873,7 @@ func _open_door(mode: String) -> void:
 		toast("Damage is on now. Press X to change the rules", Color("ffd8f0"))
 	my_ip = G.net.addresses().map(func(q): return q[0])
 	if my_ip.size() > 0:
-		toast("Tell your friend this address: %s" % my_ip[0], Color("ffd8f0"), "pickup")
+		toast("Tell your friends this address: %s" % my_ip[0], Color("ffd8f0"), "pickup")
 	if mode == "":
 		show_panel("friend")
 
@@ -868,7 +892,7 @@ func _field(t: String, hint: String, w := 330.0) -> LineEdit:
 
 func _friend() -> void:
 	var playing: bool = G.main.playing
-	var v := frame("Play with a friend", Vector2(860, 0))
+	var v := frame("Play with friends", Vector2(860, 0))
 	v.add_theme_constant_override("separation", 12)
 	var wrap := func(t: String, sz: int, c: Color):
 		var l := lab(t, sz, c)
@@ -879,8 +903,8 @@ func _friend() -> void:
 		wrap.call(join_msg, 18, Color("ffb0a0") if join_bad else Color("a8ffb0"))
 	var ips: Array = G.net.addresses()
 	if G.net.hosting:
-		wrap.call("The door is open. " + ("%s is here." % G.net.pal_name if G.net.live else "Your friend picks Play with a friend, types this address and presses Join:"), 19, Color("f4ecff"))
-		if not G.net.live:
+		wrap.call("The door is open. " + ("Here now: %s.\n" % ", ".join(PackedStringArray(G.net.pals.values().map(func(q): return q.name))) if G.net.live else "") + "Up to %d friends can join. They pick Play with friends, type this address and press Join:" % (G.net.MOST - 1), 19, Color("f4ecff"))
+		if G.net.pals.size() < G.net.MOST - 1:
 			for q in ips.slice(0, 3):
 				var h := HBoxContainer.new()
 				h.add_theme_constant_override("separation", 14)
@@ -895,7 +919,7 @@ func _friend() -> void:
 		v.add_child(btn("Back to it", close, 20))
 		return
 	if playing:
-		wrap.call("Your game carries on, and a friend can walk into it. You share the world. Each of you keeps your own bag, book and quests.", 18, Color("f4ecff"))
+		wrap.call("Your game carries on, and up to 7 friends can walk into it. You share the world. Each of you keeps your own bag, book and quests.", 18, Color("f4ecff"))
 		v.add_child(btn("Open the door", func(): _open_door(""), 22))
 		v.add_child(btn("Back", func(): show_panel("pause"), 18))
 		return
@@ -916,7 +940,7 @@ func _friend() -> void:
 	a.add_theme_constant_override("separation", 9)
 	a.custom_minimum_size.x = 390
 	a.add_child(lab("Host", 26, Color("ffe07a"), true))
-	a.add_child(lab("Your friend joins your world.", 16, Color("d0c4e8")))
+	a.add_child(lab("Up to 7 friends join your world.", 16, Color("d0c4e8")))
 	if G.has_save():
 		a.add_child(btn("Continue my adventure", func(): _open_door("load"), 19))
 	a.add_child(btn("New adventure", func():
@@ -991,7 +1015,7 @@ func chat_key(e: InputEvent) -> bool:
 	if not enter or not open in ["", "death"]:
 		return false
 	if not G.net.live:
-		toast("Nobody to talk to yet. Pause to open this game to a friend", Color("ffd8f0"))
+		toast("Nobody to talk to yet. Pause to open this game to friends", Color("ffd8f0"))
 		return true
 	typing = true
 	chat_in.text = ""

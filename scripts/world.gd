@@ -560,6 +560,8 @@ func new_day() -> void:
 		G.net.note(1, "regrow_all", [l])
 
 func main_heart(hh: Node3D, dmg: float) -> void:
+	if G.duel.on:
+		return
 	var hp: float = hh.get_meta("hp")
 	if hp <= 0:
 		return

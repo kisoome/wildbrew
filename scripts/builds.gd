@@ -440,6 +440,56 @@ func dock(p: Vector3, f: Vector3, L: float) -> void:
 	bridge(p, p + f * L, true)
 
 
+## rows of seats all the way round, an arcade on top and four gates. Only there while a duel is on
+func colosseum(c: Vector3) -> void:
+	var col := Color(1.10, .99, .82)
+	var N := 24
+	for s in N:
+		var mid := (s + .5) * TAU / N
+		var foot := c + Vector3(cos(mid), 0, sin(mid)) * 36.0
+		var b := _new(Vector3(foot.x, c.y, foot.z), "wall", 60)
+		b["n"] = list.size() - 1
+		var at_ := func(a: float, r: float, y: float) -> Transform3D:
+			var d := Vector3(cos(a), 0, sin(a))
+			return Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), c + d * r + Vector3(0, y, 0))
+		if s % 6 == 0:   # a gate
+			arch((at_.call(mid, 33.0, -.2) as Transform3D).origin, atan2(cos(mid), sin(mid)), 5.6, 4.6, col, 2.4, b)
+			for e in [-1, 1]:
+				for k in 4:
+					_st(b, at_.call(mid + e * .118, 33.0, .7 + k * 1.5) , Vector3(1.9, 1.5, 2.6), col, _vary(s + k))
+		else:
+			for t in 4:
+				var r := 31.4 + t * 2.5
+				var n := 4
+				var wide := TAU * (r + 1.2) / N / n
+				for k in n:
+					for y in t + 2:
+						_st(b, at_.call((s + (k + .5) / n) * TAU / N, r, -.75 + y * 1.5), Vector3(wide, 1.5, 2.5), col, _vary(s * 7 + k * 3 + y + t * 5))
+			for k in 2:
+				var a := (s + .25 + k * .5) * TAU / N
+				arch((at_.call(a, 39.0, 6.6) as Transform3D).origin, atan2(cos(a), sin(a)), TAU * 39.0 / N / 2 - 1.12, 2.6, col, 1.2, b)
+		_finish(b, 700.0)
+
+
+## take away everything that was built after the first n
+func tear_down(n: int) -> void:
+	if n < 0:
+		return
+	var l := list.slice(n)
+	list.resize(mini(n, list.size()))
+	for b in l:
+		b.alive = 0
+		for k in b.mm:
+			b.mm[k].visible = false
+		PhysicsServer3D.body_set_space(b.body, RID())
+		G.world.fire.forget(b.n)
+	await G.wait(1.0)   # something may still be falling out of it
+	for b in l:
+		for k in b.mm:
+			b.mm[k].queue_free()
+		PhysicsServer3D.free_rid(b.body)
+
+
 # ------------------------------------------------------------ breaking
 func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 	if dmg < 12 and el != "fire" and el != "storm":

@@ -1,0 +1,651 @@
+extends Node
+## A duel for everyone in the world. First the wilds: you start with nothing but the spark, find mana shards and
+## legendary scrolls, and brew. When the time is up you all stand in the colosseum with whatever you made.
+## Your own bag, book and level are put away for as long as it lasts. The host keeps the clock.
+const RULES := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": true, "hp": 2.0, "duel": 1.0}
+const KEEP := ["bag", "known", "book", "found", "bar", "potions", "gold", "level", "xp", "points", "stats", "hearts", "hints", "quests", "tally", "tut", "seen_ing", "done", "seals", "places", "sandbox", "rules", "rules_set"]
+const WALL := 46.0       # nobody leaves the ring further than this
+var on := false
+var phase := ""          # wilds, ready, fight, pause, over
+var left := 0.0          # seconds to the next one
+var opt := {"mins": 8, "wins": 2, "wild": true}
+var shards := 0
+var scrolls := 0
+var things := {}         # what lies in the wilds: number -> {kind, p, whose, n}
+var wins := {}           # player -> rounds won
+var homes := {}          # player -> where they start in the wilds
+var champ := 0
+var round_ := 0
+var last_win := 0
+var kept := {}
+var back_to := Vector3.ZERO
+var n0 := -1
+var alone_t := 0.0
+var wake_t := 0.0
+var asked := {}
+var tick_ := 0
+var warned := false
+var out_t := 0.0
+
+
+func ring() -> Vector3:
+	return G.world.spots["arena"]
+
+
+func host() -> bool:
+	return not G.net.client
+
+
+# ------------------------------------------------------------ the host starts it
+func start(o: Dictionary) -> String:
+	if on or not host():
+		return "Only the host can start a duel."
+	if not G.net.live:
+		return "Nobody is here to duel with yet."
+	opt = o.duplicate()
+	G.net._flush()
+	G.net.epoch += 1
+	G.net._put_back()
+	var ids: Array = [G.net.me] + G.net.pals.keys()
+	ids.shuffle()
+	var c := _middle(ids.size())
+	var h := {}
+	var l := []
+	for i in ids.size():
+		h[ids[i]] = c[1][i]
+	# everyone finds the same things at the same distances, only the directions differ
+	for id in ids:
+		var a := randf() * TAU
+		for k in 6:
+			var r: float = [40.0, 65.0, 90.0, 115.0, 140.0, 105.0][k]
+			l.append([l.size(), 1 if k == 5 else 0, _place(h[id], a + k * TAU / 6.0 + G.to(.35), r), id])
+	for k in 1 + ceili(ids.size() / 2.0):   # and these are for whoever gets there first
+		l.append([l.size(), 1, _place(c[0], k * TAU / (1 + ceili(ids.size() / 2.0)), 24.0), 0])
+	var w := ["start", opt, h, l, G.net.epoch]
+	G.net.tell("duel", w)
+	_start(w)
+	for q in l:
+		if q[3] == 0:   # guarded
+			for i in 3:
+				var g = G.main.spawn("squire" if i == 0 else "skeleton", G.terrain.at(q[2] + G.disc(5)), {"elite": i == 0})
+				g.keep = true
+	_go("wilds", opt.mins * 60.0)
+	return ""
+
+
+## a stretch of country where everybody can start equally far from the middle
+func _middle(n: int) -> Array:
+	var best := []
+	var top := -1
+	for t in 60:
+		var c: Vector3 = G.terrain.at(Vector3(randf_range(-430, 430), 0, randf_range(-430, 430)))
+		if not _good(c):
+			continue
+		var a0 := randf() * TAU
+		var l := []
+		var kinds := {}
+		for i in n:
+			var a := a0 + i * TAU / n
+			var p := Vector3.ZERO
+			for k in 8:
+				var q: Vector3 = G.terrain.at(c + Vector3(cos(a), 0, sin(a)) * (170.0 if n < 5 else 220.0) + (G.disc(30) if k > 0 else Vector3.ZERO))
+				if _good(q):
+					p = q
+					break
+			if p == Vector3.ZERO:
+				break
+			l.append(p)
+		if l.size() < n:
+			continue
+		for i in 24:
+			var q := c + Vector3(cos(i * 1.7), 0, sin(i * 1.7)) * (60.0 + i * 8.0)
+			kinds[G.terrain.biome_at(q.x, q.z)] = true
+		if kinds.size() > top:
+			top = kinds.size()
+			best = [c, l]
+	if best.is_empty():   # (never seen it happen)
+		var c: Vector3 = G.terrain.at(Vector3(0, 0, 40))
+		best = [c, range(n).map(func(i): return _place(c, i * TAU / n, 60.0))]
+	return best
+
+
+func _good(p: Vector3) -> bool:
+	return p.y > 1.2 and absf(p.x) < 960 and absf(p.z) < 960 and G.terrain.normal(p.x, p.z).y > .82 and not G.world.in_lava(p) and p.distance_to(ring()) > 75.0 and G.world.push_out(p, .8).distance_to(p) < .1
+
+
+func _place(c: Vector3, a: float, r: float) -> Vector3:
+	for k in 30:
+		var q: Vector3 = G.terrain.at(c + Vector3(cos(a), 0, sin(a)) * r + (G.disc(6.0 + k * 1.2) if k > 0 else Vector3.ZERO))
+		if _good(q):
+			return q
+	return G.terrain.at(c + Vector3(cos(a), 0, sin(a)) * r * .5)
+
+
+# ------------------------------------------------------------ on every computer
+func hear(a: Array, from: int) -> void:
+	if str(a[0]) == "want":
+		if host() and on:
+			_take(int(a[1]), from)
+		return
+	if from != 1:
+		return
+	match str(a[0]):
+		"start":
+			if not on:
+				G.net.epoch = int(a[4])
+				G.net._put_back()
+				_start(a)
+		"phase":
+			if on:
+				_apply(a)
+		"took":
+			_took(int(a[1]), int(a[2]))
+		"end":
+			if on:
+				G.net.epoch = int(a[1])
+				_end()
+
+
+func _start(a: Array) -> void:
+	G.save()
+	G.ui.close()
+	kept = {}
+	for k in KEEP:
+		kept[k] = G.get(k)
+	back_to = G.player.global_position
+	on = true
+	opt = a[1]
+	homes = a[2]
+	var d := G.day
+	var dt_ := G.day_t
+	G.reset()   # makes new ones of everything, so what was put away stays as it is
+	G.day = d
+	G.day_t = dt_
+	G.sandbox = false
+	G.bag = {}
+	G.places = {}
+	G.tut = 99
+	G.level = 6
+	G.hearts = {}
+	for id in D.ING:   # nobody wins because they have read more
+		G.known[id] = [true, true, true]
+		G.seen_ing[id] = true
+	for id in D.LEG:
+		G.hints[id] = true
+	shards = 2
+	scrolls = 0
+	champ = 0
+	round_ = 0
+	last_win = 0
+	G.net.war_t = -99.0
+	warned = false
+	asked = {}
+	wins = {}
+	for id in homes:
+		wins[id] = 0
+		G.net.score[id] = [0, 0]
+	G.ui.rec = []; G.ui.last_made = null; G.ui.last_rec = []; G.ui.pot_mode = false
+	_pets()
+	if host():
+		for c in G.creatures.duplicate():
+			if c.kind != "player" and c.boss:
+				G.creatures.erase(c)
+				c.queue_free()
+		G.main.saga.up.clear()
+	for it in G.world.wild:
+		it.on = true
+		it.re = 0.0
+	n0 = G.world.B.list.size()
+	G.world.B.colosseum(ring())
+	_stands()
+	for q in a[3]:
+		_lay(q)
+
+
+## no trees between the seats
+func _stands() -> void:
+	for e in G.world.near(ring(), 46.0):
+		if e.on and Vector2(e.p.x - ring().x, e.p.z - ring().z).length() > 29.0:
+			G.world.vanish_(e)
+
+
+## the ones that follow you around stay at home
+func _pets() -> void:
+	G.magic.pets.clear()
+	if not host():
+		return
+	for c in G.creatures:
+		if c.kind != "player" and c.team in [1, 3] and c.kind != "wizard":
+			c.life = .1
+
+
+func _go(p: String, secs: float, again := false) -> void:
+	if again:
+		G.net._flush()
+		G.net.epoch += 1
+	if p == "ready":
+		round_ += 1
+	var w := ["phase", p, secs, round_, wins, last_win, champ, G.net.epoch, again]
+	G.net.tell("duel", w)
+	_apply(w)
+
+
+func _apply(a: Array) -> void:
+	phase = str(a[1])
+	left = float(a[2])
+	round_ = int(a[3])
+	wins = a[4]
+	last_win = int(a[5])
+	champ = int(a[6])
+	alone_t = 0.0
+	tick_ = 0
+	if a[8]:
+		G.net.epoch = int(a[7])
+		G.net._put_back()
+		_stands()
+	var P = G.player
+	var me: int = G.net.me
+	P.mg.stop_beam()
+	G.main.legends.hold.clear()
+	G.rules = RULES.duplicate()
+	match phase:
+		"wilds":
+			G.rules.ff = opt.wild
+			_stand(homes[me])
+			G.ui.banner("Into the wilds", "Find mana shards and legendary scrolls, and brew. %d minutes" % opt.mins, Color("ffe07a"))
+			Sfx.ui("horn", 2)
+		"ready":
+			G.rules.hurt = false
+			G.rules.mobs = false
+			_clear_things()
+			_quiet()
+			_stand(seat(me))
+			G.fx.flash(Color(1, .95, .85), .7)
+			G.ui.banner("Round %d" % round_, "Set up your spells. It starts in %d seconds" % int(left), Color("ffe07a"))
+			Sfx.ui("discover", -2)
+		"fight":
+			G.rules.mobs = false
+			_quiet()
+			_stand(seat(me))
+			if G.ui.open != "":
+				G.ui.close()
+			G.ui.banner("Fight!", "", Color("ff9a7a"))
+			Sfx.ui("horn", 4, 1.15)
+		"pause":
+			G.rules.hurt = false
+			G.rules.mobs = false
+			G.ui.banner("Nobody won that one" if last_win == 0 else "You win the round" if last_win == me else "%s wins the round" % G.net.name_by(last_win), "", Color("ffd23a"))
+			Sfx.ui("levelup" if last_win == me else "quest", -3)
+		"over":
+			G.rules.hurt = false
+			G.rules.mobs = false
+			if P.dead:
+				P.revive()
+			G.ui.show_panel("duel_end")
+			Sfx.ui("legend", 0)
+			_cheer()
+	G.retune()
+
+
+## where you stand when a round begins
+func seat(id: int) -> Vector3:
+	var l: Array = homes.keys()
+	l.sort()
+	var a := maxi(0, l.find(id)) * TAU / maxi(1, l.size()) + round_ * .8
+	return G.terrain.at(ring() + Vector3(cos(a), 0, sin(a)) * 12.0)
+
+
+func _stand(p: Vector3) -> void:
+	var P = G.player
+	P.revive()
+	P.global_position = p + Vector3(0, .15, 0)
+	P.buffs.clear(); P.sides.clear(); P.cds.clear()
+	P.shield = 0.0
+	P.gulp_t = 0.0
+	P.hp = G.max_hp()
+	P.mana = G.max_mana()
+	P.ghost_t = 1.0
+	if phase != "wilds":
+		var d := ring() - p
+		P.yaw = atan2(-d.x, -d.z)
+		P.pitch = -.08
+
+
+## no beasts in the ring
+func _quiet() -> void:
+	_pets()
+	if host():
+		for c in G.creatures.duplicate():
+			if c.kind != "player" and c.global_position.distance_to(ring()) < 95.0:
+				G.creatures.erase(c)
+				c.queue_free()
+
+
+func _cheer() -> void:
+	for i in 10:
+		var p: Vector3 = ring() + G.disc(20) + Vector3(0, randf_range(12, 22), 0)
+		var el: String = ["light", "fire", "arcane", "nature", "water"][i % 5]
+		G.fx.burst(p, el, 60, 12, .35, 1.4)
+		G.fx.light(p, D.EL[el].mid, 25, 6, .4)
+		Sfx.at("boom_s", p, 0, randf_range(1.1, 1.5))
+		await G.wait(.35)
+
+
+func gone(id: int) -> void:
+	if not on:
+		return
+	homes.erase(id)
+	wins.erase(id)
+	if host() and homes.size() < 2 and phase != "over":
+		champ = G.net.me
+		_go("over", 12.0)
+
+
+## back to your own life
+func _end() -> void:
+	var won: bool = champ == G.net.me
+	G.net._put_back()
+	home(true)
+	var off := champ == 0   # somebody called it off
+	if not G.sandbox and not off:
+		G.gold += 150 if won else 40
+	if won:
+		G.net.won += 1
+		G.net.remember()
+	G.save()
+	G.changed.emit()
+	G.ui.banner("Home again", "" if G.sandbox or off else "%d gold for your trouble" % (150 if won else 40), Color("ffe07a"))
+
+
+## put everything back the way it was before. done: the land has been seen to already
+func home(done: bool) -> void:
+	if not on:
+		return
+	on = false
+	phase = ""
+	_clear_things()
+	for k in KEEP:
+		G.set(k, kept[k])
+	kept = {}
+	if G.ui.open in ["duel_end", "cauldron", "book"]:
+		G.ui.close()
+	G.ui.rec = []; G.ui.last_made = null; G.ui.last_rec = []
+	var P = G.player
+	P.gulp_t = 0.0
+	P.mg.stop_beam()
+	P.revive()
+	P.buffs.clear(); P.sides.clear(); P.cds.clear()
+	P.shield = 0.0
+	P.hp = G.max_hp()
+	P.mana = G.max_mana()
+	if not done:
+		G.main.reset_world()
+	P.global_position = G.terrain.at(back_to) + Vector3(0, .15, 0)
+	G.world.B.tear_down(n0)
+	G.retune()
+	G.save()
+
+
+# ------------------------------------------------------------ what lies about
+func _crystal() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color(.42, .86, 1.0))
+	for z in [[Vector3.ZERO, 1.0], [Vector3(.30, -.12, .10), .55], [Vector3(-.22, -.16, .20), .42]]:
+		var o: Vector3 = z[0]
+		var s: float = z[1]
+		for i in 6:
+			var a := i * TAU / 6.0
+			var b := (i + 1) * TAU / 6.0
+			var p := o + Vector3(cos(a) * .24, .18, sin(a) * .24) * s
+			var q := o + Vector3(cos(b) * .24, .18, sin(b) * .24) * s
+			var p1 := o + Vector3(cos(a) * .17, -.42, sin(a) * .17) * s
+			var q1 := o + Vector3(cos(b) * .17, -.42, sin(b) * .17) * s
+			for t in [[o + Vector3(0, .72, 0) * s, q, p], [p, q, q1], [p, q1, p1], [o + Vector3(0, -.6, 0) * s, p1, q1]]:
+				var n: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
+				if n.dot((t[0] + t[1] + t[2]) / 3.0 - o) < 0:   # (the front of a face goes clockwise)
+					n = -n
+					t.reverse()
+				for v in t:
+					st.set_normal(n)
+					st.add_vertex(v)
+	return st.commit()
+
+
+func _lay(q: Array) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = q[2] + Vector3(0, 1.0, 0)
+	var turn := Node3D.new()
+	n.add_child(turn)
+	var col := Color("8af0ff") if q[1] == 0 else Color("ffd23a")
+	if q[1] == 0:
+		var m := MeshInstance3D.new()
+		if not G.mats.has("shard_mesh"):
+			G.mats["shard_mesh"] = _crystal()
+		m.mesh = G.mats["shard_mesh"]
+		m.material_override = G.kind_mat("crystal")
+		m.scale = Vector3.ONE * .8
+		turn.add_child(m)
+	else:
+		var paper: Material = G.shader_mat("toon", {"rim": .3})
+		for z in [[.13, .80, Color("f2e2b4")], [.16, .06, Color("e8b84a")], [.16, .06, Color("e8b84a")], [.145, .14, Color("c8384a")]]:
+			var m := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = z[0]; cm.bottom_radius = z[0]; cm.height = z[1]; cm.radial_segments = 18
+			var st := SurfaceTool.new()
+			st.create_from(cm, 0)
+			var arr := st.commit_to_arrays()
+			var cs := PackedColorArray()
+			cs.resize(arr[Mesh.ARRAY_VERTEX].size())
+			cs.fill(z[2].srgb_to_linear())
+			arr[Mesh.ARRAY_COLOR] = cs
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			m.mesh = am
+			m.material_override = paper
+			m.position.y = [0.0, .42, -.42, 0.0][turn.get_child_count()]
+			turn.add_child(m)
+		turn.rotation.z = .5
+		turn.scale = Vector3.ONE * 1.25
+	var big: bool = q[1] == 1
+	var f := func(t): return .35 + t * .5
+	var beam: MeshInstance3D = G.fx.mi(G.fx.lathe("hbeam", f, 1.0, 20, 14), G.fx.swirl_mat([Color(1, 1, 1), col, col.darkened(.4)], {"rep": Vector2(2, 3), "scroll": Vector2(.1, -.35), "cut": .45, "fade_a": .02, "fade_b": .8}), Vector3.ZERO, n)
+	beam.position.y = -1.0
+	beam.scale = Vector3(.55, 60, .55) if big and int(q[3]) == 0 else Vector3(.38, 26, .38) if big else Vector3(.26, 11, .26)
+	things[int(q[0])] = {"kind": int(q[1]), "p": q[2], "whose": int(q[3]), "n": n, "turn": turn}
+
+
+func _clear_things() -> void:
+	for i in things:
+		if is_instance_valid(things[i].n):
+			things[i].n.queue_free()
+	things.clear()
+
+
+func _take(i: int, id: int) -> void:
+	if phase == "wilds" and things.has(i) and homes.has(id):
+		G.net.tell("duel", ["took", i, id])
+		_took(i, id)
+
+
+func _took(i: int, id: int) -> void:
+	if not things.has(i):
+		return
+	var q: Dictionary = things[i]
+	things.erase(i)
+	q.n.queue_free()
+	G.fx.burst(q.p + Vector3(0, 1, 0), "light" if q.kind == 1 else "ice", 30, 5, .25, .9, 1)
+	if id == G.net.me:
+		if q.kind == 0:
+			shards += 1
+			G.ui.toast("Mana shard. You have %d" % shards, Color("8af0ff"))
+		else:
+			scrolls += 1
+			G.ui.toast("Legendary scroll! Good for one legendary spell", Color("ffd23a"))
+		Sfx.ui("pickup_rare" if q.kind == 1 else "pickup", -4)
+	elif q.kind == 1 and q.whose == 0:
+		G.ui.toast("%s took one of the legendary scrolls" % G.net.name_by(id), Color("ffd8a0"))
+
+
+# ------------------------------------------------------------ brewing costs something here
+## why this cannot be brewed, or nothing
+func short_of(rec: Array, pot: bool) -> String:
+	if not on or pot:
+		return ""
+	if D.brew(rec, false).leg != "":
+		return "" if scrolls > 0 else "A legendary spell takes a legendary scroll"
+	return "" if shards > 0 else "A spell takes a mana shard. A potion does not"
+
+
+## what is missing from the bag for a legendary
+func lacks(id: String) -> Array:
+	return Array(D.LEG[id][1].split(" ")).filter(func(i): return G.bag.get(i, 0) < 1)
+
+
+func pay(s: Dictionary, pot: bool) -> void:
+	if on and not pot:
+		if s.leg != "":
+			scrolls -= 1
+		else:
+			shards -= 1
+
+
+# ------------------------------------------------------------ falling
+func fell() -> void:
+	if phase != "wilds":
+		return
+	wake_t = 5.0
+	var l := []
+	for id in G.bag:
+		for k in G.bag[id]:
+			l.append(id)
+	l.shuffle()
+	l = l.slice(0, mini(5, ceili(l.size() * .34)))
+	for id in l:
+		G.bag[id] -= 1
+		if G.bag[id] <= 0:
+			G.bag.erase(id)
+	G.ui.toast("You lost %d ingredients. Back on your feet in a moment" % l.size() if l.size() > 0 else "Back on your feet in a moment", Color("ffb0a0"))
+
+
+## whoever is still fighting, for those who are not
+func watch():
+	if not on or phase == "wilds" or not G.player.dead or G.player.die_t < 2.6:
+		return null
+	for id in G.net.pals:
+		if not G.net.pals[id].node.dead:
+			return G.net.pals[id].node
+	return null
+
+
+func casting() -> bool:
+	return not on or phase in ["wilds", "fight"]
+
+
+func alive() -> Array:
+	return homes.keys().filter(func(id): return not G.player.dead if id == G.net.me else G.net.pals.has(id) and not G.net.pals[id].node.dead)
+
+
+func _best() -> int:
+	var b := 0
+	var top := -1.0
+	for id in alive():
+		var k: float = G.player.hp / G.max_hp() if id == G.net.me else G.net.pals[id].node.hp / G.net.pals[id].node.maxhp_
+		if k > top:
+			top = k
+			b = id
+	return b
+
+
+# ------------------------------------------------------------ the clock
+func _process(dt: float) -> void:
+	if not on:
+		return
+	left -= dt
+	var P = G.player
+	if phase == "wilds":
+		for i in things:
+			var q: Dictionary = things[i]
+			q.turn.rotation.y += dt * 1.4
+			q.n.position.y = q.p.y + 1.0 + sin(G.now * 2.0 + i) * .08
+			if not P.dead and q.p.distance_to(P.global_position) < 2.4 and G.net.clock - asked.get(i, -9.0) > 1.0:
+				asked[i] = G.net.clock
+				if host():
+					_take(i, G.net.me)
+					break
+				G.net.tell_to(1, "duel", ["want", i])
+		if P.dead:
+			wake_t -= dt
+			if wake_t <= 0:
+				_stand(homes[G.net.me])
+		if left < 60 and not warned:
+			warned = true
+			G.ui.banner("One minute left", "Brew what you can", Color("ffb070"))
+			Sfx.ui("horn", 0, .8)
+	else:
+		_hold_in(P, dt)
+	if phase in ["wilds", "ready"] and left < 5.5 and ceili(left) != tick_ and left > 0:
+		tick_ = ceili(left)
+		Sfx.ui("click", 2, .7 if tick_ > 1 else 1.0)
+	if host():
+		_run(dt)
+
+
+## the ring has an edge
+func _hold_in(P, dt: float) -> void:
+	var d: Vector3 = P.global_position - ring()
+	var up := d.y
+	d.y = 0
+	if d.length() > WALL - 8.0 and not P.dead:
+		var k := d.normalized()
+		out_t += dt
+		if out_t > 1.0:
+			out_t = -4.0
+			G.ui.toast("The fight is in the ring", Color("ffd8a0"))
+		P.vel -= k * maxf(0.0, P.vel.dot(k))
+		P.vel -= k * 40.0 * dt
+		if d.length() > WALL:
+			P.global_position = ring() + k * WALL + Vector3(0, up, 0)
+			P.global_position.y = maxf(P.global_position.y, G.terrain.h(P.global_position.x, P.global_position.z))
+	if up > 70.0:
+		P.vel.y = minf(P.vel.y, -4.0)
+
+
+func _run(dt: float) -> void:
+	match phase:
+		"wilds":
+			if left <= 0:
+				_go("ready", 15.0, true)
+		"ready":
+			if left <= 0:
+				_go("fight", 240.0)
+		"fight":
+			var l := alive()
+			alone_t = alone_t + dt if l.size() <= 1 else 0.0   # two can go down together
+			if alone_t > 1.0 or left <= 0:
+				last_win = _best() if left <= 0 else (l[0] if l.size() == 1 else 0)
+				if wins.has(last_win):
+					wins[last_win] += 1
+					if wins[last_win] >= int(opt.wins):
+						champ = last_win
+				_go("pause", 5.0)
+		"pause":
+			if left <= 0:
+				if champ != 0:
+					_go("over", 20.0)
+				else:
+					_go("ready", 10.0, true)
+		"over":
+			if left <= 0:
+				finish()
+
+
+## the host sends everyone home
+func finish() -> void:
+	if not host() or not on:
+		return
+	G.net._flush()
+	G.net.epoch += 1
+	G.net.tell("duel", ["end", G.net.epoch])
+	_end()

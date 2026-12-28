@@ -623,6 +623,6 @@ func _timestop(_f: Vector3, _a: Vector3) -> void:
 	G.fx.ripple = .01
 	G.main.stop_time(9.0, held)
 	if held:
-		G.ui.toast("%s has stopped time. You can only watch" % G.net.pal_name, Color("fff0a0"))
+		G.ui.toast("%s has stopped time. You can only watch" % own.called, Color("fff0a0"))
 	else:
 		_toast("Nine seconds. What you throw will hang there until time returns", Color("a8fff0"))
