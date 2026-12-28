@@ -19,6 +19,15 @@ var grey_goal := 0.0
 var wave := 0.0
 var hurt := 0.0
 var hitstop := 0.0
+var tone_c := Color.WHITE
+var tone_a := 0.0
+var tone_goal := 0.0
+var tone_until := 0.0
+var comics := []          # frames still to be shown: [style, paper, pen, seconds]
+var comic_t := 0.0
+var comic_p := Vector3.ZERO
+var zone: MeshInstance3D  # another place laid over this one
+var zone_t := 0.0
 var texts := []
 var glints := {}
 const RIB := preload("res://scripts/ribbon.gd")
@@ -385,7 +394,7 @@ func tween_mat(m: ShaderMaterial, k: String, a: float, b: float, t: float, delay
 
 func decal(p: Vector3, r: float, pat: int, el: String, life := 1.0, grow := 0.0, pw := 2.0, cols := []) -> MeshInstance3D:
 	var c := cols if cols.size() > 0 else pal(el)
-	var m: ShaderMaterial = G.shader_mat("decal", {"pat": pat, "col": c[1], "col2": c[0], "power": pw})
+	var m: ShaderMaterial = G.shader_mat("decal", {"pat": pat, "col": c[1], "col2": c[0], "power": pw, "thin": minf(.11, 2.6 / maxf(r, 1.0))})
 	var n := mi(disc_mesh(), m, Vector3(p.x, 0, p.z))
 	n.scale = Vector3(r, 1, r)
 	n.custom_aabb = AABB(Vector3(-1, -60, -1), Vector3(2, 180, 2))
@@ -400,7 +409,8 @@ func decal(p: Vector3, r: float, pat: int, el: String, life := 1.0, grow := 0.0,
 func ring(p: Vector3, r: float, el: String, life := .5, tall := .35) -> void:
 	decal(p, r, 1, el, life)
 	var f := func(t): return 1.0 + t * .10
-	var m := swirl_mat(pal(el), {"rep": Vector2(5, .6), "scroll": Vector2(.8, -.5), "twist": .5, "fade_b": .75, "fade_a": .02, "cut": .40})
+	var c: Array = pal(el)
+	var m: ShaderMaterial = G.shader_mat("gust", {"col": c[1], "hot": c[0]})
 	var n := mi(lathe("ring", f, 1.0, 56, 5), m, G.terrain.surf(p) + Vector3(0, -.2, 0))
 	n.scale = Vector3(.2, r * tall, .2)
 	var tw := create_tween()
@@ -434,50 +444,67 @@ func dome(p: Vector3, r: float, col: Color, life := .45, mode := 1.0, st := 1.0)
 
 
 func bolt(a: Vector3, b: Vector3, el := "storm", w := .16, life := .22, branches := 3, jag := .11) -> void:
-	var im := ImmediateMesh.new()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var n := mi(im, m)
-	n.global_transform = Transform3D.IDENTITY
-	n.extra_cull_margin = 200
 	var c := pal(el)
-	var go := func():
-		if not is_instance_valid(n):
-			return
-		im.clear_surfaces()
-		_zig(im, a, b, w, jag, c)
-		for i in branches:
-			var t := randf_range(.15, .8)
-			var s := a.lerp(b, t)
-			_zig(im, s, s + (b - a) * randf_range(.12, .3) + G.rv(a.distance_to(b) * .16), w * .5, jag, c)
-	go.call()
-	for i in 3:
-		get_tree().create_timer(life * (i + 1) / 4.0, false).timeout.connect(go)
-	free_later(n, life)
+	arc(fork(a, b, branches, jag * 1.2), w * .62, [c[0], Color(.46, .50, 1) if el == "storm" else c[1]], life * 1.3)
 
 
-func _zig(im: ImmediateMesh, a: Vector3, b: Vector3, w: float, jag: float, c: Array) -> void:
+## a crooked line from a to b, crooked at every size
+func crook(a: Vector3, b: Vector3, jag := .16) -> PackedVector3Array:
+	var l := PackedVector3Array([a, b])
 	var L := a.distance_to(b)
-	var n := clampi(int(L / .8), 3, 30)
-	var pts := [a]
-	for i in range(1, n):
-		pts.append(a.lerp(b, float(i) / n) + G.rv(L * jag * .5 * sin(PI * i / n) + .12))
-	pts.append(b)
-	var cam := get_viewport().get_camera_3d()
-	var cp := cam.global_position if cam else Vector3.UP * 50
-	for layer in 2:
-		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for i in pts.size():
-			var d: Vector3 = pts[mini(i + 1, n)] - pts[maxi(i - 1, 0)]
-			var s: Vector3 = d.cross(cp - pts[i]).normalized() * w * (2.4 if layer == 0 else .9) * (1.0 - .6 * float(i) / n)
-			var z: Vector3 = (cp - pts[i]).normalized() * .03 * layer
-			im.surface_set_color(c[1] * 1.15 if layer == 0 else Color(1.7, 1.7, 1.6))
-			im.surface_add_vertex(pts[i] + s + z)
-			im.surface_set_color(c[2] * 1.15 if layer == 0 else Color(1.7, 1.7, 1.6))
-			im.surface_add_vertex(pts[i] - s + z)
-		im.surface_end()
+	var least := maxf(minf(.7, L * .10), L / 34.0)
+	while L > least and l.size() < 70:
+		var q := PackedVector3Array()
+		for i in l.size() - 1:
+			var d := l[i + 1] - l[i]
+			q.append(l[i])
+			q.append(l[i] + d * randf_range(.4, .6) + G.rv(1.0).slide(d.normalized()) * d.length() * jag)
+		q.append(l[l.size() - 1])
+		l = q
+		L *= .5
+	return l
+
+
+## the same with branches: a list of [points, thickness, when it starts, when it ends]
+func fork(a: Vector3, b: Vector3, branches := 3, jag := .16) -> Array:
+	var m := crook(a, b, jag)
+	var out := [[m, 1.0, 0.0, 1.0]]
+	for i in branches:
+		var t := randf_range(.12, .8)
+		var s := m[int(t * (m.size() - 1))]
+		out.append([crook(s, s + (b - a) * randf_range(.12, .32) + G.rv(a.distance_to(b) * .18), jag), .5, t, minf(1.0, t + .3)])
+	return out
+
+
+## lightning, as many strokes as you like in one go. grow: seconds until the last of it is lit
+func arc(paths: Array, w: float, cols: Array, life := .45, grow := .0, jit := .3) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
+	for q in paths:
+		var l: PackedVector3Array = q[0]
+		var c := l.size()
+		for i in c:
+			var d := (l[mini(i + 1, c - 1)] - l[maxi(i - 1, 0)]).normalized()
+			var u := float(i) / (c - 1)
+			for s in 2:
+				st.set_normal(d)
+				st.set_uv(Vector2(s, lerpf(q[2], q[3], u)))
+				st.set_uv2(Vector2(q[1] * (1.0 - .72 * u * u), minf(1.0, minf(i, c - 1 - i))))
+				st.add_vertex(l[i])
+			if i > 0:
+				for k in [n - 2, n - 1, n, n - 1, n + 1, n]:
+					st.add_index(k)
+			n += 2
+	var mt: ShaderMaterial = G.shader_mat("arc", {"hot": cols[0], "col": cols[1], "w": w, "jit": jit})
+	var m := mi(st.commit(), mt)
+	m.global_transform = Transform3D.IDENTITY
+	m.extra_cull_margin = 60
+	if grow > 0:
+		tween_mat(mt, "head", 0.0, 1.05, grow)
+	tween_mat(mt, "fade", 0.0, 1.0, life * .6, grow + life * .4)
+	free_later(m, grow + life)
+	return m
 
 
 func trail(target: Node3D, el: String, w := .4, n := 20, life := .4, tube := false, cols := []) -> Node:
@@ -586,6 +613,63 @@ func mood(c: Color, a := .8, hold := 2.0) -> void:
 	mood_until = Time.get_ticks_msec() / 1000.0 + hold
 
 
+## everything that is not blazing takes this colour
+func grade(c: Color, a: float, secs: float) -> void:
+	tone_c = c
+	tone_goal = a
+	tone_until = G.now + secs
+
+
+## stop on a drawing of the moment, and another, and another
+func comic(p: Vector3, l: Array) -> void:
+	comics = l.duplicate()
+	comic_p = p
+	comic_t = 0.0
+
+
+## repaint the world inside a sphere. r < 0 takes it away again
+func place(c: Vector3, r: float, amt := 1.0) -> void:
+	if zone == null:
+		var q := QuadMesh.new()
+		q.size = Vector2(2, 2)
+		zone = mi(q, G.shader_mat("zone"))
+		zone.extra_cull_margin = 16384
+		zone.material_override.render_priority = -100
+	zone.visible = r > 0
+	zone_t = .3   # whoever asked has to keep asking
+	if r > 0:
+		zone.global_position = get_viewport().get_camera_3d().global_position
+		var m: ShaderMaterial = zone.material_override
+		m.set_shader_parameter("at", c)
+		m.set_shader_parameter("R", r)
+		m.set_shader_parameter("amt", amt)
+		m.set_shader_parameter("t", fmod(G.now, 600.0))
+		m.set_shader_parameter("me", G.player.global_position)
+
+
+func _comic(dt: float) -> void:
+	if comics.is_empty():
+		return
+	var c: Array = comics[0]
+	comic_t += dt
+	if comic_t > c[3]:
+		comic_t = 0.0
+		comics.pop_front()
+		if comics.is_empty():
+			post.set_shader_parameter("ink", 0)
+			return
+		c = comics[0]
+	var cam := get_viewport().get_camera_3d()
+	var at := Vector2(.5, .5)
+	if cam and not cam.is_position_behind(comic_p):
+		at = (cam.unproject_position(comic_p) / get_viewport().get_visible_rect().size).clamp(Vector2(.12, .12), Vector2(.88, .88))
+	post.set_shader_parameter("ink", c[0])
+	post.set_shader_parameter("paper", c[1])
+	post.set_shader_parameter("pen", c[2])
+	post.set_shader_parameter("ink_at", at)
+	post.set_shader_parameter("ink_n", float(comics.size() * 31 + int(comic_t * 24.0)))
+
+
 func flash(c: Color, a := .7) -> void:
 	flash_c = c
 	flash_a = maxf(flash_a, a)
@@ -671,6 +755,13 @@ func _process(dt: float) -> void:
 		post.set_shader_parameter("flash", Color(flash_c, clampf(flash_a, 0, 1)))
 		post.set_shader_parameter("ripple", ripple)
 		post.set_shader_parameter("aberr", trauma * .4)
+		tone_a = move_toward(tone_a, tone_goal if G.now < tone_until else 0.0, dt * (3.0 if G.now < tone_until else .8))
+		post.set_shader_parameter("tone", Color(tone_c, tone_a))
+		_comic(dt)
+	if zone and zone.visible:
+		zone_t -= dt
+		if zone_t < 0:
+			zone.visible = false
 	if hitstop > 0:
 		hitstop -= dt
 	for g in get_tree().get_nodes_in_group("ps"):

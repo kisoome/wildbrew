@@ -10,6 +10,17 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame"]   # hold, aim, let go
+var hover_t := 0.0
+var zoom_d := 0.0        # how far a big spell has pushed the camera back
+var zoom_goal := 0.0
+var zoom_t := 0.0
+var cam_up := 0.0
+var zoom_o := Vector2.ZERO   # and to the side, and up
+var zoom_og := Vector2.ZERO
+var cam_r := 5.0
+var hover_y := 0.0
+var eye := Transform3D()   # your own view, wherever the camera has wandered off to
 var mdl: Node3D
 var sk: Skeleton3D
 var bi := {}
@@ -463,11 +474,11 @@ func try_cast(first: bool, tick := false) -> void:
 	var L = lg
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
-	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "kame"]
+	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"] or s.leg in CHARGED
 	var holdable: bool = s.form == "beam" or held_leg
 	if held_leg and not first:
 		L.touch(s.leg)
-	if not first and (not holdable and s.cd > .6 or s.leg in ["cleave", "kame"]):
+	if not first and (not holdable and s.cd > .6 or s.leg == "cleave" or s.leg in CHARGED):
 		return
 	if cds.get(s.id, 0.0) > t:
 		if first and cds[s.id] - t > .5:
@@ -581,7 +592,7 @@ func dash(dir: Vector3, s: Dictionary, k: float) -> void:
 	vel = v
 	air = true
 	states["dash"] = G.now + .30
-	var tr = G.fx.trail(tip, s.el, .9 * s.size, 26, .55, true, G.fx.pal2(s.el, s.el2))
+	var tr = G.fx.trail(tip, s.el, (.30 if s.el == "storm" else .9) * s.size, 26, .45, true, [Color(1.4, 1.5, 1.6), Color(.62, .76, 1), Color(.24, .28, 1)] if s.el == "storm" else G.fx.pal2(s.el, s.el2))
 	G.fx.puffs(mid(), 1.2, s.el, 8, .6, D.EL[s.el].edge)
 	var hit := []
 	for i in 9:
@@ -744,6 +755,8 @@ func _physics_process(dt: float) -> void:
 	var wish := (f * -iv.y + rgt * iv.x)
 	var fly := has_state("fly")
 	var sp := (8.6 if sprint else 5.8) * (1.45 if has_buff("wind") else 1.0) * (2.1 if has_state("haste") else 1.0) * (1.0 + (size - 1) * .45)
+	if charging():   # both hands are full. Looking around is free
+		sp *= .3
 	if st.size() > 0:
 		sp *= (.6 if has("chill") or has("slow") else 1.0) * (.7 if has("heavy") else 1.0) * (.8 if has("shrink") else 1.0) * (.4 if has("dance") else 1.0)
 	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
@@ -805,6 +818,10 @@ func _physics_process(dt: float) -> void:
 			air = true
 			if t > push_t:
 				vel.y = lerpf(vel.y, 2.4 if global_position.y < gnd + 6 else 0.0, minf(1, dt * 4))
+		elif hover_t > 0:   # held up by something you made
+			hover_t -= dt
+			air = true
+			vel.y = lerpf(vel.y, clampf((hover_y - global_position.y) * 2.2, -4.0, 4.5), minf(1, dt * 5))
 		elif not has_state("dash"):
 			vel.y = maxf(vel.y - grav * dt, -62.0)
 			if glide > 0:
@@ -878,8 +895,27 @@ func _physics_process(dt: float) -> void:
 	_pose(own, Vector2(vel.x, vel.z).length(), swim, fly)
 
 
+func charging() -> bool:
+	return lg != null and lg.hold.get("id", "") in CHARGED
+
+
+## the same camera in the same hands, only further back
+func zoom(d: float, secs: float, side := 0.0, up := 0.0) -> void:
+	zoom_goal = d
+	zoom_og = Vector2(side, up)
+	zoom_t = secs
+
+
+## float a few metres up for a few seconds
+func hover(h: float, secs: float) -> void:
+	hover_y = global_position.y + h
+	hover_t = secs
+	air = true
+	vel.y = maxf(vel.y, 2.0)
+
+
 func jump() -> void:
-	if dead or has_state("fly") or has("root") or has("frozen") or has("gold") or has("bubble"):
+	if dead or charging() or has_state("fly") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
 	if coyote > 0 or jumps > 0:
 		if coyote <= 0:
@@ -959,20 +995,21 @@ func _land(v: float) -> void:
 
 
 func _aim() -> void:
-	var o := cam.global_position
-	var dv := -cam.global_basis.z
+	var dv := -eye.basis.z
+	var o := eye.origin + dv * zoom_d * .95   # what stands behind you is not in the way
 	var g: Vector3 = G.terrain.ray(o, dv, 220.0)
 	var best := o.distance_to(g)
 	var rq := PhysicsRayQueryParameters3D.create(o, o + dv * best, 1)
 	var h := get_world_3d().direct_space_state.intersect_ray(rq)
-	if h and o.distance_to(h.position) > cam_d * .8:
+	var cd := cam_d - zoom_d
+	if h and o.distance_to(h.position) > cd * .8:
 		best = o.distance_to(h.position)
 	G.main.hot = null
 	for c in G.creatures:
 		if c.team == 1:
 			continue
 		var k: float = (c.mid() - o).dot(dv)
-		if k > cam_d * .7 and k < best + 1.0:
+		if k > cd * .7 and k < best + 1.0:
 			var q := o + dv * k
 			if q.distance_to(c.mid()) < c.rad + .35 + k * .012:
 				best = k
@@ -1018,32 +1055,62 @@ func _process(dt: float) -> void:
 		staff.global_position = hp_.origin + hp_.basis.orthonormalized() * Vector3(-.02, -.05, .02) * size
 
 
+func _over(d: float) -> float:   # how high above the ground the camera keeps
+	return lerpf(.35, lerpf(.55, 1.2, clampf(zoom_d / 3.0, 0.0, 1.0)), clampf((d - 2.0) / 4.0, 0.0, 1.0))
+
+
 func _camera(dt: float) -> void:
 	if G.main.photo:
+		eye = cam.global_transform
 		return
-	var want := (5.2 if not has_state("fly") else 7.0) * lerpf(1.0, size, .8)
+	zoom_t -= dt
+	var zk := 1.0 - exp(-dt * (2.6 if zoom_t > 0 else 1.5))
+	zoom_d = lerpf(zoom_d, zoom_goal if zoom_t > 0 else 0.0, zk)
+	zoom_o = zoom_o.lerp(zoom_og if zoom_t > 0 else Vector2.ZERO, zk)
+	var want := (5.2 if not has_state("fly") else 7.0) * lerpf(1.0, size, .8) + zoom_d
 	cam_d = lerpf(cam_d, want, minf(1, dt * 4))
 	var q := Basis.from_euler(Vector3(pitch, yaw, 0))
-	var piv := global_position + Vector3(0, 1.55 * size, 0) + q.x * .55 * size
+	var room := clampf(cam_r / maxf(cam_d, 1.0), 0.0, 1.0)   # with a wall at your back it all stays close
+	var piv := global_position + Vector3(0, 1.55 * size + (zoom_d * .10 + zoom_o.y) * room, 0) + q.x * (.55 * size + zoom_o.x * room)
+	if zoom_o.length() > .1:   # not through a wall
+		var me := global_position + Vector3(0, 1.55 * size, 0)
+		var hw := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(me, piv, 1))
+		if hw:
+			piv = me.lerp(hw.position, .8)
 	var back := q.z
 	var d := cam_d
 	var rq := PhysicsRayQueryParameters3D.create(piv, piv + back * (d + .3), 1)
 	var h := get_world_3d().direct_space_state.intersect_ray(rq)
 	if h:
 		d = maxf(.7, piv.distance_to(h.position) - .3)
-	var p := piv + back * d
-	for i in 12:
-		if p.y > G.terrain.h(p.x, p.z) + .35:
+	var slide := lerpf(.10, .42, clampf(zoom_d / 3.0, 0.0, 1.0))   # rather over the hill than into your hat
+	var chest := global_position + Vector3(0, 1.0 * size, 0)
+	var lift := 0.0
+	var tall := lerpf(.25, .95, clampf(zoom_d / 3.0, 0.0, 1.0))   # the grass counts
+	for i in 14:
+		var p2 := piv + back * d
+		var need = G.terrain.h(p2.x, p2.z) + _over(d)
+		for k in range(1, int(d / 1.2)):   # high enough to see all of you
+			var s := k * 1.2 / d
+			var m := chest.lerp(p2, s)
+			if s > .2:
+				need = maxf(need, (G.terrain.h(m.x, m.z) + tall - chest.y * (1.0 - s)) / s)
+		lift = maxf(0.0, need - p2.y)
+		if lift <= d * slide + .001:
 			break
+		lift = d * slide
 		d *= .88
-		p = piv + back * d
-	p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z), 0.0) + .3)
+	cam_up = lerpf(cam_up, lift, 1.0 - exp(-dt * 9.0))
+	cam_r = d if d < cam_r else lerpf(cam_r, d, 1.0 - exp(-dt * 7.0))
+	var p := piv + back * cam_r + Vector3(0, cam_up * clampf(cam_r / maxf(d, .1), 0.0, 1.0), 0)
+	p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z) + .33, .3))
 	var sh: float = G.fx.trauma * G.fx.trauma
 	var tt := Time.get_ticks_msec() * .001
 	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)
 	cam.global_basis = q * Basis.from_euler(Vector3(sin(tt * 41) * sh * .035, sin(tt * 37) * sh * .035, sin(tt * 43) * sh * .05))
 	var sp := vel.length()
 	cam.fov = lerpf(cam.fov, 68 + clampf(sp - 7, 0, 26) * .85, minf(1, dt * 5))
+	eye = cam.global_transform
 	G.fx.post.set_shader_parameter("speed", clampf((sp - 13) / 16.0, 0, 1))
 	RenderingServer.global_shader_parameter_set("player_pos", global_position)
 
@@ -1120,6 +1187,10 @@ func _gesture_pose(a: float, q: float, k: float, go: float) -> void:
 			var h := smoothstep(.0, .30, a)
 			b("armR", lerpf(-3.1, -.65, h), 0, -.2, q); b("foreR", lerpf(-1.3, -.05, h), 0, 0, q); b("armL", lerpf(-1.4, .6, h), 0, .4, q)
 			b("chest", lerpf(-.35, .42, h) * out, lerpf(.5, -.45, h) * out, 0, q); b("hips", lerpf(-.1, .18, h) * out, lerpf(.2, -.2, h) * out, 0, q)
+		"blast":    # both palms at the horizon, back leg dug in, everything behind it
+			b("armR", (-1.52 - pt * .8) * over, -.30, .02, q); b("foreR", -.08, 0, 0, q); b("armL", (-1.52 - pt * .8) * over, .10, -.10, q); b("foreL", -.12, 0, 0, q)
+			b("chest", .30, .30, 0, q); b("hips", .16, .38, 0, q); b("head", -.30 + pt * .4, -.45, 0, q)
+			plant = 2.0
 		"cup":      # both hands drawn back to the hip, holding something bright
 			b("armR", .35, 0, -.35, q); b("foreR", -1.15, -.3, 0, q); b("armL", -.55, -.95, .1, q); b("foreL", -1.05, 0, 0, q); b("chest", .18, -.75, 0, q); b("hips", .10, -.25, 0, q); b("head", .04, .80, 0, q)
 			plant = .9

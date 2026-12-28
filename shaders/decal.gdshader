@@ -5,6 +5,7 @@ render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never;
 uniform int pat = 0;
 uniform vec4 col : source_color = vec4(1., .6, .2, 1.);
 uniform vec4 col2 : source_color = vec4(1., .95, .7, 1.);
+uniform float thin = .11;
 uniform float prog = 0.0; // 0..1 lifetime
 uniform float grow = 1.0;
 uniform float power = 2.0;
@@ -38,7 +39,7 @@ void fragment() {
 		w = a * .5;
 	} else if (pat == 1) {
 		float c = sqrt(prog); float e = r - c * .95 + (n - .5) * .06;
-		a = band(e, -.11 * (1. - prog), .01) * (1. - band(e, 0., .008)); w = band(e, -.03, .008);
+		a = band(e, -thin * (1. - prog), .01) * (1. - band(e, 0., .008)); w = band(e, -thin * .28, .008);
 	} else if (pat == 2) {
 		float c = .45 + .5 * smoothstep(0., .8, prog); float e = abs(r - c + (n - .5) * .22);
 		a = 1. - band(e, .05 * (1. - prog * .5) + n2 * .05, .012); w = 1. - band(e, .02, .01);

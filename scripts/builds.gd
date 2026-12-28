@@ -458,8 +458,12 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 				out.append(i)
 		if out.is_empty():
 			continue
+		if out.size() > 6:   # out of the physics while it breaks: otherwise every stone makes it think the whole house over again
+			PhysicsServer3D.body_set_space(b.body, RID())
 		for i in out:
 			break_piece(b, i, p, rr, push)
+		if out.size() > 6:
+			PhysicsServer3D.body_set_space(b.body, get_world_3d().space)
 		Sfx.at("rubble", p, 4)
 		G.fx.dust(p, minf(4.0, rr * .7))
 		settle(b)
@@ -629,8 +633,12 @@ func _collapse(b: Dictionary) -> void:
 		fall.sort_custom(func(x, y): return b.pc[x].x.origin.y < b.pc[y].x.origin.y)
 		if fall.size() > 110:
 			fall.resize(110)
+		if fall.size() > 6:
+			PhysicsServer3D.body_set_space(b.body, RID())
 		for i in fall:
 			drop_piece(b, i)
+		if fall.size() > 6:
+			PhysicsServer3D.body_set_space(b.body, get_world_3d().space)
 		if fall.size() > 4:
 			Sfx.at("rubble", b.p, 3)
 			G.fx.shake(.12, b.p)
@@ -645,6 +653,8 @@ func rebuild(p: Vector3, r: float) -> void:
 			continue
 		var changed: bool = b.alive < b.pc.size()
 		b.burn.clear()
+		if changed:
+			PhysicsServer3D.body_set_space(b.body, RID())
 		for i in b.pc.size():
 			var q: Dictionary = b.pc[i]
 			if q.ch > 0:
@@ -657,6 +667,8 @@ func rebuild(p: Vector3, r: float) -> void:
 				if i % 9 == 0 and r < 500:
 					G.fx.burst(q.x.origin, "time", 3, 1.0, .25, .6)
 		b.alive = b.pc.size()
+		if changed:
+			PhysicsServer3D.body_set_space(b.body, get_world_3d().space)
 		if b.has("mill") and not b.has("spin"):
 			_sail(b)
 

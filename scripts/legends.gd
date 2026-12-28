@@ -1,4 +1,4 @@
-extends "res://scripts/caster.gd"
+extends "res://scripts/stage.gd"
 ## Most of the spells that were never meant to be written down.
 var hold := {}
 var bees := []
@@ -25,20 +25,8 @@ func ground(p: Vector3) -> Vector3:
 	return ter.surf(p)
 
 
-func tick() -> float:
-	return get_process_delta_time() * G.ts
-
-
-func frame() -> Signal:
-	return get_tree().process_frame
-
-
 func foes(p: Vector3, r: float) -> Array:
 	return mag.foes(p, r)
-
-
-func pp() -> Vector3:
-	return own.global_position
 
 
 func ally(k: String, p: Vector3, sc := 1.0, life := 40.0, tint := Color(.5, 1, .8, .35)):
@@ -82,11 +70,13 @@ func _meteor(_f: Vector3, aim: Vector3) -> void:
 		n.global_position = src.lerp(p, minf(1, t / 1.25))
 		m.rotation.x += tick() * 4
 	n.queue_free()
+	_ink(p, [[1, Color(1, .96, .86), Color(.10, .02, .0), .08], [3, Color(1, .42, .05), Color(0.10, 0.04, 0.01), .08]])
+	_tone(Color(1.2, .82, .55), .6, 4)
+	_inferno(p, 15, BURN, 5.0)
 	_flash(Color(1, .8, .5), .6)
 	G.fx.ripple = .01
 	_shake(1, p)
-	G.fx.boom(p + Vector3(0, 1, 0), 15, "fire", "earth")
-	G.fx.boom(p + Vector3(0, 4, 0), 10, "fire")
+	G.fx.boom(p + Vector3(0, 1, 0), 7, "fire", "earth")
 	Sfx.at("boom_l", p, 10, .7)
 	ter.crater(p, 14, 7.5, .35)
 	ter.daub(p, 22, 0, 1.0)
@@ -109,7 +99,10 @@ func _volcano(_f: Vector3, aim: Vector3) -> void:
 	var top := ground(p)
 	for i in 5:
 		G.fx.decal(p + _disc(6), 9, 5, "fire", 12, 1.5, 2.6)
-	G.fx.boom(top + Vector3(0, 2, 0), 9, "fire")
+	_ink(top, [[2, Color(.12, .01, .0), Color(1, .35, .05), .10], [1, Color(1, .96, .86), Color(.10, .02, .0), .07]])
+	_flash(Color(1, .8, .5), .5)
+	_inferno(top, 10, BURN, 4.5)
+	G.fx.boom(top + Vector3(0, 2, 0), 5, "fire")
 	for i in 42:
 		await G.wait(.2)
 		var o := ground(p) + Vector3(0, 1.5, 0)
@@ -787,6 +780,11 @@ func _keep_hold(id: String) -> bool:
 		return false
 	hold = {"id": id, "seen": Time.get_ticks_msec(), "t": 0.0, "n": [], "born": Time.get_ticks_msec()}
 	return true
+
+
+## is the button still down for this one?
+func _held(H: Dictionary) -> bool:
+	return is_same(hold, H)
 
 
 func _tidebind(from: Vector3, _aim: Vector3) -> void:

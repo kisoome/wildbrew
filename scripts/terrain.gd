@@ -357,6 +357,47 @@ func trench(a: Vector3, b: Vector3, w: float, depth: float) -> void:
 	carve([a, b], w, depth)
 
 
+## chop everything within r into blocks and let each one sink as it pleases. `me` keeps something to stand on
+func dice(p: Vector3, r: float, cell: float, depth: float, ang: float, sd: int, me: Vector3) -> void:
+	G.net.op(0, "dice_", [p, r, cell, depth, ang, sd, me])
+
+
+func dice_(p: Vector3, r: float, cell: float, depth: float, ang: float, sd: int, me: Vector3) -> void:
+	r = minf(r, 80.0)
+	cell = maxf(cell, 2.0)
+	depth = clampf(depth, 0.0, 9.0)
+	var rc := _rect(p, r)
+	var ca := cos(ang) / cell
+	var sa := sin(ang) / cell
+	var got := {}
+	for z in range(rc.position.y, rc.end.y + 1):
+		var dz := z - H - p.z
+		for x in range(rc.position.x, rc.end.x + 1):
+			var dx := x - H - p.x
+			var d := sqrt(dx * dx + dz * dz)
+			if d >= r:
+				continue
+			var u := dx * ca + dz * sa
+			var iu := floori(u)
+			var v := (dz * ca - dx * sa) * .62 + iu * .37
+			var key := Vector2i(iu, floori(v))
+			var k: float
+			if got.has(key):
+				k = got[key]
+			else:
+				k = (hash(Vector3i(iu, key.y, sd)) % 1000) * .001
+				got[key] = k
+			var i := z * N + x
+			var y := hs[i]
+			var near := sqrt((x - H - me.x) * (x - H - me.x) + (z - H - me.z) * (z - H - me.z))
+			var w := smoothstep(r, r - 5.0, d + k * 3.0) * smoothstep(3.0, 5.5, near)
+			var drop := depth * (k * k * 1.15 - .12) * w
+			hs[i] = maxf(y - drop, minf(y, .5))
+			if k > .28 or absf(drop) > .5 and k < .06:
+				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * w))
+	_touch(rc, true, true)
+
+
 ## cut a canyon along any line
 func carve(pts: Array, w: float, depth: float) -> void:
 	G.net.op(0, "carve_", [pts, w, depth])

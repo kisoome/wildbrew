@@ -486,11 +486,17 @@ func shots(M) -> void:
 ## "nuke:0.5:1.5" or "fire/bomb/giant/ice:0.3:0.6"
 func spell(M, e: String) -> void:
 	var b := e.split(":")
+	var pl := b[0].split("@")   # "shrine@300_-200_1.2_field:4:6" casts it somewhere else
+	b[0] = pl[0]
+	var there := pl[1].split("_") if pl.size() > 1 else PackedStringArray()
 	wipe(M)
 	M.reset_world()
-	var at0: Vector3 = {"awaken": Vector3(-14, 0, -20), "haste": Vector3(20, 0, 160), "mind": Vector3(20, 0, -8)}.get(b[0], Vector3(-8, 0, -8) if b[0] in ["shrine", "sparrow", "furnace", "cutter", "flurry", "hollow"] else Vector3(-40, 0, 90) if b[0] in OPEN else Vector3(20, 0, -8))
+	var at0: Vector3 = {"awaken": Vector3(-14, 0, -20), "haste": Vector3(20, 0, 160), "mind": Vector3(20, 0, -8)}.get(b[0], Vector3(-8, 0, -8) if b[0] in ["sparrow", "furnace", "cutter", "flurry", "hollow", "shrine"] else Vector3(-40, 0, 90) if b[0] in OPEN else Vector3(20, 0, -8))
 	G.day_t = .36
-	await view(M, at0, .9 if at0.x == -8 else 1.7 if b[0] in OPEN else .15, {"moon": .10, "lance": .22, "starfall": .16, "tornado": .30, "tsunami": .04, "cleave": -.28, "supernova": .16, "zeus": .18, "blackhole": -.02, "nuke": .06, "kame": -.04, "furnace": .10, "punch": .0, "timestop": .0}.get(b[0], -.10))
+	await view(M, at0, .9 if at0.x == -8 else 1.7 if b[0] in OPEN else .15, {"moon": .10, "lance": .22, "starfall": .16, "tornado": .30, "tsunami": .04, "cleave": -.28, "supernova": .16, "zeus": .18, "blackhole": -.02, "nuke": .06, "kame": -.04, "furnace": .10, "punch": .0, "timestop": .0, "shrine": -.08}.get(b[0], -.10))
+	if there.size() > 3:
+		var spot: Vector3 = G.world.spots.get(there[0], Vector3(float(there[0]), 0, 0))   # a name and steps from it, or two numbers
+		await view(M, Vector3(spot.x, 0, (spot.z if G.world.spots.has(there[0]) else 0.0) + float(there[1])), float(there[2]), -.08)
 	var P = G.player
 	var f: Vector3 = P.facing()
 	var at_: Vector3 = G.terrain.at(P.global_position + f * (44 if b[0] in ["supernova", "zeus", "furnace", "blackhole", "kame", "nuke", "moon", "meteor", "volcano", "dragon", "tornado", "tsunami"] else 13))
@@ -507,7 +513,7 @@ func spell(M, e: String) -> void:
 	var next := 0.0
 	for i in range(1, b.size()):
 		while t < float(b[i]):
-			if t >= next and (next == 0.0 or L.form == "beam" or L.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "kame"]) or L.leg == "rainbow" and next < 1.0 and t > .5:
+			if t >= next and (next == 0.0 or L.form == "beam" or L.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"] or L.leg in P.CHARGED) or L.leg == "rainbow" and next < 1.0 and t > .5:
 				next = t + .12 if L.leg != "rainbow" else (.01 if next == 0.0 else 9.0)
 				if L.leg == "rainbow":
 					at_ = G.terrain.at(P.global_position + P.facing() * 4 + Vector3(-3, 0, 0)) if next < 1.0 else G.terrain.at(P.global_position + P.facing() * 60)
@@ -523,7 +529,7 @@ func spell(M, e: String) -> void:
 				if G.main.legends.hold.has("id"):
 					G.main.legends._release()
 				next = 99.0
-			if L.leg == "kame" and t > 2.5 and next < 90.0:
+			if L.leg in P.CHARGED and t > 3.0 and next < 90.0:
 				if G.main.legends.hold.has("id"):
 					G.main.legends._release()
 				next = 99.0
@@ -532,7 +538,7 @@ func spell(M, e: String) -> void:
 				P.qs = minf(62, P.qs + M.get_process_delta_time() * 20)
 			await M.get_tree().process_frame
 			t += M.get_process_delta_time()
-		await snap(M, "%s_%d" % [b[0].replace("/", "-"), i])
+		await snap(M, "%s%s_%d" % [b[0].replace("/", "-"), there[3] if there.size() > 3 else "", i])
 
 
 func P_buff() -> void:

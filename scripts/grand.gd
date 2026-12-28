@@ -31,7 +31,9 @@ func mimic(s: Dictionary, n: Node3D, i: int, aim: Vector3) -> void:
 		return
 	await G.wait(.3 + .35 * i)
 	if is_instance_valid(n):
+		copy = true
 		call("_" + s.leg, n.global_position + Vector3(0, 1.4, 0), aim + Vector3(cos(a), 0, sin(a)) * 9.0)
+		copy = false
 
 
 ## keeps a held spell alive while its slot is cooling down
@@ -113,6 +115,7 @@ func _lance(_f: Vector3, aim: Vector3) -> void:
 		pil.append(m)
 	_snd("beam", 2, .5)
 	Sfx.at("boom_l", p, 5, 1.2)
+	_ink(p, [[1, Color(1, .99, .92), Color(.16, .09, .0), .09], [3, Color(1, .74, .16), Color(0.10, 0.07, 0.03), .07]])
 	_flash(Color(1, .95, .75), .5)
 	G.fx.boom(p, 8, "light")
 	_shake(.8, p)
@@ -177,6 +180,7 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 	await G.wait(1.25)
 	var n := MeshInstance3D.new()
 	n.mesh = G.mesh("moon")
+	n.material_override = G.shader_mat("moon", {})
 	add_child(n)
 	n.extra_cull_margin = 400
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -214,7 +218,8 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 		var sz := lerpf(46.0, 19.0, smoothstep(0.0, .85, k))
 		n.scale = Vector3.ONE * unit * sz
 		n.rotation.y += dt * .25
-		hot.global_position = n.global_position
+		var fall := (b - a).normalized()
+		hot.global_position = n.global_position - fall * sz * .42   # the flames stream off the back of it; the face stays clear
 		if n.global_position.distance_to(was) > .01:
 			hot.look_at(hot.global_position + (n.global_position - was).normalized(), Vector3.RIGHT)
 		hot.scale = Vector3.ONE * sz * lerpf(.6, 1.14, smoothstep(.05, .5, k))
@@ -226,6 +231,9 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 	if is_instance_valid(shade):
 		shade.queue_free()
 	_snd("nuke", 2, 1.15)
+	_ink(p, [[1, Color(1, 1, 1), Color(.03, .03, .12), .10], [2, Color(.02, .02, .10), Color(.80, .88, 1), .09], [3, Color(.30, .36, .90), Color(0.03, 0.04, 0.14), .07]])
+	_inferno(p, 24, [Color(.98, .98, 1), Color(.60, .66, .95), Color(.24, .24, .36)], 5.0, false)
+	_fling(p, 14, 40, "light", .7, 2.4)
 	_flash(Color(.9, .95, 1), 1.0)
 	G.fx.ripple = .01
 	_shake(1)
@@ -233,7 +241,7 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 	ter.crater(p, 32, 14, .38)
 	for i in 3:
 		G.fx.ring(p, 45 + i * 28, "light", 1.3 + i * .5, .16 - i * .03)
-	G.fx.boom(p + Vector3(0, 3, 0), 20, "light")
+	G.fx.boom(p + Vector3(0, 3, 0), 9, "light")
 	for i in 20:
 		var q := i * TAU / 20
 		G.fx.puffs(ground(p + Vector3(cos(q), 0, sin(q)) * 28) + Vector3(0, 2, 0), 7, "light", 6, 3.0, Color(.75, .74, .85), .5, -.4)
@@ -496,6 +504,7 @@ func _tsunami(from: Vector3, aim: Vector3) -> void:
 		w.n.queue_free()
 	for f in fish:
 		f[0].queue_free()
+	_ink(mid_, [[1, Color(.94, 1, 1), Color(.02, .10, .24), .09]])
 	_flash(Color(.75, .95, 1), .35)
 	_shake(1.0, mid_)
 	Sfx.at("splash", mid_, 9, .45)
@@ -990,3 +999,5 @@ func reset() -> void:
 	for q in roads:
 		q.end = -1.0
 	_slowmo(1.0)
+	G.fx.comics = [[0, Color.WHITE, Color.BLACK, .0]]
+	G.fx.tone_until = 0.0

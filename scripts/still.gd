@@ -25,6 +25,7 @@ class Land:
 	func trench(_a, _b, _w, _d) -> void: pass
 	func carve(_a, _w, _d) -> void: pass
 	func lift(_a, _b) -> void: pass
+	func dice(_p, _r, _c, _d, _a, _s, _m) -> void: pass
 	func daub(_p, _r, _c, _a) -> void: pass
 	func heal(_p, _r, _k) -> void: pass
 

@@ -25,6 +25,7 @@ void vertex() {
 	if ((lod > 0. && d > lod) || (lod < 0. && d < -lod)) VERTEX = vec3(0.);
 }
 void fragment() {
+	if (leafy > .5 && length(VERTEX) < 3.4 - texture(noise_tex, op.xy * .55 + op.zz * .43).r * 1.6) discard;
 	vec3 c = COLOR.rgb * mix(1., mix(.86, 1.13, rnd), step(.5, abs(lod)));
 	float glow = 0.;
 	if (rocky > .5) {

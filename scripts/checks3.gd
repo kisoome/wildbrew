@@ -190,13 +190,29 @@ func cast(s: Dictionary, at_: Vector3, times := 1):
 	P.pitch = 0.0
 	await M.get_tree().physics_frame
 	await M.get_tree().physics_frame
+	for i in 4:   # the crosshair on them, not just the nose
+		look(at_)
+		await M.get_tree().physics_frame
 	for i in times:
 		P.mana = 9999
 		P.cds.clear()
 		P.aim = at_
 		P.try_cast(true)
 		await G.wait(.1 if s.form == "beam" else .25)
+	if s.get("leg", "") in P.CHARGED:   # you float up while it grows: keep them in sight until it goes
+		var t := 0.0
+		while t < 1.6:
+			look(at_)
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
 	return true
+
+
+func look(at_: Vector3) -> void:
+	var d: Vector3 = at_ - G.player.cam.global_position
+	if Vector2(d.x, d.z).length() > 1.0:
+		G.player.yaw = atan2(-d.x, -d.z)
+		G.player.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -1.2, 1.2)
 
 
 func land() -> Dictionary:
@@ -609,7 +625,7 @@ func legends4() -> void:
 
 
 func legends5() -> void:
-	await each(["sparrow", "punch", "feather", "flurry", "swapworld"], 1)
+	await each(["sparrow", "punch", "flurry", "supernova", "shrine", "hollow", "furnace", "zeus", "moon"], 1)
 
 
 func each(l: Array, leg: int) -> void:
@@ -640,7 +656,7 @@ func each(l: Array, leg: int) -> void:
 				await cast(s, G.net.rival.mid(), times)
 			else:
 				await ask("cast", [s, G.player.mid(), times])
-			for i in 7:
+			for i in (32 if id in ["moon", "supernova", "nuke", "zeus", "shrine", "hollow", "furnace", "punch", "sparrow", "volcano", "starfall"] else 7):
 				await G.wait(.3)
 				if side == 0:
 					w = await ask("who")

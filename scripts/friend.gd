@@ -164,7 +164,7 @@ func sip(s: Dictionary) -> void:
 
 
 func dash(dir: Vector3, s: Dictionary, k: float) -> void:
-	var tr = G.fx.trail(tip, s.el, .9 * s.size, 26, .55, true, G.fx.pal2(s.el, s.el2))
+	var tr = G.fx.trail(tip, s.el, (.30 if s.el == "storm" else .9) * s.size, 26, .45, true, [Color(1.4, 1.5, 1.6), Color(.62, .76, 1), Color(.24, .28, 1)] if s.el == "storm" else G.fx.pal2(s.el, s.el2))
 	G.fx.puffs(mid(), 1.2, s.el, 8, .6, D.EL[s.el].edge)
 	states["dash"] = G.now + .3
 	await G.wait(.31)

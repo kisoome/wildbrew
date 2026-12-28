@@ -20,6 +20,7 @@ void vertex() {
 	if (lod > 0. && distance(MODEL_MATRIX[3].xz, cam_pos.xz) > lod) VERTEX = vec3(0.);
 }
 void fragment() {
+	if (length(VERTEX) < 3.4 - texture(noise_tex, op.xy * .5 + op.zz * .3).r * 1.6) discard;   // never a face full of leaves
 	vec3 n = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(vn, 0.)).xyz);
 	NORMAL = n;
 	vec3 c = COLOR.rgb * mix(.88, 1.12, br);
