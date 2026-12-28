@@ -37,6 +37,7 @@ var last_rec := []
 var book_tab := "Spells"
 var ban_q := []
 var ban_on := false
+var ban_tw: Tween
 var loots := {}
 var stock := []
 var stock_day := -1
@@ -255,6 +256,16 @@ func banner(a: String, b := "", col := Color("ffe07a")) -> void:
 		_next_ban()
 
 
+## what is on screen goes, and so does whatever was waiting behind it
+func hush() -> void:
+	ban_q.clear()
+	if ban_tw:
+		ban_tw.kill()
+	for c in ban.get_children():
+		c.queue_free()
+	ban_on = false
+
+
 func _next_ban() -> void:
 	if ban_q.is_empty():
 		ban_on = false
@@ -268,6 +279,7 @@ func _next_ban() -> void:
 		ban.add_child(x)
 	ban.modulate.a = 0
 	var tw := create_tween()
+	ban_tw = tw
 	tw.tween_property(ban, "modulate:a", 1.0, .25)
 	tw.tween_interval(2.4 if ban_q.is_empty() else 1.3)
 	tw.tween_property(ban, "modulate:a", 0.0, .4)

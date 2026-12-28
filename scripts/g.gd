@@ -149,6 +149,20 @@ func save_look() -> void:
 	net.tell("look", [look])
 
 
+## gold for your own adventure while you are somewhere else. True if there is one
+func bank(n: int) -> bool:
+	if not has_save():
+		return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path()))
+	if not d is Dictionary or not d.has("gold"):
+		return false
+	d.gold = int(d.gold) + n
+	var f := FileAccess.open(path(), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(d))
+	return f != null
+
+
 func has_save() -> bool:
 	return FileAccess.file_exists(path())
 

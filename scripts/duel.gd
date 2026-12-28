@@ -1,18 +1,27 @@
 extends Node
-## A duel for everyone in the world. First the wilds: you start with nothing but the spark, find mana shards and
-## legendary scrolls, and brew. When the time is up you all stand in the colosseum with whatever you made.
+## A match for everyone in the world. A round is a trip to the wilds, where you start with nothing but the spark, find
+## mana shards and legendary scrolls and brew, and then the colosseum, where you fight with whatever you made. The
+## winner gets the prize and the next round begins, as often as the host chose or until the host has had enough.
 ## Your own bag, book and level are put away for as long as it lasts. The host keeps the clock.
 const RULES := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": true, "hp": 2.0, "duel": 1.0}
 const KEEP := ["bag", "known", "book", "found", "bar", "potions", "gold", "level", "xp", "points", "stats", "hearts", "hints", "quests", "tally", "tut", "seen_ing", "done", "seals", "places", "sandbox", "rules", "rules_set"]
 const WALL := 46.0       # nobody leaves the ring further than this
 var on := false
-var phase := ""          # wilds, ready, fight, pause, over
+var phase := ""          # wilds, ready, fight, pause, prize, over
 var left := 0.0          # seconds to the next one
-var opt := {"mins": 8, "wins": 2, "wild": true}
+const DEF := {"mins": 8, "wins": 1, "wild": true, "times": 1, "keep": true}   # times 0: until somebody stops it
+var opt := DEF.duplicate()
+var lobby := false       # this world was opened just for this
+var trip := 0            # which round this is
+var points := {}         # player -> rounds won
+var lead := 0            # who won the whole match
+var earned := 0          # gold so far
+var mine := 0            # rounds you won
+var guards := []
 var shards := 0
 var scrolls := 0
 var things := {}         # what lies in the wilds: number -> {kind, p, whose, n}
-var wins := {}           # player -> rounds won
+var wins := {}           # player -> fights won in this round
 var homes := {}          # player -> where they start in the wilds
 var champ := 0
 var round_ := 0
@@ -42,11 +51,36 @@ func start(o: Dictionary) -> String:
 		return "Only the host can start a duel."
 	if not G.net.live:
 		return "Nobody is here to duel with yet."
-	opt = o.duplicate()
+	opt = DEF.duplicate()
+	opt.merge(o, true)
 	G.net._flush()
 	G.net.epoch += 1
 	G.net._put_back()
-	var ids: Array = [G.net.me] + G.net.pals.keys()
+	var m := _plan([G.net.me] + G.net.pals.keys())
+	var w := ["start", opt, m[0], m[1], G.net.epoch]
+	G.net.tell("duel", w)
+	_start(w)
+	_guard(m[1])
+	_go("wilds", opt.mins * 60.0)
+	return ""
+
+
+## the host: everyone out into the wilds once more
+func _again() -> void:
+	G.net._flush()
+	G.net.epoch += 1
+	G.net._put_back()
+	_stands()
+	var m := _plan(homes.keys())
+	var w := ["next", m[0], m[1], G.net.epoch, trip + 1]
+	G.net.tell("duel", w)
+	_next(w)
+	_guard(m[1])
+	_go("wilds", opt.mins * 60.0)
+
+
+## who starts where, and what lies about
+func _plan(ids: Array) -> Array:
 	ids.shuffle()
 	var c := _middle(ids.size())
 	var h := {}
@@ -61,16 +95,21 @@ func start(o: Dictionary) -> String:
 			l.append([l.size(), 1 if k == 5 else 0, _place(h[id], a + k * TAU / 6.0 + G.to(.35), r), id])
 	for k in 1 + ceili(ids.size() / 2.0):   # and these are for whoever gets there first
 		l.append([l.size(), 1, _place(c[0], k * TAU / (1 + ceili(ids.size() / 2.0)), 24.0), 0])
-	var w := ["start", opt, h, l, G.net.epoch]
-	G.net.tell("duel", w)
-	_start(w)
+	return [h, l]
+
+
+func _guard(l: Array) -> void:
+	for g in guards:
+		if is_instance_valid(g) and G.creatures.has(g):
+			G.creatures.erase(g)
+			g.queue_free()
+	guards.clear()
 	for q in l:
 		if q[3] == 0:   # guarded
 			for i in 3:
 				var g = G.main.spawn("squire" if i == 0 else "skeleton", G.terrain.at(q[2] + G.disc(5)), {"elite": i == 0})
 				g.keep = true
-	_go("wilds", opt.mins * 60.0)
-	return ""
+				guards.append(g)
 
 
 ## a stretch of country where everybody can start equally far from the middle
@@ -135,6 +174,12 @@ func hear(a: Array, from: int) -> void:
 				G.net.epoch = int(a[4])
 				G.net._put_back()
 				_start(a)
+		"next":
+			if on:
+				G.net.epoch = int(a[3])
+				G.net._put_back()
+				_stands()
+				_next(a)
 		"phase":
 			if on:
 				_apply(a)
@@ -155,7 +200,30 @@ func _start(a: Array) -> void:
 	back_to = G.player.global_position
 	on = true
 	opt = a[1]
-	homes = a[2]
+	points = {}
+	for id in a[2]:
+		points[id] = 0
+		G.net.score[id] = [0, 0]
+	lead = 0
+	earned = 0
+	mine = 0
+	_blank()
+	G.net.war_t = -99.0
+	_pets()
+	if host():
+		for c in G.creatures.duplicate():
+			if c.kind != "player" and c.boss:
+				G.creatures.erase(c)
+				c.queue_free()
+		G.main.saga.up.clear()
+	n0 = G.world.B.list.size()
+	G.world.B.colosseum(ring())
+	_stands()
+	_next(["next", a[2], a[3], a[4], 1])
+
+
+## everybody the same: no spells but the spark, nothing in the bag, every recipe known
+func _blank() -> void:
 	var d := G.day
 	var dt_ := G.day_t
 	G.reset()   # makes new ones of everything, so what was put away stays as it is
@@ -174,31 +242,34 @@ func _start(a: Array) -> void:
 		G.hints[id] = true
 	shards = 2
 	scrolls = 0
+
+
+## a new round
+func _next(a: Array) -> void:
+	homes = a[1]
+	trip = int(a[4])
 	champ = 0
 	round_ = 0
 	last_win = 0
-	G.net.war_t = -99.0
 	warned = false
 	asked = {}
 	wins = {}
 	for id in homes:
 		wins[id] = 0
-		G.net.score[id] = [0, 0]
+	if lobby:   # it can go on for days, and nothing out there gets any stronger
+		G.day = 1
+	if trip > 1:
+		if opt.keep:
+			shards += 1
+		else:
+			_blank()
+		G.changed.emit()
 	G.ui.rec = []; G.ui.last_made = null; G.ui.last_rec = []; G.ui.pot_mode = false
-	_pets()
-	if host():
-		for c in G.creatures.duplicate():
-			if c.kind != "player" and c.boss:
-				G.creatures.erase(c)
-				c.queue_free()
-		G.main.saga.up.clear()
+	_clear_things()
 	for it in G.world.wild:
 		it.on = true
 		it.re = 0.0
-	n0 = G.world.B.list.size()
-	G.world.B.colosseum(ring())
-	_stands()
-	for q in a[3]:
+	for q in a[2]:
 		_lay(q)
 
 
@@ -219,13 +290,14 @@ func _pets() -> void:
 			c.life = .1
 
 
-func _go(p: String, secs: float, again := false) -> void:
+## prize: who has just won the round, if it ends here
+func _go(p: String, secs: float, again := false, prize := 0) -> void:
 	if again:
 		G.net._flush()
 		G.net.epoch += 1
 	if p == "ready":
 		round_ += 1
-	var w := ["phase", p, secs, round_, wins, last_win, champ, G.net.epoch, again]
+	var w := ["phase", p, secs, round_, wins, last_win, champ, G.net.epoch, again, points, lead, prize]
 	G.net.tell("duel", w)
 	_apply(w)
 
@@ -237,8 +309,13 @@ func _apply(a: Array) -> void:
 	wins = a[4]
 	last_win = int(a[5])
 	champ = int(a[6])
+	points = a[9]
+	lead = int(a[10])
+	if int(a[11]) != 0:
+		_prize(int(a[11]))
 	alone_t = 0.0
 	tick_ = 0
+	G.ui.hush()
 	if a[8]:
 		G.net.epoch = int(a[7])
 		G.net._put_back()
@@ -252,7 +329,7 @@ func _apply(a: Array) -> void:
 		"wilds":
 			G.rules.ff = opt.wild
 			_stand(homes[me])
-			G.ui.banner("Into the wilds", "Find mana shards and legendary scrolls, and brew. %d minutes" % opt.mins, Color("ffe07a"))
+			G.ui.banner(called() if opt.times != 1 else "Into the wilds", "Find mana shards and legendary scrolls, and brew. You have %d minute%s" % [opt.mins, "" if opt.mins == 1 else "s"] if trip == 1 else ("Your spells are still yours. Find more" if opt.keep else "From nothing again"), Color("ffe07a"))
 			Sfx.ui("horn", 2)
 		"ready":
 			G.rules.hurt = false
@@ -261,7 +338,7 @@ func _apply(a: Array) -> void:
 			_quiet()
 			_stand(seat(me))
 			G.fx.flash(Color(1, .95, .85), .7)
-			G.ui.banner("Round %d" % round_, "Set up your spells. It starts in %d seconds" % int(left), Color("ffe07a"))
+			G.ui.banner("Fight %d" % round_ if opt.wins > 1 else "The colosseum", "Set up your spells. It starts in %d seconds" % int(left), Color("ffe07a"))
 			Sfx.ui("discover", -2)
 		"fight":
 			G.rules.mobs = false
@@ -274,8 +351,16 @@ func _apply(a: Array) -> void:
 		"pause":
 			G.rules.hurt = false
 			G.rules.mobs = false
-			G.ui.banner("Nobody won that one" if last_win == 0 else "You win the round" if last_win == me else "%s wins the round" % G.net.name_by(last_win), "", Color("ffd23a"))
+			G.ui.banner("Nobody won that one" if last_win == 0 else "You win the fight" if last_win == me else "%s wins the fight" % G.net.name_by(last_win), "", Color("ffd23a"))
 			Sfx.ui("levelup" if last_win == me else "quest", -3)
+		"prize":
+			G.rules.hurt = false
+			G.rules.mobs = false
+			if P.dead:
+				P.revive()
+			G.ui.banner("You win the round" if champ == me else "%s wins the round" % G.net.name_by(champ), "%d gold. Back to the wilds in a moment" % (WIN if champ == me else LOSE), Color("ffd23a"))
+			Sfx.ui("legend" if champ == me else "quest", -2)
+			_cheer()
 		"over":
 			G.rules.hurt = false
 			G.rules.mobs = false
@@ -336,25 +421,61 @@ func gone(id: int) -> void:
 		return
 	homes.erase(id)
 	wins.erase(id)
-	if host() and homes.size() < 2 and phase != "over":
-		champ = G.net.me
-		_go("over", 12.0)
+	points.erase(id)
+	if host() and homes.size() < 2 and phase != "over":   # nobody left to fight: the round is yours
+		var p: int = 0 if phase == "prize" else G.net.me
+		if p != 0 and champ != p:
+			champ = p
+			points[p] += 1
+		lead = p if p != 0 else _leader()
+		_go("over", 12.0, false, p)
 
 
 ## back to your own life
 func _end() -> void:
-	var won: bool = champ == G.net.me
 	G.net._put_back()
 	home(true)
-	var off := champ == 0   # somebody called it off
-	if not G.sandbox and not off:
-		G.gold += 150 if won else 40
+	G.changed.emit()
+	if lobby and host():   # another?
+		G.ui.show_panel("duel")
+	else:
+		G.ui.banner("Until the next one" if lobby else "Home again", "%d gold for your trouble" % earned if earned > 0 else "", Color("ffe07a"))
+
+
+const WIN := 150
+const LOSE := 40
+
+
+## the round is decided. The gold goes to your own adventure at once, so nothing is lost if the line drops
+func _prize(who: int) -> void:
+	var won: bool = who == G.net.me
+	var n := WIN if won else LOSE
+	if not kept.sandbox:
+		kept.gold += n
+		earned += n
+	if G.bank(n) and kept.sandbox:
+		earned += n
 	if won:
+		mine += 1
 		G.net.won += 1
 		G.net.remember()
-	G.save()
-	G.changed.emit()
-	G.ui.banner("Home again", "" if G.sandbox or off else "%d gold for your trouble" % (150 if won else 40), Color("ffe07a"))
+
+
+func called() -> String:
+	return "Round %d of %d" % [trip, opt.times] if opt.times > 1 and trip <= opt.times else "Round %d" % trip
+
+
+## who is ahead, or 0 when nobody is
+func _leader() -> int:
+	var b := 0
+	var top := 0
+	for id in points:
+		if points[id] > top:
+			top = points[id]
+			b = id
+		elif points[id] == top:
+			b = 0
+	return b
 
 
 ## put everything back the way it was before. done: the land has been seen to already
@@ -629,16 +750,30 @@ func _run(dt: float) -> void:
 					wins[last_win] += 1
 					if wins[last_win] >= int(opt.wins):
 						champ = last_win
-				_go("pause", 5.0)
+						points[champ] += 1
+				_go("pause", 4.0)
 		"pause":
 			if left <= 0:
-				if champ != 0:
-					_go("over", 20.0)
-				else:
+				if champ == 0:
 					_go("ready", 10.0, true)
+				elif opt.times > 0 and trip >= opt.times and _leader() != 0:
+					lead = _leader()
+					_go("over", 20.0, false, champ)
+				else:   # (level after the last one: one more decides it)
+					_go("prize", 8.0, false, champ)
+		"prize":
+			if left <= 0:
+				_again()
 		"over":
 			if left <= 0:
 				finish()
+
+
+## the host has had enough: show how it stands, then home
+func enough() -> void:
+	if host() and on and phase != "over":
+		lead = _leader()
+		_go("over", 20.0)
 
 
 ## the host sends everyone home

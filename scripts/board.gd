@@ -6,7 +6,9 @@ var pill: Control
 var sheet: Control
 var calls: VBoxContainer
 var shown := {}          # player -> the health bar as it slides
-var pick_ := {"mins": 8, "wins": 2, "wild": true}
+var pick_ := {"mins": 8, "wins": 1, "wild": true, "times": 3, "keep": true}
+var hint := ""
+var crowd_ := 0           # how many were here when the waiting room was drawn
 
 
 func _hud() -> void:
@@ -62,7 +64,7 @@ func everyone() -> Array:
 
 func _rank(id: int) -> float:
 	var s: Array = G.net.score.get(id, [0, 0])
-	return G.duel.wins.get(id, 0) * 10000.0 + s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0) if G.duel.on else s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0)
+	return G.duel.points.get(id, 0) * 1000000.0 + G.duel.wins.get(id, 0) * 10000.0 + s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0) if G.duel.on else s[0] * 100.0 - s[1] - (.5 if id != 1 else 0.0)
 
 
 ## the same colour for the same person on every screen
@@ -98,7 +100,9 @@ func _draw_rows() -> void:
 		var ink := Color(1, 1, 1, .45) if down else (Color("fff2c0") if id == G.net.me else Color("f4ecff"))
 		_text(rows, Vector2(0, y + 13), G.net.name_by(id), 14, ink, 138)
 		if G.duel.on:
-			_pips(rows, Vector2(212 - (int(G.duel.opt.wins) - 1) * 13, y + 8), G.duel.wins.get(id, 0), int(G.duel.opt.wins), Color("ffd23a"))
+			_text(rows, Vector2(178, y + 14), str(G.duel.points.get(id, 0)), 17, Color("ffd23a", ink.a), 40, HORIZONTAL_ALIGNMENT_RIGHT, true)
+			if G.duel.opt.wins > 1:
+				_pips(rows, Vector2(190 - (int(G.duel.opt.wins) - 1) * 12, y + 8), G.duel.wins.get(id, 0), int(G.duel.opt.wins), Color("fff2c0"), 4.0)
 		else:
 			var s: Array = G.net.score.get(id, [0, 0])
 			_text(rows, Vector2(140, y + 13), "%d / %d" % s, 14, ink, 78, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -118,11 +122,12 @@ func _draw_pill() -> void:
 		return
 	var t := ""
 	match U.phase:
-		"wilds": t = "The wilds   " + _clock_text(U.left)
-		"ready": t = "Round %d starts in %d" % [U.round_, maxi(0, ceili(U.left))]
-		"fight": t = "Round %d   %s" % [U.round_, _clock_text(U.left)]
-		"pause": t = "Round over"
-		_: t = "The duel is over"
+		"wilds": t = ("The wilds   " if U.opt.times == 1 else U.called() + "   ") + _clock_text(U.left)
+		"ready": t = "The fight starts in %d" % maxi(0, ceili(U.left))
+		"fight": t = "Fight   " + _clock_text(U.left)
+		"pause": t = "Fight over"
+		"prize": t = "Back to the wilds in %d" % maxi(0, ceili(U.left))
+		_: t = "The match is over"
 	var hot: bool = U.left < 60 and U.phase == "wilds" or U.left < 20 and U.phase == "fight"
 	var wild: bool = U.phase == "wilds"
 	var w: float = f_title.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + (126.0 if wild else 0.0) + 32.0
@@ -154,9 +159,10 @@ func _draw_sheet(o: Control, top := 0.0) -> void:
 	var h := 58.0 + l.size() * 44.0
 	var at := Vector2(-w / 2, top)
 	o.draw_style_box(box(Color(.09, .05, .17, .93), Color("ffe07a", .7), 2, 16, 0), Rect2(at, Vector2(w, h)))
-	var heads := [["Player", 26.0, 220.0], ["Rounds", 262.0, 90.0], ["Took down", 356.0, 90.0], ["Fell", 456.0, 80.0]]
+	var many: bool = U.on and U.opt.wins > 1
+	var heads := [["Player", 26.0, 200.0], ["Rounds", 232.0, 76.0], ["Fights", 312.0, 80.0], ["Took down", 392.0, 84.0], ["Fell", 478.0, 66.0]]
 	for q in heads:
-		if U.on or q[0] != "Rounds":
+		if (U.on or q[0] != "Rounds") and (many or q[0] != "Fights"):
 			_text(o, at + Vector2(q[1], 34), q[0], 14, Color("b8a8d8"), q[2], HORIZONTAL_ALIGNMENT_LEFT if q[0] == "Player" else HORIZONTAL_ALIGNMENT_CENTER)
 	var y := 48.0
 	for id in l:
@@ -166,10 +172,12 @@ func _draw_sheet(o: Control, top := 0.0) -> void:
 		o.draw_circle(at + Vector2(34, y + 19), 7, colour(id))
 		_text(o, at + Vector2(52, y + 26), G.net.name_by(id), 19, Color("fff2c0") if me else Color("f4ecff"), 204, HORIZONTAL_ALIGNMENT_LEFT, true)
 		if U.on:
+			_text(o, at + Vector2(232, y + 26), str(U.points.get(id, 0)), 21, Color("ffd23a"), 76, HORIZONTAL_ALIGNMENT_CENTER, true)
+		if many:
 			var n: int = U.opt.wins
-			_pips(o, at + Vector2(307 - (n - 1) * 8, y + 19), U.wins.get(id, 0), n, Color("ffd23a"), 6.0)
-		_text(o, at + Vector2(356, y + 26), str(s[0]), 19, Color("f4ecff"), 90, HORIZONTAL_ALIGNMENT_CENTER, true)
-		_text(o, at + Vector2(456, y + 26), str(s[1]), 19, Color("f4ecff"), 80, HORIZONTAL_ALIGNMENT_CENTER, true)
+			_pips(o, at + Vector2(352 - (n - 1) * 8, y + 19), U.wins.get(id, 0), n, Color("fff2c0"), 6.0)
+		_text(o, at + Vector2(392, y + 26), str(s[0]), 19, Color("f4ecff"), 84, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_text(o, at + Vector2(478, y + 26), str(s[1]), 19, Color("f4ecff"), 66, HORIZONTAL_ALIGNMENT_CENTER, true)
 		y += 44
 
 
@@ -196,9 +204,16 @@ func _process(dt: float) -> void:
 	pill.visible = G.duel.on
 	pill.queue_redraw()
 	tracker.visible = not G.duel.on
-	sheet.visible = N.live and not typing and (open == "" and Input.is_physical_key_pressed(KEY_T) or G.duel.phase == "pause" and open == "")
+	var keys: Label = hud.get_node("keys")
+	if not G.duel.on:
+		if keys.text != hint:
+			hint = keys.text
+	keys.text = "C cauldron   Tab book   M map   Q potion   E use   T scoreboard" if G.duel.on else hint
+	sheet.visible = N.live and not typing and (open == "" and Input.is_physical_key_pressed(KEY_T) or G.duel.phase in ["pause", "prize"] and open == "")
 	if sheet.visible:
 		sheet.queue_redraw()
+	if open == "duel" and crowd_ != N.pals.size():   # somebody came or went
+		show_panel("duel")
 
 
 # ------------------------------------------------------------ pages
@@ -232,35 +247,90 @@ func _choose(v: Control, title: String, key: String, opts: Array, names: Array) 
 	v.add_child(h)
 
 
+## a number to type, or to nudge up and down. endless: with a switch for no end at all
+func _number(v: Control, title: String, key: String, lo: int, hi: int, after: String, endless := false) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var t := lab(title, 17, Color("ffe07a"))
+	t.custom_minimum_size.x = 230
+	h.add_child(t)
+	var off: bool = G.net.client
+	var none: bool = endless and pick_[key] == 0
+	if none:
+		h.add_child(lab("until the host ends it", 16, Color("d0c4e8")))
+	else:
+		var f := _field(str(pick_[key]), str(lo), 70)
+		f.max_length = 2
+		f.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		f.editable = not off
+		f.text_changed.connect(func(s: String):
+			if s.is_valid_int():
+				pick_[key] = clampi(int(s), lo, hi))
+		f.focus_exited.connect(func(): f.text = str(pick_[key]))
+		var nudge := func(n: int):
+			pick_[key] = clampi(pick_[key] + n, lo, hi)
+			f.text = str(pick_[key])
+		var less := btn(" - ", nudge.bind(-1), 18)
+		var more := btn(" + ", nudge.bind(1), 18)
+		less.disabled = off
+		more.disabled = off
+		h.add_child(less)
+		h.add_child(f)
+		h.add_child(more)
+		h.add_child(lab(after, 15, Color("b8a8d8")))
+	if endless:
+		var e := btn("Endless", func():
+			pick_[key] = 3 if pick_[key] == 0 else 0
+			show_panel("duel"), 16)
+		e.toggle_mode = true
+		e.button_pressed = none
+		e.disabled = off
+		h.add_child(e)
+	v.add_child(h)
+
+
 func _duel() -> void:
-	var v := frame("Duel", Vector2(700, 0))
-	v.add_theme_constant_override("separation", 12)
-	_wrap(v, "First the wilds. Everyone starts with one small spell, two mana shards and an empty bag, equally far from everything. Gather, hunt and brew until the time is up. Then you all stand in the colosseum with what you made, and the last one standing wins the round.", 17, Color("f4ecff"), 640)
-	_wrap(v, "A spell takes a mana shard. A legendary takes a legendary scroll instead, and the scroll can stand in for one ingredient you are missing. Potions take neither, but drinking takes a second. Everybody knows every recipe, and nobody is a higher level.", 16, Color("d0c4e8"), 640)
-	_wrap(v, "Your own bag, book and gold are put away and come back untouched. The winner takes home 150 gold and a crown for the wardrobe, everyone else 40 gold.", 16, Color("d0c4e8"), 640)
-	_choose(v, "Time in the wilds", "mins", [4, 8, 12], ["4 min", "8 min", "12 min"])
-	_choose(v, "Rounds needed to win", "wins", [1, 2, 3], ["1", "2", "3"])
-	_choose(v, "Fighting in the wilds", "wild", [true, false], ["Allowed", "Not yet"])
+	crowd_ = G.net.pals.size()
+	var v := frame("The Colosseum" if G.duel.lobby else "Duel", Vector2(740, 0))
+	v.add_theme_constant_override("separation", 10)
+	if G.duel.lobby:
+		var here = [G.net.name_by(G.net.me)] + G.net.pals.values().map(func(q): return q.name)
+		_wrap(v, "Here: %s" % ", ".join(PackedStringArray(here)), 19, Color("ffb0d8"), 690)
+		if not G.net.client and G.net.pals.size() < G.net.MOST - 1 and my_ip.size() > 0:
+			var ah := HBoxContainer.new()
+			ah.add_theme_constant_override("separation", 12)
+			ah.add_child(lab("Your address:", 16, Color("d0c4e8")))
+			ah.add_child(lab(my_ip[0], 24, Color("ffe07a"), true))
+			ah.add_child(btn("Copy", func(): DisplayServer.clipboard_set(my_ip[0]); toast("Copied", Color("a8ffb0")), 14))
+			v.add_child(ah)
+			_wrap(v, "Friends pick Play with friends on their title screen, type it under Join, and appear here.", 15, Color("b8a8d8"), 690)
+	_wrap(v, "Every round starts in the wilds. Gather, find mana shards and scrolls, and brew until the time is up. Then you all fight in the colosseum with what you made. The winner takes the prize, and it is back to the wilds for the next round.", 16, Color("f4ecff"), 690)
+	_wrap(v, "A spell takes a mana shard, a legendary takes a scroll (which can stand in for one missing ingredient), a potion takes neither. The winner of a round gets %d gold for their adventure and a crown for the wardrobe, everyone else %d gold." % [G.duel.WIN, G.duel.LOSE], 15, Color("d0c4e8"), 690)
+	_number(v, "Rounds", "times", 1, 99, "most rounds won takes the match", true)
+	_choose(v, "Next round, you", "keep", [true, false], ["Keep your spells", "Start from nothing"])
+	_number(v, "Time in the wilds", "mins", 1, 60, "minutes")
+	_choose(v, "Fights to win a round", "wins", [1, 2, 3], ["1", "2", "3"])
+	_choose(v, "Fighting in the wilds", "wild", [true, false], ["Allowed", "Not allowed"])
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var b := btn("  Start the duel  ", func():
+	var b := btn("  Start  ", func():
 		var e: String = G.duel.start(pick_)
 		if e != "":
 			toast(e, Color("ffb0a0"), "deny"), 22)
 	b.disabled = G.net.client or not G.net.live
 	b.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 14, 9))
 	h.add_child(b)
-	h.add_child(btn("Back", func(): show_panel("pause"), 18))
+	h.add_child(btn("Walk around" if G.duel.lobby else "Back", close if G.duel.lobby else func(): show_panel("pause"), 18))
 	if b.disabled:
-		var l := lab("Only the host can start one" if G.net.client else "Somebody has to join your world first", 15, Color("ffb0a0"))
+		var l := lab("The host chooses, and starts it" if G.net.client else "Waiting for somebody to join", 15, Color("ffb0a0"))
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(l)
 	v.add_child(h)
 
 
 func _duel_end() -> void:
-	var won: bool = G.duel.champ == G.net.me
-	var v := frame("You win the duel!" if won else "%s wins the duel" % G.net.name_by(G.duel.champ) if G.duel.champ != 0 else "The duel is off", Vector2(600, 0))
+	var U = G.duel
+	var v := frame("You win the match!" if U.lead == G.net.me else "%s wins the match" % G.net.name_by(U.lead) if U.lead != 0 else "Nobody wins the match", Vector2(600, 0))
 	v.get_child(0).get_child(1).queue_free()   # no Close here: everybody goes home together
 	var o := Control.new()
 	o.custom_minimum_size = Vector2(564, 60 + everyone().size() * 44)
@@ -268,14 +338,18 @@ func _duel_end() -> void:
 		o.draw_set_transform(Vector2(o.size.x / 2, 0))
 		_draw_sheet(o))
 	v.add_child(o)
-	_wrap(v, ("150 gold, and a crown is waiting in your wardrobe. Duels won so far: %d" % (G.net.won + 1)) if won else "40 gold for your trouble. Better luck next time.", 17, Color("ffe6a0"), 560)
+	var say := "%d gold for your adventure." % U.earned if U.earned > 0 else ""
+	if U.mine > 0:
+		say += (" " if say != "" else "") + "A crown is waiting in your wardrobe. Rounds won, ever: %d" % G.net.won
+	if say != "":
+		_wrap(v, say, 17, Color("ffe6a0"), 560)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	if not G.net.client:
-		h.add_child(btn("  Everyone home  ", func(): G.duel.finish(), 20))
+		h.add_child(btn("  Back to the waiting room  " if G.duel.lobby else "  Everyone home  ", func(): G.duel.finish(), 20))
 	var l := lab("", 16, Color("b8a8d8"))
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	l.draw.connect(func(): l.text = "Home in %d seconds" % maxi(0, ceili(G.duel.left)))
+	l.draw.connect(func(): l.text = ("Back in %d seconds" if G.duel.lobby else "Home in %d seconds") % maxi(0, ceili(G.duel.left)))
 	var tm := Timer.new()
 	tm.wait_time = .25
 	tm.autostart = true

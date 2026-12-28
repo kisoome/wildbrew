@@ -813,6 +813,13 @@ func _title() -> void:
 	b.add_theme_font_override("font", f_title)
 	v.add_child(b)
 	v.move_child(b, v.get_child_count() - 2)
+	var cb := btn("Colosseum (duels)", func(): _open_door("arena"), 24)
+	cb.custom_minimum_size = Vector2(330, 58)
+	cb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cb.add_theme_font_override("font", f_title)
+	cb.add_theme_color_override("font_color", Color("ffd23a"))
+	v.add_child(cb)
+	v.move_child(cb, v.get_child_count() - 3)
 	var fb := btn("Play with friends", func(): join_msg = ""; show_panel("friend"), 24)
 	fb.custom_minimum_size = Vector2(330, 58)
 	fb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -843,12 +850,12 @@ func _pause() -> void:
 		v.move_child(fb, 2)
 	if G.duel.on:
 		if not G.net.client:
-			var x := btn("Call off the duel", func(): close(); G.duel.finish(), 20)
+			var x := btn("End the match", func(): close(); G.duel.enough(), 20)
 			x.add_theme_color_override("font_color", Color("ffb0a0"))
 			v.add_child(x)
 			v.move_child(x, 2)
 	else:
-		var d := btn("Duel", func(): show_panel("duel"), 20)
+		var d := btn("Colosseum" if G.duel.lobby else "Duel", func(): show_panel("duel"), 20)
 		d.add_theme_color_override("font_color", Color("ffe07a"))
 		v.add_child(d)
 		v.move_child(d, 2)
@@ -867,6 +874,10 @@ func _open_door(mode: String) -> void:
 			show_panel("friend")
 		else:
 			toast(e, Color("ffb0a0"), "deny")
+		return
+	if G.duel.lobby:
+		my_ip = G.net.addresses().map(func(q): return q[0])
+		show_panel("duel")
 		return
 	if G.sandbox and not G.rules_set:   # a visitor means a fight, sooner or later
 		G.rules.hurt = true
@@ -949,6 +960,7 @@ func _friend() -> void:
 		else:
 			_open_door("new"), 19))
 	a.add_child(btn("Sandbox", func(): _open_door("sandbox"), 19))
+	a.add_child(btn("Colosseum: wilds, fight, repeat", func(): _open_door("arena"), 19))
 	a.add_child(lab("Your address: %s%s" % [ips[0][0] if ips.size() > 0 else "none found", "" if ips.size() == 0 else "  (%s)" % ips[0][1]], 15, Color("b8a8d8")))
 	cols.add_child(a)
 	var j := VBoxContainer.new()

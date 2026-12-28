@@ -364,6 +364,9 @@ func to_title() -> void:
 
 func begin(mode: String) -> void:
 	var guest := mode == "join"   # a friend's world, your own hat, bag and book
+	G.duel.lobby = G.net.info.lobby if guest else mode == "arena"
+	if mode == "arena":   # the waiting room: any spell you like until it starts
+		mode = "sandbox"
 	G.sandbox = G.net.info.sandbox if guest else mode == "sandbox"
 	G.rules_set = guest
 	if not guest:
@@ -401,6 +404,8 @@ func begin(mode: String) -> void:
 	G.ui.close()
 	saga.begin()
 	G.life.begin()
+	if G.duel.lobby:
+		G.ui.banner("The Colosseum", "Warm up with any spell you like until it starts. X opens the workbench", Color("ffe07a"))
 	if guest:
 		var at: Vector3 = G.net.info.at   # step out next to your friend
 		var to: Vector3 = G.terrain.at(at + Vector3(2.5, 0, 1.0))
@@ -409,7 +414,7 @@ func begin(mode: String) -> void:
 	for i in 5:
 		spawn("chicken", G.terrain.at(Vector3(36, 0, 30) + G.disc(9)), {"team": 2})
 	if G.sandbox:
-		G.ui.banner("Sandbox", "Press X to build any spell. Nothing costs anything", Color("8af0b0"))
+		if not G.duel.lobby: G.ui.banner("Sandbox", "Press X to build any spell. Nothing costs anything", Color("8af0b0"))
 		for i in 6:
 			spawn(["gloop", "shroom", "skeleton"][i % 3], G.terrain.at(Vector3(-8, 0, -24) + G.disc(7)))
 	elif mode == "load":

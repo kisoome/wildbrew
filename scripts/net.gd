@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 7
+const VER := 8
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
@@ -231,9 +231,9 @@ func _on_hello(a: Array) -> void:
 	live = true
 	_make_pal(id, nm, look)
 	known.clear()
-	if G.sandbox and not G.rules_set:   # you came here to fight, didn't you
+	if G.sandbox and not G.rules_set and not G.duel.lobby:   # you came here to fight, didn't you
 		G.rules.hurt = true
-	tell_to(id, "welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch, G.main.saga.lit.keys(), G.main.sky.moon_dead, joins, here, score, nm])
+	tell_to(id, "welcome", [VER, nick, G.look, G.sandbox, G.rules, G.day, G.day_t, G.main.world_hearts(), G.player.global_position, epoch, G.main.saga.lit.keys(), G.main.sky.moon_dead, joins, here, score, nm, G.duel.lobby])
 	G.terrain.slabs.hurry()
 	pals[id].tiles = G.terrain.mod.keys()
 	_send_things(id)
@@ -283,7 +283,7 @@ func _on_welcome(a: Array) -> void:
 	client = true
 	live = true
 	me = multiplayer.get_unique_id()
-	info = {"sandbox": a[3], "day": a[5], "day_t": a[6], "hearts": a[7], "at": a[8], "seals": a[10]}
+	info = {"sandbox": a[3], "day": a[5], "day_t": a[6], "hearts": a[7], "at": a[8], "seals": a[10], "lobby": a[16]}
 	G.rules = a[4]
 	epoch = int(a[9])
 	joins = int(a[12])

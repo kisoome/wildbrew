@@ -60,13 +60,18 @@ func go(c_, M_, part: String) -> void:
 		c.finish(M)
 		return
 	G.net.nick = "Host"
+	if kind == "loop" and c.opt("pics", "0") == "1":
+		G.ui.show_panel("title")
+		await G.wait(1.5)
+		await c.snap(M, "l_title")
+		G.ui.pick_.times = 0
 	if kind == "photo":
 		await G.wait(1.0)
 		await c.snap(M, "net_title")
 		G.ui.show_panel("friend")
 		await G.wait(.3)
 		await c.snap(M, "net_menu")
-	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee"] else "sandbox")   # the same buttons a player presses
+	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee"] else "arena" if kind == "loop" else "sandbox")   # the same buttons a player presses
 	if kind in ["story", "saga"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
@@ -1643,3 +1648,130 @@ func flee() -> void:
 	await G.wait(1.5)
 	ok(not G.duel.on and _life() == mine, "the host has their own life back as well")
 	await G.wait(3.0)
+
+
+func c_loop(_a) -> Dictionary:
+	var o := c_duel(null)
+	var U = G.duel
+	o.merge({"trip": U.trip, "points": U.points, "lead": U.lead, "earned": U.earned, "mine": U.mine, "lobby": U.lobby, "sandbox": G.sandbox, "day": G.day, "file": _bank()})
+	return o
+
+
+## a small adventure of their own, on disk
+func c_own(_a) -> int:
+	G.sandbox = false
+	G.gold = 500
+	G.save()
+	G.sandbox = true
+	return _bank()
+
+
+func _bank() -> int:
+	return int(JSON.parse_string(FileAccess.get_file_as_string("user://test_save_%d.json" % OS.get_process_id())).gold)
+
+
+func _takes(who: int, l: Array) -> void:   # who wins this fight
+	for id in [1] + l:
+		if id == who:
+			continue
+		if id == 1:
+			c_die(null)
+		else:
+			await ask_to(id, "die")
+		await G.wait(.3)
+
+
+## the mode of its own: wilds, fight, prize, and again
+func loop() -> void:
+	var pics: bool = c.opt("pics", "0") == "1"
+	var U = G.duel
+	var l: Array = await _all_in(int(c.opt("n", "2")))
+	ok(U.lobby and G.sandbox and G.ui.open == "duel" and not G.rules.hurt, "the host waits in its own room")
+	if pics:
+		await G.wait(1.5)
+		await c.snap(M, "l_room")
+	var all: Array = [1] + l
+	c_own(null)
+	for id in l:
+		await ask_to(id, "own")
+	ok((await ask_to(l[0], "loop")).lobby, "the guests know what they have joined")
+	var builds: int = G.world.B.list.size()
+	var before := land()
+	G.ui.pick_ = {"mins": 1, "wins": 1, "wild": true, "times": 3, "keep": true}
+	U.start(G.ui.pick_)
+	await G.wait(1.0)
+	G.day = 9
+	var old: Dictionary = U.homes.duplicate()
+	var b: Array = await ask_to(l[0], "brewing")
+	ok(b[0] == [1, 2], "brewing works in here")
+	var winners := [1, l[0], 1]
+	for k in 3:
+		if k == 1:
+			var here: Dictionary = await ask_to(l[0], "loop")
+			ok(here.trip == 2 and here.phase == "wilds" and here.book == 4 and here.shards == 1 and not here.dead, "back in the wilds with the spells still there, and one more shard: %d" % here.shards)
+			ok(here.things == U.things.size() and here.things >= 14 and U.homes[l[0]].distance_to(old[l[0]]) > 5.0 and here.at.distance_to(U.homes[l[0]]) < 4.0, "new things to find, in a new place")
+			ok(G.day == 1 and here.day == 1, "nothing out there gets stronger")
+			ok(_stones() == here.stones and _stones() > 2000, "the ring stands again")
+			if pics:
+				await G.wait(.5)
+				await c.snap(M, "l_wilds")
+		U.left = .3
+		ok(await _till("ready"), "%s: the bell" % U.called())
+		U.left = .3
+		ok(await _till("fight"), "fight")
+		await G.wait(.8)
+		await _takes(winners[k], l)
+		ok(await _till("pause"), "somebody won")
+		ok(U.champ == winners[k], "the right one")
+		if k < 2:
+			U.left = .2
+			ok(await _till("prize"), "the prize")
+			await G.wait(.6)
+			if pics:
+				await c.snap(M, "l_prize%d" % k)
+			for id in l:
+				var w: Dictionary = await ask_to(id, "loop")
+				ok(w.phase == "prize" and w.points == U.points and not w.dead, "the same table everywhere %s" % [w.points])
+			U.left = .2
+			ok(await _till("wilds"), "and out again")
+			await G.wait(1.0)
+	U.left = .2
+	ok(await _till("over"), "three rounds and it is over")
+	await G.wait(.8)
+	if pics:
+		await c.snap(M, "l_over")
+	ok(U.lead == 1 and U.points[1] == 2 and U.points[l[0]] == 1, "most rounds won wins the match")
+	var paid := true
+	for id in all:
+		var w: Dictionary = c_loop(null) if id == 1 else await ask_to(id, "loop")
+		var due: int = 340 if id == 1 else (230 if id == l[0] else 120)
+		print("gold %d: %d in the file, %d earned" % [id, w.file, w.earned])
+		paid = paid and w.file == 500 + due and w.earned == due and w.lead == 1
+	ok(paid, "the gold went to everybody's own adventure")
+	U.finish()
+	await G.wait(1.5)
+	ok(not U.on and G.sandbox and U.lobby and G.ui.open == "duel" and G.world.B.list.size() == builds and land().h == before.h, "back in the waiting room, ready for another")
+	# once more: endless, from nothing each time
+	U.start({"mins": 1, "wins": 1, "wild": true, "times": 0, "keep": false})
+	await G.wait(.8)
+	await ask_to(l[0], "brewing")
+	for k in 4:
+		U.left = .2
+		await _till("ready")
+		U.left = .2
+		await _till("fight")
+		await G.wait(.5)
+		await _takes(1, l)
+		await _till("pause")
+		U.left = .2
+		await _till("prize")
+		U.left = .2
+		await _till("wilds")
+	var z: Dictionary = await ask_to(l[0], "loop")
+	ok(U.trip == 5 and z.trip == 5 and z.book == 1 and z.shards == 2 and z.scrolls == 0, "round 5 and still going, from nothing each time")
+	U.enough()
+	await G.wait(1.0)
+	z = await ask_to(l[0], "loop")
+	ok(U.phase == "over" and z.phase == "over" and z.lead == 1 and z.open == "duel_end", "until the host ends it")
+	U.finish()
+	await G.wait(1.0)

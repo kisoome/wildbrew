@@ -78,15 +78,17 @@ If Windows asks whether Godot may use the network, the host has to allow it. The
 
 You share the world, the creatures and the damage you do to both. Each of you keeps your own bag, spell book, gold and quests, and the guest's are saved to their own adventure. Friendly fire is always on in the adventure. Losing to your friend costs no gold. The game does not pause while a friend is there.
 
-### Duels
+### The Colosseum
 
-With somebody in your world, the host picks **Duel** from Pause.
+Its own mode, on the title screen. The host picks **Colosseum**, friends join with the address on screen, and everyone can warm up with any spell until it starts. The same match can be started inside an adventure or a sandbox from Pause, **Duel**.
 
-- **The wilds.** Everyone starts with one small spell, two mana shards and an empty bag, equally far apart. A spell takes a shard, a legendary takes a legendary scroll (which can also stand in for one missing ingredient), and potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
-- **The colosseum.** When the time is up you all stand in the ring with what you made. The last one standing wins the round, and the ring is repaired between rounds.
-- **Afterwards.** Your own bag, book, level and gold come back untouched, plus 150 gold for the winner and 40 for the others. The winner also gets a crown in the wardrobe.
+Every round goes like this:
 
-The host chooses the time in the wilds, the rounds needed, and whether you may fight before the ring.
+1. **The wilds.** Everyone starts equally far apart, with one small spell and two mana shards. A spell takes a shard, a legendary takes a legendary scroll (which can also stand in for one missing ingredient), and potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
+2. **The fight.** When the time is up you all stand in the ring with what you made. The last one standing wins the round: 150 gold for their adventure and a crown in the wardrobe, 40 gold for the others.
+3. **Back to the wilds,** somewhere else, until somebody has won the most rounds.
+
+The host sets the number of rounds (or endless), the minutes in the wilds, whether you keep your spells from round to round, the fights needed to win a round, and whether you may fight in the wilds. Your own bag, book and level are never touched.
 
 ## Saving
 
@@ -103,4 +105,4 @@ Spells, ingredients and progress are saved. Damage to the land is not: the world
 
 Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends2`, `new0` to `new6`, `live0` to `live4`. Each is independent.
 
-For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. `crowd` and `match` want three and two guests (add `n=2` to the host). Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.
+For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. `crowd`, `match` and `loop` want three and two guests (add `n=2` to the host). Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.
