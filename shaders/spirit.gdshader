@@ -8,6 +8,7 @@ uniform float amt = 1.0;
 uniform float foot = 0.0;    // model height where it dissolves
 uniform float soft = 1.0;
 uniform float power = 1.6;
+uniform float see = 0.0;     // your own: thin wherever you would look through it
 varying vec3 op;
 void vertex() { op = VERTEX; }
 void fragment() {
@@ -20,5 +21,5 @@ void fragment() {
 	c = mix(c, col.rgb * 1.35, band(v, .52, .05) * (.4 + .6 * lit));
 	c = mix(c, hot.rgb * power, band(v, .92, .06));
 	ALBEDO = c;
-	ALPHA = clamp(amt * smoothstep(foot, foot + soft, op.y + (n - .5) * soft) * (.90 + .10 * band(v, .4, .2)), 0., 1.);
+	ALPHA = clamp(amt * smoothstep(foot, foot + soft, op.y + (n - .5) * soft) * (.90 + .10 * band(v, .4, .2)) * mix(1., mix(.44, .92, smoothstep(.25, .75, f)), see), 0., 1.);
 }

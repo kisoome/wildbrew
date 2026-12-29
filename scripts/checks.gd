@@ -292,6 +292,9 @@ func chart(M) -> void:
 
 
 func shots(M) -> void:
+	if opt("looks") != "":
+		await load("res://scripts/checks6.gd").new().go(self, M, opt("looks"))
+		return
 	if "chart" in OS.get_cmdline_user_args():
 		await chart(M)
 		return
@@ -335,6 +338,7 @@ func shots(M) -> void:
 		await snap(M, "brew")
 		G.look = {"hat": 3, "hair": 1, "hairc": 6, "robe": 4, "cape": 7}
 		G.player.restyle()
+		G.ui.mirror_ok = true
 		G.ui.show_panel("style")
 		await G.wait(.8)
 		await snap(M, "style")
@@ -479,6 +483,10 @@ func shots(M) -> void:
 		await snap(M, "blaze3")
 		M.photo = false
 	for q in a:
+		if q.begins_with("reel="):
+			await load("res://scripts/checks7.gd").new().reel(self, M, Array(q.substr(5).split(",")))
+		if q.begins_with("rooms="):
+			await load("res://scripts/checks8.gd").new().go(self, M, Array(q.substr(6).split(",")))
 		if q.begins_with("spells="):
 			for e in q.substr(7).split(","):
 				await spell(M, e)

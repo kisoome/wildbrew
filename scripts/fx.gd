@@ -337,7 +337,7 @@ func puffs(p: Vector3, r: float, el: String, n := 14, life := 1.1, smoke := Colo
 
 func dust(p: Vector3, r: float) -> void:
 	var g: float = G.terrain.h(p.x, p.z)
-	var c := Color(.62, .52, .42) if g < 28 else Color(.8, .86, .95)
+	var c := Color(.8, .86, .95) if g > 28 and G.terrain.biome_at(p.x, p.z) == "peaks" else Color(.62, .52, .42)
 	var mk := "pmdust%s" % c.to_html()
 	var m := _pmat("pdust%.1f" % snappedf(r, .5), func(m):
 		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE

@@ -6,6 +6,8 @@ uniform float spec_amt = 1.0;
 uniform float spec_pow = 30.0;
 uniform vec4 tint : source_color = vec4(1., 1., 1., 0.);
 uniform float emit = .35;
+uniform vec4 dye = vec4(1., 1., 1., 0.);
+uniform float dye_ref = .3;
 uniform float jelly = 0.0;
 uniform vec4 flash : source_color = vec4(1., 1., 1., 0.);
 uniform float dissolve = 0.0;
@@ -16,7 +18,8 @@ void vertex() {
 	VERTEX += NORMAL * jelly * .025 * sin(fx_time * 4. + VERTEX.y * 8. + VERTEX.x * 6.);
 }
 void fragment() {
-	vec3 c = mix(COLOR.rgb, tint.rgb * (dot(COLOR.rgb, vec3(.4)) + .3), tint.a);
+	vec3 paint = dye.a > 0. ? dye.rgb * (dot(COLOR.rgb, vec3(.2126, .7152, .0722)) / dye_ref) : COLOR.rgb;
+	vec3 c = mix(paint, tint.rgb * (dot(COLOR.rgb, vec3(.4)) + .3), tint.a);
 	c = mix(c, vec3(.6, .85, 1.), frozen * .7);
 	float f = 1. - max(dot(NORMAL, VIEW), 0.);
 	float facet = band(texture(noise_tex, op.xz * .5 + op.y * .8).r, .5, .02);

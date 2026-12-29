@@ -16,7 +16,8 @@ func _cutter(from: Vector3, aim: Vector3) -> void:
 	var d := aim - from
 	d.y *= .6
 	d = d.normalized()
-	_snd("slash", 4, .7)
+	_snd("shing", 3, .9)
+	_snd("slash", 2, .7)
 	var hit := []
 	for i in 13:
 		var L := 3.0 + i * 4.6
@@ -79,7 +80,9 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 			var a := u * u * 9.0 + t * 5.0 + i * PI
 			pr[i].global_position = o + (side * cos(a) + Vector3.UP * sin(a)) * lerpf(2.2, .42, smoothstep(.35, 1.0, u))
 			pr[i].scale = Vector3.ONE * lerpf(.15, .55, minf(1, u * 2))
-		own.cast_k = "sign"
+		own.cast_k = "two"
+		own.cast_n = .56
+		own.pose_u = smoothstep(.35, 1.0, u)
 		own.cast_t = .4
 		_shake(.04 + u * .08)
 		if u > .7:
@@ -91,9 +94,10 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 	_back_off(4.0, 2.5)
 	_ink(o, [[1, Color(1, 1, 1), Color(.08, .0, .16), .06], [2, Color(.06, .0, .14), Color(.80, .50, 1), .07]])
 	_flash(Color(.85, .6, 1), .5)
-	_snd("void", 6, .6)
+	_snd("void", 4, .6)
+	_snd("ray", 4, .55)
 	_snd("boom_l", 2, .7)
-	own.cast_k = "point"
+	own.cast_k = "flick"
 	own.cast_t = .5
 	var b := Node3D.new()
 	add_child(b)
@@ -151,26 +155,27 @@ func _sparrow(_from: Vector3, _aim: Vector3) -> void:
 	var tk := 0.0
 	while t < .7:
 		await frame()
+		_hum("birds", "birds", 1, .9 + t * .35)
 		var dt := mine()
 		t += dt; tk -= dt
-		own.cast_k = "low"
+		own.cast_k = "clutch"
 		own.cast_n = .56
 		own.cast_t = .35
 		if tk <= 0:
 			tk = .045
-			var h: Vector3 = own.hand() if ghost or not own.sk else own.mid() - own.facing() * .2 - own.facing().cross(Vector3.UP) * .55 - Vector3(0, .45, 0)
+			var h: Vector3 = own.hand_at.global_position if own.hand_at else own.hand()
 			for i in 3:
 				G.fx.arc(G.fx.fork(h, h + G.rv().normalized() * randf_range(1.2, 3.8), 4, .22), .065, BOLT, .15, 0.0, .1)
 			G.fx.arc(G.fx.fork(h, ground(h + G.disc(3.6)), 4, .22), .08, BOLT, .16, 0.0, .1)
 			G.fx.light(h, Color("a8c8ff"), 12, 6, .1)
-			Sfx.at("chirp", h, 2, randf_range(1.6, 2.3))
 			_shake(.08)
 	var d: Vector3 = (own.aim_pos() - own.mid()).normalized()
 	var from: Vector3 = own.mid()
 	_snd("storm", 4, 1.4)
 	_ink(from, [[2, Color(.02, .04, .14), Color(.75, .90, 1), .08]])
 	_flash(Color(.8, .9, 1), .25)
-	own.cast_k = "point"
+	own.cast_k = "thrust"
+	own.cast_n = .56
 	own.cast_t = .5
 	own.dash(d, S("storm", 420, .8, ["chain", "pierce"]), 1.0)
 	var last := from
@@ -227,7 +232,7 @@ func _punch(_from: Vector3, _aim: Vector3) -> void:
 	d.y = 0
 	d = d.normalized()
 	var p := pp()
-	own.cast_k = "throw"
+	own.cast_k = "thrust"
 	own.cast_n = .7
 	own.cast_t = .48
 	_ink(own.mid() + d * 2, [[1, Color(1, 1, 1), Color(.02, .02, .02), .07], [2, Color(.0, .0, .0), Color(1, 1, 1), .07]])
@@ -405,7 +410,8 @@ func _furnace(_from: Vector3, _aim: Vector3) -> void:
 		n.look_at(n.global_position + d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT)
 		arrow.position.z = lerpf(-.5, .15, smoothstep(0, .9, t))
 		arrow.scale = Vector3(.032, .032, .62) * (1 + minf(t, 1.2) * .3)
-		own.cast_k = "push"
+		own.cast_k = "bow"
+		own.cast_n = .56
 		own.cast_t = .35
 		if randf() < .35:
 			G.fx.light(n.global_position, Color(1, .6, .2), 12, 5, .2)
@@ -414,33 +420,55 @@ func _furnace(_from: Vector3, _aim: Vector3) -> void:
 	n.queue_free()
 	if own.dead:
 		return
+	own.cast_k = "loose"
+	own.cast_n = .8
+	own.cast_t = .8
 	_back_off(4.0, 2.5)
 	_snd("whoosh_big", 5, 1.2)
 	_ink(o, [[2, Color(.12, .0, .0), Color(1, .40, .06), .10]])
 	_hoop(o + d * 1.2, d, .4, 3.4, .34, Color(1, .62, .2), 5.0, .16)
 	_hoop(o + d * 3.5, d, .3, 2.2, .40, Color(1, .35, .08), 9.0, .12)
 	G.fx.light(o, Color(1, .6, .2), 22, 7, .25)
-	var q: Node3D = mag.shoot(o + d * 2.0, d * 115, S("fire", 500, 1.6), 1, 5, .8)
-	q.life = 3
+	# it flies like an arrow: up, over, and down again nose first. Loosed high enough to come down where you point
+	const FALL := 45.0
+	var L: float = (own.aim_pos() - o).length()
+	var up := .5 * FALL * L / 115.0 * (1.0 - smoothstep(120.0, 210.0, L))
+	var q: Node3D = mag.shoot(o + d * 2.0, d * 115 + Vector3(0, up, 0), S("fire", 500, 1.6), 1, 5, .8)
+	q.grav = FALL
+	q.life = 16
 	G.fx.trail(q, "fire", .32, 46, .28, true, [Color(2.0, 1.7, 1.1), Color(1.6, .85, .2), Color("ff6a1a")])
-	q.on_end = func(hp: Vector3, _c): _pyre(hp)
+	q.on_end = func(hp: Vector3, _c):
+		if q.life > 0:      # it hit something. If it never does, nothing happens
+			_pyre(hp)
+	while is_instance_valid(q) and q.is_processing():
+		Sfx.hum("arrow%d" % q.get_instance_id(), "swirl", 3, 1.6, q.global_position)
+		await get_tree().process_frame
 
 
 func _pyre(at_: Vector3) -> void:
 	var p := ground(at_)
+	var high := at_.y - p.y > 9.0      # it met somebody up in the air: then that is where it goes off
+	if high:
+		p = at_
 	_ink(p, [[1, Color(1, .96, .86), Color(.10, .02, .0), .09], [3, Color(1, .42, .05), Color(0.10, 0.04, 0.01), .09]])
-	_inferno(p, 14, BURN, 5.0, false)
+	if high:
+		G.fx.boom(p, 14, "fire")
+	else:
+		_inferno(p, 14, BURN, 5.0, false)
 	_flash(Color(1, .82, .5), .7)
 	_snd("nuke", -2, 1.2)
 	G.fx.ripple = .01
 	_shake(1.0, p)
 	G.fx.boom(p + Vector3(0, 2, 0), 7, "fire")
 	G.fx.ring(p, 42, "fire", 1.1, .16)
-	ter.crater(p, 13, 5.5, .25)
-	ter.daub(p, 26, 0, 1.0)
+	if not high:
+		ter.crater(p, 13, 5.5, .25)
+		ter.daub(p, 26, 0, 1.0)
 	wor.hurt(p, 21, 700, "fire")
 	for c in foes(p, 23):
 		mag.strike(c, S("fire", 1100), 1, (c.global_position - p).normalized() * 18 + Vector3(0, 20, 0))
+	if high:
+		return
 	var ms := []
 	for i in 3:   # a pillar you could see from the next kingdom
 		var f := func(u_): return 1.0 - u_ * .35 + .5 * pow(1.0 - u_, 8.0)

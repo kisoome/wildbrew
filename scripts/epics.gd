@@ -354,24 +354,19 @@ func _zeus(_f: Vector3, _a: Vector3) -> void:
 	_tone(Color(.60, .62, 1.12), .66, 7.0)
 	_snd("storm", 2, .4)
 	_snd("legend", -6, .5)
-	var top := p + back * 34 + Vector3(0, 8, 0)
-	mag.cloud(top + back * 26 + Vector3(0, 44, 0), 34, "storm", 8.5)
+	var top := p + back * 52 + Vector3(0, 5, 0)      # far enough away to see all of him
 	var k: Node3D = G.model("stormking")
 	add_child(k)
 	k.scale = Vector3.ONE * 12.0
 	var mat: ShaderMaterial = G.shader_mat("spirit", {"col": Color("6a86ff"), "hot": Color(1.5, 1.5, 1.2), "amt": 0.0, "foot": .7, "soft": 1.6})
+	var gold: ShaderMaterial = G.shader_mat("spirit", {"col": Color(1.5, 1.25, .6), "hot": Color(2.2, 2.0, 1.4), "amt": 0.0, "foot": -9.0, "soft": .1})
 	for m in k.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
-			m.set_surface_override_material(i, mat)
+			var sm: Material = m.mesh.surface_get_material(i)
+			m.set_surface_override_material(i, gold if sm and String(sm.resource_name).begins_with("glow") else mat)
 		m.extra_cull_margin = 100
-	var sk: Skeleton3D = k.find_children("*", "Skeleton3D", true, false)[0]
-	var arm := sk.find_bone("armR")
-	var fore := sk.find_bone("foreR")
-	var hd := sk.find_bone("head")
-	var ch := sk.find_bone("chest")
-	var up := Quaternion(Vector3.LEFT, Vector3(-.42, .88, -.30).normalized())
-	var down := Quaternion(Vector3.LEFT, Vector3(.15, -.62, .80).normalized())
-	var hand := func() -> Vector3: return sk.global_transform * sk.get_bone_global_pose(fore) * Vector3(-1.35, 0, .15)
+	var him = load("res://scripts/king.gd").new(k)
+	var hand := func() -> Vector3: return him.hand()
 	var ice := [Color(.92, 1, 1), Color(.30, .78, 1), Color(.1, .3, .9)]
 	var seals := []
 	for i in 6:
@@ -387,9 +382,9 @@ func _zeus(_f: Vector3, _a: Vector3) -> void:
 		t += dt; tk -= dt
 		p = ground(p.lerp(spot.call(), 1.0 - exp(-dt * 7.0)))
 		back = back.slerp(_toward(p), 1.0 - exp(-dt * 3.0)).normalized()
-		top = p + back * 34 + Vector3(0, 8, 0)
+		top = p + back * 52 + Vector3(0, 5, 0)
 		k.global_position = top
-		k.scale = Vector3.ONE * clampf(p.distance_to(pp()) * .20 + 2.0, 12.0, 21.0)
+		k.scale = Vector3.ONE * clampf(p.distance_to(pp()) * .11 + 10.0, 13.0, 21.0)
 		k.rotation.y = atan2(-back.x, -back.z)
 		own.hover_t = .3
 		own.cast_k = "raise"
@@ -398,11 +393,9 @@ func _zeus(_f: Vector3, _a: Vector3) -> void:
 		_mood(Color(.07, .08, .22), .95, 1.0)
 		_tone(Color(.60, .62, 1.12), .66, 1.0)
 		mat.set_shader_parameter("amt", smoothstep(0.0, .6, t))
-		var u := smoothstep(.2, .9, t)
-		sk.set_bone_pose_rotation(arm, Quaternion.IDENTITY.slerp(up, u))
-		sk.set_bone_pose_rotation(fore, Quaternion(Vector3.UP, -.55 * u))
-		sk.set_bone_pose_rotation(hd, Quaternion(Vector3.RIGHT, .42 * u))
-		sk.set_bone_pose_rotation(ch, Quaternion(Vector3.UP, -.35 * u))
+		gold.set_shader_parameter("amt", smoothstep(.2, .8, t))
+		var u := smoothstep(.2, 1.1, t)
+		him.pose(clampf((t - .15) / 1.0, 0, 1), 0.0, dt)
 		_shake(.05 + u * .06)
 		_face(mark, p + Vector3(0, .5, 0), G.terrain.normal(p.x, p.z), 9.0 * smoothstep(0, .4, t))
 		mark.material_override.set_shader_parameter("amt", smoothstep(0, .4, t))
@@ -435,12 +428,10 @@ func _zeus(_f: Vector3, _a: Vector3) -> void:
 	own.cast_n = .5
 	own.cast_t = .5
 	t = 0.0
-	while t < .14:
+	while t < .26:   # hips, chest, shoulder, elbow, hand: and it is gone just before the arm is straight
 		await frame()
 		t += tick()
-		var u := smoothstep(0.0, .14, t)
-		sk.set_bone_pose_rotation(arm, up.slerp(down, u))
-		sk.set_bone_pose_rotation(ch, Quaternion(Vector3.UP, lerpf(-.35, .45, u)) * Quaternion(Vector3.RIGHT, .3 * u))
+		him.pose(1.0, .74 * pow(clampf(t / .26, 0, 1), 1.5), 0.0)
 	var h: Vector3 = hand.call()
 	G.fx.arc(G.fx.fork(h, p, 5, .06) + G.fx.fork(h, p, 2, .09), .7, BOLT, .28)
 	for i in 6:   # through every ring
@@ -490,7 +481,8 @@ func _zeus(_f: Vector3, _a: Vector3) -> void:
 		Sfx.at("storm", q, 4, .8)
 		_flash(Color(.85, .88, 1), .16)
 		mag.impact(q + Vector3(0, .5, 0), S("storm", 160), 1, 4.0)
-		mat.set_shader_parameter("amt", clampf(1.0 - i / 10.0, 0, 1))
+		for mm in [mat, gold]:
+			mm.set_shader_parameter("amt", clampf(1.0 - i / 10.0, 0, 1))
 	k.queue_free()
 
 
@@ -508,7 +500,7 @@ func _shrine(_f: Vector3, _a: Vector3) -> void:
 		await frame()
 		t += mine()
 		var u := clampf(t / FULL, 0, 1)
-		own.cast_k = "sign"
+		own.cast_k = "pray"
 		own.cast_n = .56
 		own.cast_t = .45
 		_face(ring, ground(pp()) + Vector3(0, .16, 0), G.terrain.normal(pp().x, pp().z), lerpf(1.6, 4.2, smoothstep(0, 1, u)))
@@ -532,7 +524,7 @@ func _shrine(_f: Vector3, _a: Vector3) -> void:
 	_back_off(5.0, 7.5, 0.0, 2.2)
 	_ink(own.mid(), [[2, Color(.02, 0, .01), Color(.92, .03, .07), .13]])
 	_snd("slash", 6, .4)
-	_snd("void", 5, .45)
+	_snd("domain", 5, .8)
 	var h := MeshInstance3D.new()
 	h.mesh = G.mesh("hungershrine")
 	add_child(h)
@@ -763,6 +755,7 @@ func _process(dt: float) -> void:
 	own.cast_k = "cup"
 	own.cast_n = .56
 	own.cast_t = .3
+	_hum("charge", "charge", lerpf(-12.0, 0.0, u), lerpf(.55, 1.25, u * u))
 	_back_off(-1.3 * u, .3, .25 * u, .1 * u)   # a step closer, over the shoulder
 	if hold.say < 4 and hold.t > hold.say * .55:
 		_say(SYL[hold.say], .8 + hold.say * .10)
@@ -809,7 +802,7 @@ func _at_moon() -> bool:
 
 
 func _haaa(z: float) -> void:
-	_snd("beam", 6, .5)
+	_snd("ray", 6, .8)
 	_snd("whoosh_big", 4, .6)
 	_mood(Color(.05, .16, .50), .65, 2.0 + z)
 	_tone(Color(.40, .60, 1.12), .45, 1.6 + z)

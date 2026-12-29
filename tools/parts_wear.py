@@ -1,0 +1,815 @@
+"""Clothes, hats and everything else that is hung on a person. See parts.py."""
+from sculpt import *
+from parts import SIDES, P1, P1D, P2, P2D, SK, TAU, torso, sleeve, hand, fy, draw, rig
+
+
+def tops():
+    G = []
+
+    def T(n, l="", c=P1, d=P1D, h=.0115, kind="toon", **kw):
+        g = Group(c, d, h=h, kind=f"{kind}.top{n}{l}", **kw)
+        G.append(g)
+        return g
+    X = lambda n, c, d=None, h=.0085, kind="toon", **kw: T(n, "x", c, d, h, kind, **kw)
+
+    def belt(g, z=.492, r=.114, t=.018):
+        return g.torus((0, 0, z), r, t, sq=(1, .86, 1), bone="hips")
+
+    def lapels(g, w=.012, z0=.500, r=.015, lap=1):
+        for s in (lap, -lap):
+            g.tube([(.066 * s, .045, .752), (.074 * s, -.036, .742), (.040 * s, -.100 - w, .672), (-.030 * s, -.103 - w, .580), (-.050 * s, -.096 - w, z0)], [r] * 5, n=10, bone="chest", k=.004, flat=(1, 1.6, 1))
+        return g
+    # 1 fighting gi
+    a = T(1, "b", P2, P2D)
+    torso(a, .005, lo=.46, neck=.052)
+    sleeve(a, .006, "short")
+    a = T(1)
+    torso(a, .013)
+    for s, n in SIDES:
+        a.ell((.100 * s, 0, .700), (.040, .060, .042), (0, 30 * s, 0), bone="chest", k=.03)
+    a.ell((0, -.125, .760), (.050, .080, .105), bone="chest", op="s", k=.015).lathe((0, 0, 0), [(.142, .345), (.130, .42), (.121, .49)], folds=8, amp=.05, sq=(1, .86), bone="hips", k=.02)
+    b = T(1, "b", P2, P2D, h=.0090)
+    belt(b, .488, .121, .021).ell((.030, -.120, .488), (.026, .022, .024), bone="hips", k=.008).tube([(.034, -.122, .482), (.050, -.142, .420), (.046, -.138, .350)], [.013, .018, .016], n=6, flat=(1, 1.9, 1), bone="hips", k=.006).tube([(.028, -.122, .482), (.012, -.142, .430), (.006, -.138, .372)], [.013, .018, .016], n=6, flat=(1, 1.9, 1), bone="hips", k=.006)
+    # 2 hooded school jacket
+    a = T(2)
+    torso(a, .014, lo=.385)
+    sleeve(a, .012)
+    b = T(2, "b", P2, P2D, h=.0105)
+    b.torus((0, .012, .752), .086, .034, (16, 0, 0), sq=(1.05, 1, 1), bone="chest").ell((0, .120, .700), (.098, .056, .078), bone="chest", k=.03).ell((0, .100, .765), (.070, .055, .045), bone="chest", op="s", k=.02)
+    c = X(2, "#f0c85a", kind="shiny", h=.0055)
+    for i in range(4):
+        z = .665 - i * .062
+        c.ell((.020, -.107 - (.010 if i < 2 else .004) - .012 * (1 - abs(i - .8) / 3), z), (.0095, .006, .0095), bone="chest" if i < 2 else "hips")
+    # 3 high collar, plain and dark
+    a = T(3)
+    torso(a, .015, lo=.36)
+    sleeve(a, .013)
+    a.lathe((0, .002, 0), [(.092, .735), (.094, .770), (.100, .835)], sq=(1.05, 1), wall=.018, bone="chest", k=.02)
+    draw_line(T(3, "b", P2, P2D, h=.0055), .75, .007)
+    # 4 loose kimono
+    a = T(4)
+    torso(a, .017, lo=.44)
+    a.ell((0, -.13, .735), (.040, .090, .105), bone="chest", op="s", k=.015)
+    sleeve(a, .014, flare=.034)
+    for s, n in SIDES:
+        a.tube([(.225 * s, .012, .560), (.255 * s, .020, .490), (.285 * s, .018, .410)], [.030, .038, .034], n=6, bone="fore" + n, k=.04)
+    a.lathe((0, 0, 0), [(.180, .20), (.160, .32), (.128, .46)], folds=6, amp=.07, sq=(1, .88), bone="hips", k=.02)
+    b = T(4, "b", P2, P2D, h=.0090)
+    lapels(b, .016)
+    b.lathe((0, 0, 0), [(.129, .455), (.131, .49), (.129, .535)], sq=(1, .86), bone="hips").ell((0, .118, .497), (.050, .026, .040), bone="hips", k=.01)
+    # 5 armour over a dress
+    a = T(5)
+    torso(a, .008, lo=.45)
+    sleeve(a, .010, flare=.006)
+    for s, n in SIDES:
+        a.ell((.125 * s, 0, .690), (.062, .058, .054), (0, 30 * s, 0), bone="arm" + n, k=.02)
+    a.lathe((0, 0, 0), [(.250, .185), (.225, .27), (.170, .39), (.118, .49)], folds=11, amp=.08, sq=(1, .92), bone="hips", k=.02)
+    b = T(5, "b", P2, P2D, h=.0090)
+    b.lathe((0, 0, 0), [(.257, .180), (.248, .205)], folds=11, amp=.08, sq=(1, .92), wall=.014, bone="hips").tube([(0, -.108, .728), (0, -.125, .64), (0, -.120, .52)], [.012, .014, .012], n=6, bone="chest")
+    m = X(5, "#d8e0f0", "#8a96b8", h=.0095, kind="shiny")
+    m.lathe((0, 0, 0), [(.124, .485), (.122, .54), (.136, .635), (.126, .690)], sq=(1, .87), wall=.018, bone="chest").ell((0, 0, .765), (.075, .14, .085), bone="chest", op="s", k=.01)
+    for i, a_ in enumerate((-62, -22, 22, 62)):
+        t = math.radians(a_)
+        m.box((math.sin(t) * .176, -math.cos(t) * .158, .385), (.040, .010, .085), .012, (-20 * math.cos(t), -20 * math.sin(t), a_), bone="hips", k=.002)
+    # 6 zip jacket in two colours
+    a = T(6)
+    torso(a, .017, lo=.395)
+    sleeve(a, .015, "elbow")
+    for s, n in SIDES:
+        a.tube([(.250 * s, 0, .540), (.302 * s, -.01, .476)], [.050, .048], n=1, bone="fore" + n, k=.02)
+    b = T(6, "b", P2, P2D)
+    b.lathe((0, 0, 0), [(.134, .625), (.142, .650), (.124, .712), (.070, .752)], sq=(1, .87), bone="chest").torus((0, .004, .756), .078, .029, (8, 0, 0), sq=(1.05, 1, 1.2), bone="chest", k=.02)
+    for s, n in SIDES:
+        b.ell((.118 * s, 0, .688), (.070, .066, .062), (0, 30 * s, 0), bone="arm" + n, k=.02).torus((.299 * s, -.011, .480), .042, .013, (0, -38 * s, 0), bone="fore" + n)
+    b.torus((0, 0, .398), .122, .015, sq=(1, .87, 1), bone="hips")
+    draw_line(X(6, "#e8e4dc", h=.0055, kind="shiny"), 1, .004)
+    # 7 short jacket, straps and a shirt
+    a = T(7, "b", P2, P2D)
+    torso(a, .006, lo=.42)
+    a.lathe((0, .002, 0), [(.062, .735), (.066, .775)], wall=.012, bone="chest", k=.01)
+    a = T(7)
+    a.lathe((0, 0, 0), [(.128, .575), (.140, .640), (.120, .705), (.066, .755)], sq=(1, .88), wall=.022, bone="chest").box((0, -.14, .66), (.030, .10, .13), .01, (0, 0, 0), bone="chest", op="s", k=.02)
+    sleeve(a, .013)
+    for s in (1, -1):
+        a.box((.066 * s, -.118, .690), (.022, .008, .018), .006, (0, 0, 24 * s), bone="chest", k=.004)
+    b = X(7, "#6b3f23", h=.0075)
+    for s, n in SIDES:
+        b.tube([(.062 * s, -.050, .745), (.075 * s, -.104, .660), (.070 * s, -.112, .560), (.075 * s, -.104, .470)], [.009] * 4, n=9, bone="chest")
+        b.torus((.066 * s, 0, .330), .058, .0085, bone="leg" + n).torus((.068 * s, 0, .285), .054, .0085, bone="leg" + n).cap((.110 * s, -.02, .47), (.124 * s, -.01, .30), .008, bone="leg" + n)
+    b.torus((0, 0, .600), .122, .009, sq=(1, .88, 1), bone="chest")
+    belt(b, .455, .114, .014)
+    # 8 t-shirt
+    a = T(8)
+    torso(a, .010, lo=.40)
+    sleeve(a, .009, "short", flare=.006)
+    T(8, "b", P2, P2D, h=.0075).torus((0, .0, .744), .060, .010, (8, 0, 0), bone="chest")
+    # 9 hoodie
+    a = T(9)
+    torso(a, .020, lo=.385)
+    sleeve(a, .017)
+    a.torus((0, .012, .752), .090, .036, (16, 0, 0), sq=(1.05, 1, 1), bone="chest", k=.02).ell((0, .122, .695), (.105, .060, .085), bone="chest", k=.03).ell((0, .100, .768), (.072, .055, .045), bone="chest", op="s", k=.02)
+    a.ell((0, -.112, .475), (.080, .026, .045), bone="hips", k=.012)
+    b = T(9, "b", P2, P2D, h=.0065)
+    for s in (1, -1):
+        b.tube([(.030 * s, -.112, .735), (.036 * s, -.132, .680), (.034 * s, -.134, .620)], [.0055, .0055, .0075], n=6, bone="chest")
+    b.torus((0, 0, .390), .126, .014, sq=(1, .87, 1), bone="hips")
+    # 10 vest
+    a = T(10)
+    torso(a, .007, lo=.40, hi=.715, neck=.080)
+    a.ell((0, -.10, .745), (.055, .075, .060), bone="chest", op="s", k=.02)
+    for s in (1, -1):
+        a.cap((.066 * s, -.065, .690), (.068 * s, .055, .700), .018, bone="chest", k=.02).cap((.068 * s, -.040, .715), (.070 * s, .030, .720), .016, bone="chest", k=.02)
+    belt(T(10, "b", P2, P2D, h=.0085), .425, .116, .015)
+    # 11 waistcoat
+    a = T(11, "b", P2, P2D)
+    torso(a, .006, lo=.42)
+    sleeve(a, .011, flare=.004)
+    a.lathe((0, .002, 0), [(.064, .735), (.070, .770)], wall=.014, bone="chest", k=.01)
+    a = T(11)
+    torso(a, .013, lo=.395, hi=.735, neck=.075)
+    a.ell((0, -.125, .725), (.036, .08, .095), bone="chest", op="s", k=.015)
+    b = X(11, "#f0c85a", kind="shiny", h=.0055)
+    for i in range(4):
+        b.ell((0, -.112 - .010 * (i < 2), .600 - i * .048), (.0085, .006, .0085), bone="chest" if i < 1 else "hips")
+    b.tube([(.004, -.120, .552), (.050, -.124, .515), (.085, -.098, .535)], [.0035] * 3, n=8, bone="hips")
+    # 12 plate
+    a = T(12, "", P1, P1D, h=.0100, kind="shiny")
+    torso(a, .017, lo=.45)
+    a.ell((0, -.095, .635), (.105, .045, .070), bone="chest", k=.03)
+    for i in range(3):
+        a.lathe((0, 0, 0), [(.140 + i * .010, .435 - i * .038), (.128 + i * .010, .480 - i * .038)], sq=(1, .88), wall=.014, bone="hips", k=.003)
+    a.torus((0, .0, .752), .072, .022, (6, 0, 0), bone="chest", k=.01)
+    sleeve(a, .012)
+    for s, n in SIDES:
+        a.ell((.135 * s, 0, .708), (.080, .074, .058), (0, 34 * s, 0), bone="arm" + n, k=.004).ell((.150 * s, 0, .672), (.070, .066, .046), (0, 40 * s, 0), bone="arm" + n, k=.003).ell((.217 * s, .010, .580), (.046, .050, .046), bone="arm" + n, k=.004)
+    b = T(12, "b", P2, P2D, h=.0070, kind="shiny")
+    for s, n in SIDES:
+        b.torus((.150 * s, 0, .688), .073, .0085, (0, 38 * s, 0), sq=(1, .95, 1), bone="arm" + n)
+    b.tube([(0, -.152, .690), (0, -.158, .630), (0, -.140, .550)], [.008, .012, .006], n=6, bone="chest").cap((-.040, -.150, .652), (.040, -.150, .652), .008, bone="chest")
+    # 13 mage's dress with a short cape
+    a = T(13)
+    torso(a, .010, lo=.45)
+    sleeve(a, .012, flare=.018)
+    a.lathe((0, 0, 0), [(.215, .20), (.185, .30), (.145, .41), (.118, .49)], folds=10, amp=.07, sq=(1, .9), bone="hips", k=.02)
+    a.lathe((0, 0, 0), [(.196, .560), (.186, .600), (.150, .680), (.075, .755)], folds=10, amp=.05, sq=(1, .86), wall=.018, bone="chest", k=.006).torus((0, .0, .756), .070, .018, (6, 0, 0), bone="chest", k=.01)
+    b = T(13, "b", P2, P2D, h=.0075)
+    b.lathe((0, 0, 0), [(.202, .553), (.197, .575)], folds=10, amp=.05, sq=(1, .86), wall=.013, bone="chest").lathe((0, 0, 0), [(.221, .196), (.214, .222)], folds=10, amp=.07, sq=(1, .9), wall=.013, bone="hips").torus((0, .0, .772), .068, .0075, (6, 0, 0), bone="chest")
+    belt(b, .490, .117, .012)
+    X(13, "#ff5a5a", "#a81a3a", h=.0055, kind="shiny").ell((0, -.095, .742), (.014, .010, .016), bone="chest")
+    # 14 bare: nothing at all
+    # 15 long coat, open
+    a = T(15, "b", P2, P2D)
+    torso(a, .005, lo=.42)
+    a = T(15)
+    a.lathe((0, .004, 0), [(.205, .155), (.182, .28), (.146, .42), (.128, .50), (.134, .60), (.120, .70), (.068, .755)], folds=6, amp=.05, sq=(1, .9), wall=.020, bone="hips")
+    a.prims[-1].bone = "chest"
+    a.lathe((0, .004, 0), [(.206, .150), (.184, .28), (.148, .42), (.131, .48)], folds=6, amp=.05, sq=(1, .9), wall=.022, bone="hips", k=.01)
+    a.box((0, -.19, .30), (.045, .14, .25), .02, bone="hips", op="s", k=.02).box((0, -.17, .63), (.032, .10, .14), .02, bone="chest", op="s", k=.02)
+    sleeve(a, .016, flare=.008)
+    for s in (1, -1):
+        a.tube([(.060 * s, .050, .770), (.082 * s, -.020, .775), (.070 * s, -.095, .715), (.050 * s, -.128, .620)], [.018, .022, .024, .010], n=8, bone="chest", flat=(1, 1.4, 1), k=.008)
+    c = X(15, "#f0c85a", kind="shiny", h=.0055)
+    for s in (1, -1):
+        for i in range(3):
+            c.ell((.062 * s, -.121 + .002 * i, .600 - i * .055), (.0085, .006, .0085), bone="chest" if i < 1 else "hips")
+    # 16 field vest over a long shirt
+    a = T(16, "b", P2, P2D)
+    torso(a, .006, lo=.40)
+    sleeve(a, .009)
+    a.torus((0, .0, .750), .062, .020, (6, 0, 0), bone="chest", k=.01)
+    a = T(16)
+    torso(a, .019, lo=.43, hi=.735, neck=.080)
+    a.torus((0, .006, .752), .080, .023, (10, 0, 0), sq=(1.05, 1, 1.2), bone="chest", k=.01)
+    for s in (1, -1):
+        for i in range(3):
+            a.cap(((.036 + i * .0) * s, -.128 + .006 * i, .690 - i * .034), (.085 * s, -.108 + .004 * i, .690 - i * .034), .016, bone="chest", k=.004)
+        a.box((.055 * s, -.118, .475), (.036, .016, .028), .008, (0, 0, 14 * s), bone="hips", k=.004)
+    # 17 blouse and tie
+    a = T(17)
+    torso(a, .008, lo=.42)
+    sleeve(a, .012, flare=.004)
+    for s in (1, -1):
+        a.tube([(.052 * s, .040, .762), (.066 * s, -.040, .765), (.030 * s, -.092, .728)], [.013, .015, .008], n=6, bone="chest", flat=(1, 1.4, 1), k=.004)
+    b = T(17, "b", P2, P2D, h=.0070)
+    b.ell((0, -.098, .728), (.014, .012, .014), bone="chest").tube([(0, -.100, .725), (0, -.128, .640), (0, -.128, .560)], [.010, .018, .020], n=7, flat=(1, 2.2, 1), bone="chest", k=.004).cap((0, -.127, .555), (0, -.126, .530), .019, .003, flat=(1, 2.2, 1), bone="chest", k=.004)
+    # 18 a hero's suit: one tight piece, a zip and a low collar
+    a = T(18)
+    torso(a, .007, lo=.395)
+    sleeve(a, .006)
+    a.lathe((0, .002, 0), [(.066, .738), (.068, .770)], sq=(1.05, 1), wall=.014, bone="chest", k=.012)
+    a.ell((0, -.092, .770), (.016, .040, .050), bone="chest", op="s", k=.006)
+    b = T(18, "b", P2, P2D, h=.0055)
+    b.tube([(0, -.086, .735), (0, -.101, .700), (0, -.110, .650), (0, -.107, .600)], [.0050] * 4, n=8, bone="chest", k=.002).box((0, -.1105, .598), (.0065, .004, .011), .002, bone="chest", k=.001)
+    # 19 the same without sleeves, a shield on the chest
+    a = T(19)
+    torso(a, .007, lo=.395, hi=.735, neck=.070)
+    for s, n in SIDES:
+        a.ell((.108 * s, 0, .695), (.048, .056, .042), (0, 30 * s, 0), bone="chest", k=.02)
+    b = T(19, "b", P2, P2D, h=.0060)
+    b.ell((0, -.098, .655), (.046, .018, .040), bone="chest").torus((0, 0, .742), .066, .009, (6, 0, 0), bone="chest")
+    # belts, made for a slim waist; the game lets them out to whatever is under them
+    W = lambda n, l="", c=P1, d=P1D, h=.0070, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.belt{n}{l}", bone="hips")) or G[-1]
+    band = lambda g, z=.480, w=.017, r=.116, t=.012: g.lathe((0, 0, 0), [(r + t / 2, z - w), (r + t, z - w * .8), (r + t, z + w * .8), (r + t / 2, z + w)], sq=(1, .86), wall=t)
+    band(W(1))   # plain, a square buckle
+    W(1, "b", P2, P2D, .0050, "shiny").box((0, -.1115, .480), (.026, .005, .021), .004).box((0, -.1115, .480), (.016, .02, .011), .002, op="s", k=.002).cap((0, -.114, .480), (.018, -.112, .480), .0035)
+    band(W(2), w=.026)   # a champion's
+    b = W(2, "b", P2, P2D, .0055, "shiny")
+    b.ell((0, -.110, .480), (.046, .011, .036)).torus((0, -.118, .480), .027, .0040, (90, 0, 0), k=.002)
+    for s in (1, -1):
+        b.ell((.074 * s, -.092, .480), (.020, .010, .021), (0, 0, 42 * s))
+    a = band(W(3, h=.0080), w=.030, t=.014)   # a sash, tied at the side
+    a.ell((.098, -.074, .480), (.024, .022, .024), k=.008)
+    for q in (0, 1):
+        a.tube([(.100 + .012 * q, -.082, .470), (.116 + .026 * q, -.100, .385), (.112 + .040 * q, -.104, .270 + .045 * q)], [.014, .021, .022], n=7, flat=(1, 1.7, 1), k=.005)
+    b = W(3, "b", P2, P2D, .0060)
+    for q in (0, 1):
+        b.cap((.094 + .040 * q, -.106, .268 + .045 * q), (.130 + .040 * q, -.102, .268 + .045 * q), .010)
+    a = band(W(4), w=.015)   # a fighter's, knotted in front
+    a.ell((0, -.122, .480), (.019, .014, .017), k=.004)
+    for s in (1, -1):
+        a.tube([(.008 * s, -.122, .474), (.034 * s, -.134, .425), (.044 * s, -.132, .365)], [.010, .013, .013], n=7, flat=(1, 1.7, 1), k=.003)
+    b = W(4, "b", P2, P2D, .0055)
+    for s in (1, -1):
+        b.cap((.0335 * s, -.1325, .377), (.0535 * s, -.1325, .377), .0078)
+    a = band(W(5), w=.014)   # pouches all round
+    for t in (-62, -28, 28, 62, 118, -118):
+        q = math.radians(t)
+        a.box((math.sin(q) * .134, -math.cos(q) * .117, .462), (.021, .013, .026), .007, (0, 0, t), k=.003)
+    b = W(5, "b", P2, P2D, .0050, "shiny")
+    b.box((0, -.1115, .480), (.018, .005, .016), .003)
+    for t in (-62, -28, 28, 62, 118, -118):
+        q = math.radians(t)
+        b.ell((math.sin(q) * .1475, -math.cos(q) * .1300, .468), (.0055, .0055, .0055))
+    a = band(W(6), w=.012)   # two, one slung low
+    a.torus((0, 0, .455), .124, .0095, (0, 13, 0), sq=(1, .88, 1.5), k=.003)
+    b = W(6, "b", P2, P2D, .0050, "shiny")
+    b.box((0, -.1115, .480), (.017, .005, .015), .003).box((-.040, -.118, .465), (.015, .006, .016), .003, (0, 13, -18))
+    a = W(7, h=.0060)   # rope
+    for q in (0, 1):
+        a.tube([(math.sin(t) * (.121 + .007 * math.cos(t * 13 + q * math.pi)), -math.cos(t) * (.105 + .007 * math.cos(t * 13 + q * math.pi)), .480 + .008 * math.sin(t * 13 + q * math.pi)) for t in np.linspace(0, TAU, 105)], [.0085] * 5, n=104, k=.001)
+    a.ell((.030, -.119, .478), (.018, .014, .016), k=.003).tube([(.030, -.122, .470), (.036, -.134, .410), (.032, -.130, .350)], [.0080] * 3, n=7, k=.002).tube([(.036, -.122, .470), (.056, -.130, .425), (.058, -.126, .385)], [.0080] * 3, n=7, k=.002)
+    # trousers and skirts
+    P = lambda n, l="", c=P1, d=P1D, h=.0110, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.pants{n}{l}", grad=(.05, .45))) or G[-1]
+    hip = lambda g, w=.0: g.ell((0, 0, .425), (.116 + w, .096 + w, .058 + w), bone="hips", k=.03)
+
+    def legs(g, a, b, c, w=0.):
+        for s, n in SIDES:
+            g.cap((.062 * s, 0, .41), (.069 * s, 0, .22), a, b, bone="leg" + n, k=.02).tube([(.069 * s, 0, .22), (.071 * s, .003, .16), (.072 * s, 0, .095)], [b, (b + c) / 2 + w, c], n=4, bone="shin" + n, k=.02)
+        return hip(g)
+    a = P(1)   # baggy, gathered at the ankle
+    for s, n in SIDES:
+        a.tube([(.062 * s, 0, .41), (.073 * s, 0, .30), (.076 * s, -.004, .215)], [.062, .068, .064], n=5, bone="leg" + n).tube([(.076 * s, -.004, .215), (.078 * s, 0, .150), (.074 * s, 0, .105)], [.064, .062, .044], n=4, bone="shin" + n, k=.02)
+        for i in range(3):
+            a.torus((.076 * s, 0, .185 - i * .028), .058, .008, (6 * (-1) ** i, 0, 0), bone="shin" + n, k=.012)
+    hip(a, .004)
+    a = P(2)   # wide pleated
+    for s, n in SIDES:
+        a.lathe((.075 * s, 0, 0), [(.105, .062), (.096, .16), (.080, .28), (.058, .42)], folds=8, amp=.08, sq=(1, 1), bone="leg" + n)
+        a.lathe((.075 * s, 0, 0), [(.106, .058), (.098, .15), (.090, .20)], folds=8, amp=.08, bone="shin" + n, k=.01)
+    hip(a, .006)
+    P(2, "b", P2, P2D, .0085).torus((0, 0, .478), .116, .013, sq=(1, .86, 1), bone="hips")
+    a = P(3)   # shorts
+    for s, n in SIDES:
+        a.cap((.063 * s, 0, .41), (.071 * s, 0, .265), .060, .063, bone="leg" + n)
+    hip(a, .003)
+    P(3, "b", P2, P2D, .0085).torus((0, 0, .468), .114, .012, sq=(1, .86, 1), bone="hips")
+    a = P(4)   # pleated skirt
+    a.lathe((0, 0, 0), [(.186, .275), (.160, .36), (.118, .475)], folds=16, amp=.06, sq=(1, .9), bone="hips")
+    P(4, "b", P2, P2D, .0085).lathe((0, 0, 0), [(.190, .288), (.185, .302)], folds=16, amp=.06, sq=(1, .9), wall=.012, bone="hips").torus((0, 0, .478), .112, .011, sq=(1, .86, 1), bone="hips")
+    a = P(5)   # long skirt
+    a.lathe((0, 0, 0), [(.215, .085), (.200, .20), (.160, .36), (.116, .475)], folds=9, amp=.09, sq=(1, .92), bone="hips")
+    P(5, "b", P2, P2D, .0085).lathe((0, 0, 0), [(.221, .080), (.216, .105)], folds=9, amp=.09, sq=(1, .92), wall=.014, bone="hips")
+    a = P(6, "", P1, P1D, .0100, "shiny")   # plate
+    legs(a, .062, .050, .046)
+    for s, n in SIDES:
+        a.ell((.070 * s, -.018, .215), (.042, .048, .040), bone="leg" + n, k=.004).cap((.060 * s, -.012, .385), (.066 * s, -.012, .275), .056, .052, bone="leg" + n, k=.004)
+    b = P(6, "b", P2, P2D, .0070, "shiny")
+    for s, n in SIDES:
+        b.torus((.069 * s, -.008, .252), .054, .007, bone="leg" + n).ell((.071 * s, -.066, .215), (.014, .008, .016), bone="leg" + n)
+    a = P(7)   # straight trousers
+    legs(a, .058, .050, .050, .001)
+    b = P(7, "b", P2, P2D, .0085)
+    b.torus((0, 0, .468), .113, .013, sq=(1, .86, 1), bone="hips").box((0, -.100, .468), (.018, .008, .015), .004, bone="hips")
+    a = P(8)   # torn off below the knee
+    for s, n in SIDES:
+        a.cap((.063 * s, 0, .41), (.070 * s, 0, .22), .060, .054, bone="leg" + n)
+        for i in range(8):
+            t = i * TAU / 8 + .3 * s
+            a.tube([(.070 * s + math.cos(t) * .038, math.sin(t) * .038, .215), (.071 * s + math.cos(t) * .042, math.sin(t) * .042, .175 - .018 * (i % 3))], [.022, .003], n=1, bone="shin" + n, k=.012)
+    hip(a, .003)
+    a = P(9)   # balloons
+    for s, n in SIDES:
+        a.ell((.082 * s, 0, .315), (.092, .092, .098), bone="leg" + n).cap((.070 * s, 0, .25), (.070 * s, 0, .20), .046, .040, bone="leg" + n, k=.03)
+    hip(a, .012)
+    b = P(9, "b", P2, P2D, .0080)
+    for s, n in SIDES:
+        b.torus((.070 * s, 0, .205), .043, .012, bone="shin" + n)
+    a = P(10)   # a long front cloth over tight trousers
+    legs(a, .055, .045, .040)
+    b = P(10, "b", P2, P2D, .0095)
+    for y, r in ((-.112, 1), (.112, -1)):
+        b.box((0, y * 1.06, .33), (.056, .008, .145), .008, (5 * r, 0, 0), bone="hips")
+    b.torus((0, 0, .476), .116, .015, sq=(1, .87, 1), bone="hips")
+    # shoes
+    S = lambda n, l="", c=P1, d=P1D, h=.0100, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.shoes{n}{l}", grad=(0, .2))) or G[-1]
+
+    def shoe(g, w=.0, top=.09):
+        for s, n in SIDES:
+            g.cap((.072 * s, 0, top), (.073 * s, .002, .055), .040 + w, .042 + w, bone="shin" + n).ell((.075 * s, -.008, .042), (.044 + w, .060 + w, .040 + w), bone="foot" + n, k=.03).ell((.078 * s, -.066, .036), (.042 + w, .050 + w, .034 + w), bone="foot" + n, k=.03)
+        return g
+
+    def sole(g, w=.0, z=.009, t=.010):
+        for s, n in SIDES:
+            g.box((.077 * s, -.036, z), (.047 + w, .086 + w, t), .009, (0, 0, 3 * s), bone="foot" + n)
+        return g
+    a = S(1)   # sandals, wound to the shin
+    sole(a, .0, .008, .009)
+    for s, n in SIDES:
+        a.tube([(.036 * s, -.045, .020), (.076 * s, -.055, .072), (.118 * s, -.045, .020)], [.011] * 3, n=8, bone="foot" + n, k=.004).tube([(.040 * s, .0, .025), (.076 * s, -.020, .084), (.112 * s, .0, .025)], [.010] * 3, n=8, bone="foot" + n, k=.004).torus((.073 * s, .010, .060), .042, .009, (24, 0, 0), bone="foot" + n, k=.004)
+    b = S(1, "b", P2, P2D, .0080)
+    for s, n in SIDES:
+        for i in range(4):
+            b.torus((.071 * s, .003, .100 + i * .020), .034 + i * .002, .0110, (8 * (-1) ** i, 0, 0), bone="shin" + n, k=.004)
+    shoe(S(2), .002, .085)   # trainers
+    b = sole(S(2, "b", P2, P2D, .0075), .003, .011, .012)
+    for s, n in SIDES:
+        for i in range(3):
+            b.cap((.058 * s, -.040 - i * .016, .078 - i * .009), (.096 * s, -.040 - i * .016, .078 - i * .009), .0055, bone="foot" + n)
+        b.ell((.080 * s, -.112, .026), (.030, .014, .016), bone="foot" + n)
+    a = shoe(S(3), .004, .11)   # boots to the knee
+    for s, n in SIDES:
+        a.cap((.070 * s, 0, .200), (.072 * s, 0, .095), .056, .046, bone="shin" + n, k=.02)
+    b = sole(S(3, "b", P2, P2D, .0080), .005)
+    for s, n in SIDES:
+        b.torus((.070 * s, 0, .212), .054, .011, bone="shin" + n)
+    a = shoe(S(4), .003, .12)   # soft boots, tied
+    for s, n in SIDES:
+        a.cap((.071 * s, 0, .165), (.072 * s, 0, .10), .050, .046, bone="shin" + n, k=.02)
+    b = S(4, "b", P2, P2D, .0075)
+    for s, n in SIDES:
+        b.torus((.071 * s, 0, .172), .048, .010, bone="shin" + n).torus((.071 * s, 0, .108), .046, .008, bone="shin" + n).tube([(.074 * s, -.052, .165), (.076 * s, -.062, .110), (.080 * s, -.092, .060)], [.008] * 3, n=6, bone="shin" + n)
+    a = shoe(S(6, "", P1, P1D, .0095, "shiny"), .005, .12)   # plate
+    for s, n in SIDES:
+        a.cap((.071 * s, -.004, .195), (.072 * s, -.002, .10), .054, .046, bone="shin" + n, k=.004).cap((.078 * s, -.085, .045), (.082 * s, -.150, .024), .036, .008, bone="foot" + n, k=.02)
+        for i in range(3):
+            a.torus((.076 * s, -.020 - i * .030, .050 - i * .004), .040, .012, (72, 0, 0), sq=(1.1, 1, 1), bone="foot" + n, k=.004)
+    sole(S(6, "b", P2, P2D, .0080), .004)
+    a = S(7)   # wooden, on two teeth
+    for s, n in SIDES:
+        a.box((.077 * s, -.036, .004), (.045, .086, .008), .006, (0, 0, 3 * s), bone="foot" + n)
+        for y in (-.070, .010):
+            a.box((.077 * s, y, -.012), (.040, .011, .018), .004, bone="foot" + n, k=.004)
+    b = S(7, "b", P2, P2D, .0070)
+    for s, n in SIDES:
+        for q in (.040, .112):
+            b.tube([(.077 * s, -.082, .032), ((.077 * .4 + q * .6) * s, -.045, .066), (q * s, -.002, .018)], [.0080] * 3, n=7, bone="foot" + n)
+    a = S(8)   # black shoes, long socks
+    for s, n in SIDES:
+        a.ell((.075 * s, -.002, .038), (.043, .056, .036), bone="foot" + n).ell((.078 * s, -.066, .034), (.041, .050, .032), bone="foot" + n, k=.03)
+    b = S(8, "b", P2, P2D, .0085)
+    for s, n in SIDES:
+        b.tube([(.069 * s, 0, .195), (.071 * s, .006, .150), (.073 * s, 0, .060)], [.046, .046, .036], n=5, bone="shin" + n).torus((.069 * s, 0, .195), .042, .008, bone="shin" + n, k=.006)
+    # hands
+    H = lambda n, l="", c=P1, d=P1D, h=.0080, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.gloves{n}{l}", grad=(.38, .58))) or G[-1]
+    along = lambda s, u: (.215 * s + .085 * u * s, .005 - .015 * u, .58 - .10 * u)
+
+    def glove(g, w=.0045, fing=True):
+        for s, n in SIDES:
+            h = "hand" + n
+            g.ell((.317 * s, -.015, .455), (.030 + w, .036 + w, .042 + w), (0, -35 * s, 0), bone=h, k=.012)
+            for i in range(4):
+                y = -.042 + i * .019
+                e = (.345 * s, y - .004, .392 + abs(i - 1.4) * .006) if fing else (.336 * s, y - .001, .418)
+                g.cap((.330 * s, y, .43), e, .0125 + w, .0105 + w, bone=h, k=.006)
+            g.cap((.305 * s, -.045, .462), (.300 * s, -.068, .428) if fing else (.303 * s, -.055, .448), .013 + w, .011 + w, bone=h, k=.01)
+        return g
+    a = H(1)
+    for s, n in SIDES:
+        a.cap(along(s, .62), along(s, 1.0), .046, .044, bone="fore" + n)
+    glove(H(2))
+    b = H(2, "b", P2, P2D, .0070)
+    for s, n in SIDES:
+        b.torus(along(s, .98), .038, .012, (0, -40 * s, 0), bone="fore" + n)
+    glove(H(3), fing=False)
+    b = H(3, "b", P2, P2D, .0065)
+    for s, n in SIDES:
+        b.box((.338 * s, -.016, .462), (.006, .026, .014), .004, (0, -35 * s, 0), bone="hand" + n).torus(along(s, 1.0), .036, .009, (0, -40 * s, 0), bone="fore" + n)
+    a = glove(H(4, "", P1, P1D, .0080, "shiny"), .007)
+    for s, n in SIDES:
+        a.cap(along(s, .15), along(s, 1.0), .054, .044, bone="fore" + n, k=.01)
+        for i in range(3):
+            a.torus(along(s, .30 + i * .28), .052 - i * .004, .008, (0, -40 * s, 0), bone="fore" + n, k=.004)
+    b = H(4, "b", P2, P2D, .0065, "shiny")
+    for s, n in SIDES:
+        b.torus(along(s, .10), .054, .009, (0, -40 * s, 0), bone="fore" + n)
+    a = H(5)
+    for s, n in SIDES:
+        for i in range(8):
+            a.torus(along(s, .02 + i * .14), .0395 - i * .0008, .0100, (10 * (-1) ** i, -40 * s, 0), bone="fore" + n, k=.004)
+        a.ell((.314 * s, -.013, .462), (.033, .040, .030), (0, -35 * s, 0), bone="hand" + n, k=.006)
+    a = glove(H(6))
+    for s, n in SIDES:
+        a.cap(along(s, .0), along(s, 1.0), .044, .038, bone="fore" + n, k=.02).cap((.175 * s, .002, .625), (.215 * s, .005, .58), .049, .046, bone="arm" + n, k=.02)
+    a = H(7, "", "#ffd766", "#c8962e", .0060, "shiny")
+    for s, n in SIDES:
+        for i in range(3):
+            a.torus(along(s, .62 + i * .14), .038, .0060, (6 * i, -40 * s, 0), bone="fore" + n)
+    a = glove(H(8), .0055)   # smooth, with a wide cuff: worn over the sleeve
+    for s, n in SIDES:
+        a.tube([along(s, .22), along(s, .60), along(s, 1.02)], [.054, .046, .041], n=6, bone="fore" + n, k=.012)
+    b = H(8, "b", P2, P2D, .0070)
+    for s, n in SIDES:
+        b.torus(along(s, .20), .050, .0085, (0, -40 * s, 0), bone="fore" + n)
+    G += base_clothes()
+    side = {s: n for s, n in SIDES}
+    for g in G:
+        if g.kind.split(".")[1].rstrip("bx") in ("top0", "top1", "top4", "top5", "top13", "top15", "pants4", "pants5", "pants10"):
+            g.skirt = (side[1], side[-1])
+    return G
+
+
+def draw_line(g, w=1., o=.0):
+    """a seam down the front"""
+    g.tube([(0, -.096, .745), (0, -.114 - o, .690), (0, -.124 - o, .630), (0, -.112 - o, .540), (0, -.114 - o, .470), (0, -.118 - o, .400)], [.0060 * w] * 6, n=14, bone="chest", k=.002)
+
+
+def base_clothes():
+    """what the apprentice came in"""
+    G = []
+    robe = Group("#2f8f8a", "#1b5a66", h=.0125, grad=(.26, .72), kind="toon.top0")
+    robe.lathe((0, 0, 0), [(.205, .255), (.19, .30), (.155, .40), (.112, .50)], folds=9, amp=.09, sq=(1, .88), bone="hips")
+    robe.lathe((0, 0, 0), [(.112, .47), (.112, .55), (.122, .63), (.098, .70), (.05, .755)], sq=(1, .84), bone="chest", k=.05)
+    trim = Group("#f2c14e", h=.0085, kind="toon.top0b").lathe((0, 0, 0), [(.211, .252), (.207, .278)], folds=9, amp=.09, sq=(1, .88), wall=.016, bone="hips")
+    for s, n in SIDES:
+        robe.cap((.085 * s, 0, .69), (.215 * s, .005, .58), .052, .046, bone="arm" + n, k=.04)
+        robe.tube([(.215 * s, .005, .58), (.262 * s, -.003, .525), (.298 * s, -.01, .482)], [.046, .056, .070], n=4, bone="fore" + n, k=.03)
+        robe.ell((.318 * s, -.012, .455), (.05, .055, .035), (0, -38 * s, 0), bone="fore" + n, op="s", k=.01).ell((.10 * s, -.05, .27), (.03, .03, .03), bone="leg" + n, k=.06)
+        trim.torus((.301 * s, -.011, .478), .061, .0095, (0, -38 * s, 0), bone="fore" + n)
+    b = Group("#6b3f23", h=.0095, bone="hips", kind="toon.top0x").torus((0, 0, .492), .108, .019, sq=(1, .86, 1))
+    b.box((.150, -.045, .425), (.040, .034, .046), .016, (0, 8, 40)).box((.153, -.055, .447), (.043, .037, .022), .012, (0, 8, 40), col="#8a5530")
+    b.tube([(-.10, -.055, .70), (0, -.108, .60), (.115, -.06, .49)], [.012, .012, .012], n=8, bone="chest", k=.005).tube([(-.09, .06, .70), (0, .108, .60), (.115, .06, .49)], [.012, .012, .012], n=8, bone="chest", k=.005)
+    g = Group("#ffd766", kind="shiny.top0x", h=.006, bone="hips").torus((0, -.108, .492), .020, .0065, (90, 0, 0)).ell((.176, -.092, .437), (.009, .009, .009))
+    v = Group("#ff6ad5", "#8a3cff", kind="glow.top0x", h=.006, bone="hips").ell((-.118, -.075, .432), (.021, .021, .024)).cap((-.118, -.075, .45), (-.118, -.075, .468), .008)
+    G += [robe, trim, b, g, v]
+    l, bo, c = Group("#4b3a5e", h=.012, kind="toon.pants0"), Group("#7a4a2a", "#5a3220", h=.0115, kind="toon.shoes0"), Group("#c98d52", h=.009, kind="toon.shoes0b")
+    for s, n in SIDES:
+        l.cap((.062 * s, 0, .40), (.07 * s, 0, .21), .056, .046, bone="leg" + n).cap((.07 * s, 0, .21), (.072 * s, 0, .10), .046, .04, bone="shin" + n)
+        bo.cap((.071 * s, 0, .165), (.073 * s, .004, .06), .052, .050, bone="shin" + n).ell((.075 * s, -.012, .046), (.050, .066, .046), bone="foot" + n, k=.03).ell((.079 * s, -.075, .040), (.050, .056, .040), bone="foot" + n, k=.03)
+        c.torus((.071 * s, 0, .172), .046, .017, bone="shin" + n).box((.077 * s, -.040, .009), (.052, .092, .010), .009, (0, 0, 3 * s), bone="foot" + n, col="#3a2418")
+    l.ell((0, 0, .425), (.112, .092, .052), bone="hips", k=.03)
+    return G + [l, bo, c]
+
+
+# ------------------------------------------------------------------ capes, things on the back, round the neck, tails, wings
+def backs():
+    G = []
+    N = lambda w, n, l="", c=P1, d=P1D, h=.0115, kind="toon", **kw: G.append(Group(c, d, h=h, kind=f"{kind}.{w}{n}{l}", **kw)) or G[-1]
+
+    def cape(g, w=.125, z1=.25, n=9, torn=0., out=1., r=.026):
+        for i in range(n):
+            t = (i - (n - 1) / 2) / ((n - 1) / 2)
+            x = t * w
+            e = .012 * (i % 2)
+            zz = z1 + .018 * (i % 2) + torn * ((i * .37) % 1)
+            y = lambda q: q * out
+            zm = max(.48, zz + .1)
+            g.tube([(x * .75, y(.085) - .035 * t * t, .735), (x * 1.05, y(.125) - .05 * t * t, .62), (x * 1.25, y(.155) - .055 * t * t + e, zm)], [.020, .024, r], n=5, bone="cape1", k=.03, flat=(1, 1.35, 1))
+            g.tube([(x * 1.25, y(.155) - .055 * t * t + e, zm), (x * 1.5, y(.185) - .06 * t * t + e * 1.6, (zm + zz) / 2), (x * 1.75, y(.215) - .06 * t * t + e * 2.4, zz)], [r, r * 1.08, r * .85 if not torn else .004], n=5, bone="cape2", k=.03, flat=(1, 1.35, 1))
+        return g
+    cape(N("cape", 0, "", "#6a3a86", "#42235e", .0125, grad=(.26, .74)))
+    a = cape(N("cape", 2, grad=(.08, .76)), .155, .085, 11)   # long, hood down
+    a.lathe((0, .004, 0), [(.176, .545), (.168, .60), (.140, .685), (.082, .752)], folds=7, amp=.05, sq=(1, .88), wall=.020, bone="chest", k=.01).box((0, -.17, .60), (.028, .12, .16), .01, bone="chest", op="s", k=.02)
+    a.ell((0, .125, .735), (.115, .068, .080), bone="chest", k=.03).ell((0, .098, .790), (.080, .060, .050), bone="chest", op="s", k=.02).torus((0, .015, .758), .092, .026, (16, 0, 0), bone="chest", k=.02)
+    b = N("cape", 2, "b", P2, P2D, .0070)   # two feathers
+    for s in (1, -1):
+        for i in range(4):
+            b.tube([(.004 * s, .168 + .004 * i, .560 - i * .012), (.040 * s, .170 + .004 * i, .600 - i * .022), (.074 * s, .158 + .004 * i, .618 - i * .034)], [.008, .012, .003], n=6, bone="cape1", k=.003)
+    a = N("cape", 3)   # shoulders only
+    a.lathe((0, .004, 0), [(.215, .520), (.196, .575), (.152, .675), (.080, .752)], folds=9, amp=.06, sq=(1, .90), wall=.020, bone="chest")
+    N("cape", 3, "b", P2, P2D, .0080).lathe((0, .004, 0), [(.221, .512), (.214, .536)], folds=9, amp=.06, sq=(1, .90), wall=.014, bone="chest").torus((0, .0, .754), .074, .012, (6, 0, 0), bone="chest")
+    cape(N("cape", 4, grad=(.1, .74)), .150, .16, 11, .22)   # torn
+    a = cape(N("cape", 5, grad=(.12, .8)), .160, .11, 11)   # with a collar like wings
+    a.lathe((0, .012, 0), [(.090, .735), (.110, .800), (.165, .905)], sq=(1.1, 1), wall=.018, bone="chest", k=.02).box((0, -.17, .83), (.22, .150, .14), .02, (0, 0, 0), bone="chest", op="s", k=.02)
+    b = N("cape", 5, "b", P2, P2D, .0095)
+    b.lathe((0, .012, 0), [(.080, .745), (.100, .800), (.150, .895)], sq=(1.1, 1), wall=.014, bone="chest").box((0, -.17, .83), (.22, .150, .14), .02, bone="chest", op="s", k=.02)
+    b.ell((0, -.095, .735), (.018, .012, .018), bone="chest")
+    a = cape(N("cape", 6, grad=(.1, .74)), .155, .12, 11)   # fur round the shoulders
+    b = N("cape", 6, "b", P2, P2D, .0110)
+    for i in range(30):
+        t = i * TAU / 30
+        x, y = math.sin(t), -math.cos(t)
+        if y < -.88:
+            continue
+        b.tube([(x * .085, y * .075, .755), (x * .150, y * .120, .735), (x * .190, y * .155, .665 + .02 * (i % 2))], [.036, .038, .005], n=5, bone="chest", k=.014)
+    a = N("cape", 7, grad=(.15, .74))   # one shoulder
+    for i in range(7):
+        t = i / 6
+        x = .02 + t * .165
+        y = .11 - t * t * .10
+        a.tube([(x * .8, y * .75, .738), (x * 1.08, y * 1.1 + .01, .62), (x * 1.22, y * 1.35 + .01 * (i % 2), .48)], [.020, .026, .027], n=5, bone="cape1", k=.03).tube([(x * 1.22, y * 1.35 + .01 * (i % 2), .48), (x * 1.32, y * 1.6 + .016, .36), (x * 1.42, y * 1.8 + .02 * (i % 2), .24 + .02 * (i % 2))], [.027, .028, .020], n=5, bone="cape2", k=.03)
+    a.tube([(.12, .03, .745), (.13, -.05, .725), (.05, -.098, .690), (-.06, -.080, .725)], [.030, .026, .018, .014], n=9, bone="chest", k=.02)
+    N("cape", 7, "b", P2, P2D, .0070, "shiny").ell((.055, -.110, .694), (.022, .012, .022), bone="chest")
+    a = N("cape", 8, h=.0105)   # two long tails of a scarf
+    a.torus((0, .0, .752), .082, .034, (6, 0, 0), sq=(1.05, 1, .95), bone="chest")
+    for s in (1, -1):
+        a.tube([(.03 * s, .085, .745), (.055 * s, .150, .690), (.075 * s, .205, .560)], [.030, .036, .038], n=7, flat=(1, 2.0, 1), bone="cape1", k=.02).tube([(.075 * s, .205, .560), (.085 * s, .260, .42), (.105 * s, .340, .27 + .03 * s)], [.038, .040, .036], n=7, flat=(1, 2.0, 1), bone="cape2", k=.02)
+    a = N("cape", 9, grad=(.12, .78))   # pinned at both shoulders
+    cape(a, .150, .10, 11)
+    for s in (1, -1):
+        a.tube([(.040 * s, .085, .752), (.098 * s, .040, .752), (.100 * s, -.030, .738), (.078 * s, -.082, .716)], [.026, .028, .024, .014], n=9, bone="chest", flat=(1, 1.25, 1), k=.02)
+    b = N("cape", 9, "b", P2, P2D, .0060)
+    for s in (1, -1):
+        b.ell((.076 * s, -.094, .712), (.022, .012, .022), (0, 0, 24 * s), bone="chest")
+    # on the back
+    a = N("back", 1, "", "#c8d0e0", "#6a7490", .0110, "shiny", bone="cape1")   # a slab of iron
+    R = lambda u, v, w=0.: (.62 * u * .70 + .72 * v * .70, .150 + w, .58 + .72 * u * .70 - .62 * v * .70)
+    a.tube([R(-.78, 0), R(.20, 0), R(.55, 0)], [.085, .085, .080], n=2, flat=(1, 3.6, 1)).cap(R(-.78, 0), R(-.95, .02), .080, .01, flat=(1, 3.6, 1), k=.01)
+    b = N("back", 1, "b", P2, P2D, .0085, bone="cape1").cap(R(.55, -.15), R(.55, .15), .022).cap(R(.55, 0), R(.95, 0), .018)
+    b.ell(R(.97, 0), .028)
+    a, b, c = N("back", 2, h=.0080, bone="cape1"), N("back", 2, "b", P2, P2D, .0070, bone="cape1"), N("back", 2, "x", "#ffd766", "#c8962e", .0060, "shiny", bone="cape1")   # crossed blades
+    for s in (1, -1):
+        Q = lambda u: (.30 * u * s, .135 + .022 * (s > 0) + .03 * u * u, .60 + .34 * u)
+        a.tube([Q(-1.05), Q(0), Q(.62)], [.012, .018, .019], n=8, flat=(1, 1.3, 1))
+        b.tube([Q(.68), Q(.9), Q(1.12)], [.014, .014, .015], n=5)
+        c.torus(Q(.65), .030, .007, (0, 41 * s, 0))
+    a, b = N("back", 3, h=.0105, bone="cape1"), N("back", 3, "b", P2, P2D, .0085, bone="cape1")   # a scroll as big as you
+    a.cap((-.20, .185, .60), (.20, .185, .60), .078)
+    for x in (-.215, .215):
+        b.cap((x, .185, .60), (x + math.copysign(.040, x), .185, .60), .040, .034).torus((x * .92, .185, .60), .078, .010, (0, 90, 0))
+    b.tube([(-.10, .110, .61), (-.110, .05, .72), (-.03, -.110, .66), (.09, -.105, .56), (.12, .05, .50), (.08, .115, .54)], [.011] * 6, n=16, flat=(1, 1, 1))
+    a, b = N("back", 4, "", P1, P1D, .0110, bone="cape1"), N("back", 4, "b", P2, P2D, .0085, "shiny", bone="cape1")   # shield
+    a.ell((0, .160, .56), (.185, .040, .205)).ell((0, .130, .56), (.170, .040, .190), op="s", k=.01)
+    b.torus((0, .158, .56), .186, .014, (90, 0, 0), sq=(1, 1.10, 1)).ell((0, .200, .56), (.045, .022, .050))
+    for i in range(4):
+        t = i * TAU / 4
+        b.cap((math.cos(t) * .05, .200, .56 + math.sin(t) * .05), (math.cos(t) * .165, .172, .56 + math.sin(t) * .178), .010)
+    a, b, c = N("back", 5, "", "#8a5530", "#5a3220", .0095, bone="cape1"), N("back", 5, "b", P2, P2D, .0070, bone="cape1"), N("back", 5, "x", "#e8d8b8", h=.0065, bone="cape1")   # arrows
+    a.cap((-.085, .150, .43), (.070, .165, .70), .048, .056).ell((.090, .167, .735), (.050, .05, .05), op="s", k=.01).tube([(.06, .115, .70), (.09, .02, .735), (.03, -.108, .66), (-.09, -.085, .53), (-.10, .08, .46)], [.010] * 5, n=14, k=.004)
+    for i in range(5):
+        o = (i - 2) * .017
+        c.cap((.070 + o, .165 + .012 * (i % 2), .70), (.122 + o, .170 + .012 * (i % 2), .800 + .012 * (i % 3)), .0055)
+        b.tube([(.108 + o, .169 + .012 * (i % 2), .775 + .012 * (i % 3)), (.140 + o, .172 + .012 * (i % 2), .838 + .012 * (i % 3))], [.013, .007], n=1, flat=(1, 2.2, 1))
+    a, b = N("back", 6, "", "#d8b07a", "#9a6a3a", .0125, bone="cape1"), N("back", 6, "b", P2, P2D, .0085, bone="cape1")   # gourd
+    a.ell((.02, .215, .50), (.120, .110, .120)).ell((-.03, .205, .69), (.078, .074, .078), k=.05).cap((-.048, .20, .75), (-.060, .195, .800), .026, .022, k=.02)
+    b.torus((-.006, .210, .605), .072, .014, (0, -14, 0)).ell((-.063, .194, .815), (.026, .026, .018)).tube([(-.06, .13, .62), (-.10, .0, .725), (0, -.112, .62), (.11, -.03, .50), (.09, .12, .52)], [.012] * 5, n=14)
+    a, b = N("back", 7, h=.0110, bone="cape1"), N("back", 7, "b", P2, P2D, .0085, bone="cape1")   # satchel for the road
+    a.box((0, .165, .57), (.105, .058, .125), .040).ell((0, .165, .685), (.108, .066, .038), k=.02).box((0, .232, .52), (.066, .022, .050), .018, k=.006)
+    b.cap((-.135, .165, .740), (.135, .165, .740), .036)
+    for s in (1, -1):
+        b.tube([(.066 * s, .10, .70), (.080 * s, .0, .755), (.088 * s, -.092, .670), (.105 * s, -.03, .52), (.08 * s, .11, .47)], [.011] * 5, n=12, bone="chest")
+        b.torus((.078 * s, .165, .740), .038, .007, (0, 90, 0))
+    # round the neck
+    a = N("neck", 0, "", "#f0b23a", "#cf7a22", .0105, bone="chest")
+    a.torus((0, -.004, .748), .080, .036, (6, 0, 0), sq=(1.05, 1, .95)).torus((0, .0, .722), .088, .028, (-5, 0, 8), k=.015).tube([(.05, -.085, .735), (.075, -.128, .675), (.072, -.128, .59)], [.028, .032, .036], n=6, flat=(1, 1.9, 1), k=.02)
+    a = N("neck", 2, h=.0110, bone="chest")   # wound high
+    a.torus((0, -.004, .790), .096, .040, (4, 0, 6), sq=(1.06, 1, .95)).torus((0, .0, .750), .100, .040, (-4, 0, -6), sq=(1.05, 1, .95), k=.012).torus((0, .0, .716), .100, .030, (6, 0, 8), k=.012).tube([(-.03, .105, .755), (-.045, .165, .69), (-.050, .185, .560)], [.034, .038, .040], n=7, flat=(1, 1.9, 1), k=.02)
+    N("neck", 3, h=.0065, bone="chest").torus((0, .008, .768), .049, .010)
+    a = N("neck", 4, h=.0080, bone="chest")   # bow
+    for s in (1, -1):
+        a.ell((.044 * s, -.108, .728), (.042, .017, .028), (0, 18 * s, 0)).tube([(.008 * s, -.112, .722), (.028 * s, -.132, .670), (.034 * s, -.134, .620)], [.012, .017, .013], n=6, flat=(1, 1.9, 1), k=.006)
+    a.ell((0, -.116, .727), (.016, .015, .018), k=.003)
+    a = N("neck", 5, h=.0085, bone="chest")   # beads
+    for i in range(15):
+        t = i * TAU / 15
+        x, y = math.sin(t), -math.cos(t)
+        a.ell((x * .098, y * .098 - .008, .735 - .040 * max(0, -y) - .010 * abs(x)), (.021,) * 3, k=.001)
+    a, b = N("neck", 6, "", "#ffd766", "#c8962e", .0050, "shiny", bone="chest"), N("neck", 6, "b", P2, P2D, .0055, "shiny", bone="chest")
+    a.tube([(-.060, .03, .752), (-.058, -.062, .725), (0, -.122, .650), (.058, -.062, .725), (.060, .03, .752)], [.0040] * 5, n=16).torus((0, -.130, .632), .019, .0045, (90, 0, 0))
+    b.ell((0, -.132, .632), (.015, .009, .018))
+    a, b = N("neck", 7, h=.0065, bone="chest"), N("neck", 7, "x", "#ffd766", "#c8962e", .0055, "shiny", bone="chest")   # a bell
+    a.torus((0, .006, .762), .052, .011)
+    b.ell((0, -.066, .742), (.021, .021, .021)).box((0, -.072, .730), (.024, .024, .003), .001, op="s", k=.001)
+    a = N("neck", 8, "", "#fff8ec", "#d8d0c8", .0085, bone="chest")   # ruff
+    a.lathe((0, .0, 0), [(.142, .728), (.150, .748), (.142, .768)], folds=17, amp=.09).cap((0, 0, .70), (0, 0, .80), .046, op="s", k=.01)
+    # tails
+    T = lambda n, l="h", c="#e06a2c", d="#a83c1c", h=.0110, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.tail{n}{l}")) or G[-1]
+    a = T(1)
+    a.tube([(0, .085, .43), (0, .160, .40), (0, .225, .355)], [.034, .052, .066], n=5, bone="tail1").tube([(0, .225, .355), (0, .300, .315), (0, .365, .330)], [.066, .076, .070], n=5, bone="tail2", k=.03).tube([(0, .365, .330), (0, .430, .360), (0, .490, .430)], [.070, .050, .005], n=5, bone="tail3", k=.03)
+    for i in range(8):
+        t = i * TAU / 8
+        a.tube([(math.sin(t) * .045, .30, .325 + math.cos(t) * .045), (math.sin(t) * .080, .37, .335 + math.cos(t) * .078), (math.sin(t) * .062, .435, .365 + math.cos(t) * .060)], [.034, .028, .004], n=4, bone="tail2", k=.014)
+    a = T(2)
+    a.tube([(0, .085, .43), (0, .165, .375), (0, .230, .320)], [.024, .024, .023], n=6, bone="tail1").tube([(0, .230, .320), (0, .310, .295), (0, .380, .330)], [.023, .022, .022], n=6, bone="tail2", k=.02).tube([(0, .380, .330), (0, .435, .400), (.02, .430, .490)], [.022, .022, .012], n=7, bone="tail3", k=.02)
+    a, b = T(3, "s", "#f6c9a0", "#c08a60"), T(3, "", P1, P1D, .0090)
+    a.tube([(0, .080, .43), (0, .170, .345), (0, .250, .265)], [.066, .060, .052], n=6, bone="tail1").tube([(0, .250, .265), (0, .350, .190), (0, .440, .175)], [.052, .044, .034], n=6, bone="tail2", k=.03).tube([(0, .440, .175), (0, .540, .190), (0, .620, .255)], [.034, .024, .005], n=6, bone="tail3", k=.03)
+    for i, (y, z, r, bn) in enumerate([(.125, .455, .040, "tail1"), (.200, .378, .038, "tail1"), (.270, .305, .034, "tail2"), (.345, .245, .030, "tail2"), (.420, .215, .026, "tail3"), (.500, .215, .020, "tail3")]):
+        b.tube([(0, y - .01, z - .035), (0, y + .012, z + r)], [r * .62, .003], n=1, bone=bn, flat=(1.8, 1, 1))
+    a = T(4, "s", "#f6c9a0", "#c08a60", .0090)
+    a.tube([(0, .085, .43), (0, .175, .350), (0, .260, .290)], [.018, .016, .015], n=6, bone="tail1").tube([(0, .260, .290), (.02, .350, .285), (.0, .420, .345)], [.015, .014, .013], n=6, bone="tail2", k=.01).tube([(.0, .420, .345), (-.02, .450, .430), (.0, .480, .500)], [.013, .012, .012], n=6, bone="tail3", k=.01)
+    a.cap((0, .478, .495), (0, .505, .585), .034, .003, bone="tail3", k=.006, flat=(1, 1.8, 1))
+    a, b = T(5), T(5, "x", "#fff4e4", "#e8d8c8")
+    a.tube([(0, .085, .43), (0, .170, .385), (0, .250, .335)], [.032, .062, .086], n=5, bone="tail1").tube([(0, .250, .335), (0, .345, .315), (0, .430, .365)], [.086, .104, .100], n=6, bone="tail2", k=.03).tube([(0, .430, .365), (0, .480, .420), (0, .515, .490)], [.100, .080, .055], n=5, bone="tail3", k=.03)
+    b.tube([(0, .490, .440), (0, .522, .515), (0, .520, .600)], [.074, .056, .004], n=5, bone="tail3")
+    a = T(6)
+    a.tube([(0, .085, .43), (0, .190, .345), (0, .285, .330)], [.028, .027, .026], n=6, bone="tail1").tube([(0, .285, .330), (.03, .380, .370), (.05, .400, .480)], [.026, .025, .024], n=7, bone="tail2", k=.02).tube([(.05, .400, .480), (.04, .360, .570), (-.02, .390, .640)], [.024, .023, .014], n=7, bone="tail3", k=.02)
+    a, b = T(7, "s", "#f6c9a0", "#c08a60"), T(7, "", P1, P1D, .0080)
+    a.tube([(0, .080, .43), (0, .170, .345), (0, .250, .285)], [.060, .052, .040], n=6, bone="tail1").tube([(0, .250, .285), (0, .340, .250), (0, .420, .265)], [.040, .028, .020], n=6, bone="tail2", k=.03)
+    for s in (1, -1):
+        for i in range(4):
+            b.tube([(.004 * s, .400, .262), (.060 * s, .455 + i * .014, .285 + i * .018), ((.130 - i * .024) * s, .500 + i * .032, .315 + i * .036)], [.016, .022, .004], n=6, bone="tail3", k=.010, flat=(1, 1, 1.7))
+    a, b = T(8), T(8, "x", "#fff4e4", "#e8d8c8")   # nine
+    for i in range(9):
+        t = (i - 4) / 4
+        x, z = t * .34, .62 - abs(t) * .20 + .03 * (i % 2)
+        a.tube([(x * .05, .085, .43), (x * .35, .20, .40), (x * .75, .34, .48)], [.022, .040, .056], n=6, bone="tail1", k=.01).tube([(x * .75, .34, .48), (x * 1.05, .41, .56), (x * 1.2, .43, z + .02)], [.056, .058, .044], n=6, bone="tail2", k=.01)
+        b.tube([(x * 1.18, .43, z), (x * 1.32, .42, z + .10)], [.042, .003], n=1, bone="tail2")
+    # wings
+    W = lambda n, l="", c=P1, d=P1D, h=.0100, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.wings{n}{l}")) or G[-1]
+    a, b = W(1, "", "#d8f4ff", "#9ac8ff", .0085, "jelly"), W(1, "b", P2, P2D, .0070)
+    for s, n in SIDES:
+        a.tube([(.03 * s, .10, .65), (.17 * s, .19, .80), (.31 * s, .25, .95)], [.03, .085, .040], n=8, flat=(1, 6.0, 1), bone="wing" + n).tube([(.03 * s, .10, .62), (.15 * s, .18, .53), (.24 * s, .24, .42)], [.025, .062, .030], n=8, flat=(1, 6.0, 1), bone="wing" + n, k=.004)
+        b.tube([(.03 * s, .10, .655), (.15 * s, .175, .860), (.31 * s, .245, .985)], [.009, .007, .003], n=8, bone="wing" + n).tube([(.03 * s, .10, .615), (.16 * s, .175, .500), (.25 * s, .238, .400)], [.008, .006, .003], n=8, bone="wing" + n)
+
+    def webbed(n, k):
+        a, b = W(n, "", P1, P1D, .0085), W(n, "s", "#f6c9a0", "#c08a60", .0085)
+        for s, bn in SIDES:
+            root, knee, tips = np.array([.03 * s, .10, .66]), np.array([.17 * k * s, .19 * k, .66 + .23 * k]), [np.array([(.17 + x) * k * s, (.19 + y) * k, .66 + z * k]) for x, y, z in ((.27, .11, .16), (.29, .12, -.04), (.20, .10, -.20), (.07, .06, -.26))]
+            b.tube([tuple(root), tuple((root + knee) / 2 + A(0, 0, .03)), tuple(knee)], [.018 * k, .015 * k, .015 * k], n=6, bone="wing" + bn).tube([tuple(knee), tuple(knee + A(.004 * s, 0, .05 * k))], [.012 * k, .002], n=1, bone="wing" + bn, k=.005)
+            for t in tips:
+                b.tube([tuple(knee), tuple((knee + t) / 2 + A(.012 * s, .02, .015)), tuple(t)], [.011 * k, .009 * k, .003], n=6, bone="wing" + bn, k=.004)
+            pts = [knee + A(.0, 0, 0)] + tips + [root + A(0, .01, -.10)]
+            for i in range(1, len(pts) - 1):
+                for u in np.linspace(0, 1, 9):
+                    p = pts[i] * (1 - u) + pts[i + 1] * u
+                    sag = .16 * math.sin(u * math.pi)
+                    p = p * (1 - sag) + knee * sag
+                    a.tube([tuple(knee), tuple((knee + p) / 2 + A(0, .012, 0)), tuple(p)], [.006, .012, .010], n=4, bone="wing" + bn, k=.012)
+    webbed(2, .85)
+    webbed(3, 1.35)
+    a, b = W(4, "", "#ffffff", "#d0d4e8", .0095), W(4, "b", P2, P2D, .0095)
+    for s, n in SIDES:
+        for r, (cnt, ln, g) in enumerate(((9, .34, a), (8, .23, a), (6, .13, b))):
+            for i in range(cnt):
+                u = i / (cnt - 1)
+                p = np.array([(.04 + .22 * u) * s, .11 + .09 * u - r * .008, .68 + .19 * math.sin(u * 2.0)])
+                t = math.radians(-84 + 100 * u)
+                d = np.array([math.cos(t) * s, .20, math.sin(t)])
+                g.tube([tuple(p), tuple(p + d * ln * .5), tuple(p + d * ln * (.85 + .3 * u))], [.020, .030, .006], n=5, flat=(1, 2.2, 1), bone="wing" + n, k=.006)
+    return G
+
+
+def hats():
+    from characters import hero_hats
+    G = hero_hats()
+    N = lambda n, l="", c=P1, d=P1D, h=.0110, kind="toon", bone="head": G.append(Group(c, d, h=h, kind=f"{kind}.hat{n}{l}", bone=bone)) or G[-1]
+    hollow = lambda g, z=1.0, r=(.185, .175, .11): g.ell((0, .02, z), r, op="s", k=.02)
+    dome = lambda g, w=.0, z=1.0: g.ell((0, .006, .938), (.197 + w, .186 + w, .194 + w)).box((0, 0, z - .3), (.4, .4, .3), .01, op="s", k=.01)   # room for a head and what grows on it
+    # 7 cloth band with a metal plate
+    a, b = N(7, h=.0085), N(7, "x", "#c8d0dc", "#8a94a8", .0065, "shiny")
+    a.lathe((0, .02, 0), [(.180, 1.000), (.186, 1.022), (.176, 1.048)], sq=(1, .95), wall=.020)
+    for q in (.03, -.03):
+        a.tube([(q * .4, .185, 1.02), (q * 1.8, .240, .99), (q * 3.0, .285, .90 + q)], [.020, .024, .014], n=6, flat=(1, 1.8, 1), k=.01)
+    b.lathe((0, .02, 0), [(.187, .998), (.193, 1.022), (.184, 1.048)], sq=(1, .95), wall=.014).box((0, .20, 1.02), (.3, .27, .2), .004, op="s", k=.004)
+    for x in (-.078, .078):
+        b.ell((x, -.146, 1.024), (.007, .008, .007), k=.002)
+    # 8 hood
+    a = N(8)
+    a.ell((0, .040, .955), (.222, .212, .226)).tube([(0, .12, 1.12), (0, .22, 1.10), (0, .29, 1.00)], [.10, .06, .012], n=6, k=.08).ell((0, -.13, .925), (.168, .20, .190), op="s", k=.03).ell((0, .010, .935), (.190, .180, .188), op="s", k=.01).lathe((0, .01, 0), [(.170, .690), (.150, .760), (.165, .82)], sq=(1, .95), wall=.022, bone="chest", k=.03)
+    # 9 top hat
+    a = N(9)
+    a.lathe((0, .02, 0), [(.255, 1.052), (.258, 1.068), (.178, 1.080), (.160, 1.12), (.158, 1.24), (.172, 1.345), (.165, 1.36)])
+    hollow(a)
+    N(9, "b", P2, P2D, .0090).torus((0, .02, 1.100), .166, .016, sq=(1, 1, 1.5))
+    # 10 beret
+    a = N(10)
+    a.ell((.035, .035, 1.100), (.215, .200, .070), (6, 10, 0)).cap((.045, .035, 1.16), (.050, .035, 1.20), .010, .007, k=.01)
+    hollow(a)
+    N(10, "b", P2, P2D, .0085).torus((0, .025, 1.052), .172, .014, (-4, 0, 0))
+    # 11 horned helm
+    a, b = N(11, h=.0100, kind="shiny"), N(11, "b", "#e8dcc0", "#a89878", .0095)
+    dome(a, .004, 1.000).torus((0, .006, 1.008), .194, .014, sq=(1, .945, 1.2), k=.006).cap((0, -.176, 1.03), (0, -.188, .925), .016, .012, k=.01)
+    for s in (1, -1):
+        b.tube([(.185 * s, .03, 1.055), (.270 * s, .02, 1.085), (.320 * s, .0, 1.180), (.300 * s, -.02, 1.290)], [.045, .040, .028, .003], n=10)
+    # 12 helmet with the visor up
+    a, b = N(12, h=.0100, kind="shiny"), N(12, "b", P2, P2D, .0100)
+    a.ell((0, .015, .950), (.208, .204, .208)).ell((0, .004, .935), (.184, .172, .180), op="s", k=.01).ell((0, -.16, .915), (.135, .14, .110), op="s", k=.02).lathe((0, .01, 0), [(.165, .735), (.140, .775), (.165, .82)], wall=.018, sq=(1, .95), k=.02).ell((0, -.055, 1.105), (.190, .160, .062), (-18, 0, 0), k=.006)
+    for i in range(3):
+        a.box((0, -.215, 1.105 + i * .022), (.10, .04, .004), .002, op="s", k=.002)
+    b.tube([(0, .02, 1.150), (0, .16, 1.200), (0, .27, 1.110), (0, .31, .960)], [.026, .045, .045, .006], n=10, flat=(1.5, 1, 1))
+    # 13 cap
+    a = N(13)
+    dome(a, .0, 1.008).ell((0, -.172, 1.016), (.132, .125, .016), (8, 0, 0), k=.01).ell((0, .006, 1.133), (.014, .014, .010), k=.004)
+    b = N(13, "b", P2, P2D, .0070).ell((0, -.133, 1.072), (.050, .014, .032), (-42, 0, 0))
+    # 14 three corners
+    a, b = N(14), N(14, "b", P2, P2D, .0085)
+    a.lathe((0, .02, 0), [(.180, 1.040), (.172, 1.10), (.150, 1.17), (.02, 1.195)])
+    for i in range(3):
+        t = math.radians(-90 + 120 * i)
+        t2 = math.radians(-90 + 120 * (i + 1))
+        p, q = np.array([math.cos(t) * .315, .02 + math.sin(t) * .30, 1.070]), np.array([math.cos(t2) * .315, .02 + math.sin(t2) * .30, 1.070])
+        m = np.array([math.cos((t + t2) / 2) * .190, .02 + math.sin((t + t2) / 2) * .185, 1.155])
+        a.tube([tuple(p), tuple(m), tuple(q)], [.020, .062, .020], n=12, k=.02, flat=(1, 1, 1))
+        b.tube([tuple(p + A(0, 0, .022)), tuple(m + A(0, 0, .062)), tuple(q + A(0, 0, .022))], [.009, .011, .009], n=12)
+    hollow(a)
+    # 15 bandana
+    a = dome(N(15, h=.0100), -.008, .996)
+    a.ell((0, .186, 1.005), (.028, .024, .024), k=.01)
+    for q in (.035, -.030):
+        a.tube([(q * .3, .188, 1.005), (q * 1.4, .245, .965), (q * 2.2, .275, .885)], [.018, .026, .010], n=6, flat=(1, 1.7, 1), k=.008)
+    b = N(15, "b", P2, P2D, .0075)
+    for i in range(16):
+        t, e = i * 2.4, .42 + .95 * ((i * .73) % 1)
+        b.ell((math.cos(t) * .184 * math.cos(e), .006 + math.sin(t) * .173 * math.cos(e), .938 + .181 * math.sin(e)), (.012, .012, .012), k=.001)
+    # 16 knitted
+    a, b = dome(N(16), .012, 1.020), N(16, "b", P2, P2D, .0100)
+    b.lathe((0, .006, 0), [(.206, .992), (.214, 1.022), (.202, 1.054)], folds=26, amp=.018, sq=(1, .95), wall=.026).ell((0, .006, 1.176), (.046, .046, .046))
+    # 17 turban
+    a, b = N(17), N(17, "x", "#ffd766", "#c8962e", .0060, "shiny")
+    for i in range(6):
+        a.torus((0, .03, 1.045 + i * .022), .176 - i * .018, .038, ((-1) ** i * 9, (-1) ** i * 7, 0), k=.006)
+    a.ell((0, .03, 1.135), (.12, .115, .060), k=.02)
+    hollow(a, .985)
+    b.ell((0, -.180, 1.085), (.020, .012, .026)).torus((0, -.182, 1.085), .024, .006, (90, 0, 0), sq=(1, 1.2, 1))
+    # 18 tiara
+    a, b = N(18, "", "#ffd766", "#c8962e", .0055, "shiny"), N(18, "b", P2, P2D, .0055, "shiny")
+    a.tube([(-.178, .02, 1.035), (-.13, -.115, 1.050), (0, -.172, 1.062), (.13, -.115, 1.050), (.178, .02, 1.035)], [.007] * 5, n=20, k=.003)
+    for i, x in enumerate((-.09, -.045, 0, .045, .09)):
+        y = -.172 + x * x * 5.2
+        hh = (.034, .050, .082, .050, .034)[i]
+        a.tube([(x - .020, y, 1.058), (x, y - .004, 1.062 + hh), (x + .020, y, 1.058)], [.0055, .006, .0055], n=8, k=.003)
+        b.ell((x, y - .006, 1.066 + hh * .30), (.0085, .007, .012), k=.001)
+    # 19 headphones
+    a, b = N(19, h=.0095), N(19, "b", P2, P2D, .0085)
+    a.tube([(math.cos(t) * .205, .02, .945 + math.sin(t) * .225) for t in np.linspace(0, math.pi, 9)], [.015] * 9, n=20, flat=(1, .7, 1))
+    for s in (1, -1):
+        a.cap((.180 * s, .02, .925), (.215 * s, .02, .925), .062, .054)
+        b.ell((.226 * s, .02, .925), (.014, .038, .038)).torus((.180 * s, .02, .925), .048, .018, (0, 90, 0))
+    # 20 cone of straw
+    a = N(20, "", "#d8b878", "#a8884a")
+    a.lathe((0, .02, 0), [(.375, 1.000), (.365, 1.022), (.20, 1.115), (.02, 1.215)], folds=30, amp=.008).lathe((0, .02, 0), [(.355, .96), (.350, 1.000), (.19, 1.092), (.0, 1.17)], op="s", k=.01)
+    b = N(20, "b", P2, P2D, .0075)
+    for s in (1, -1):
+        b.tube([(.185 * s, .0, 1.03), (.172 * s, -.05, .88), (.085 * s, -.115, .775), (0, -.10, .752)], [.0065] * 4, n=10)
+    # 21 officer's
+    a, b, c = N(21), N(21, "b", P2, P2D, .0090), N(21, "x", "#ffd766", "#c8962e", .0060, "shiny")
+    a.lathe((0, .02, 0), [(.178, 1.075), (.200, 1.120), (.232, 1.165), (.225, 1.185), (.10, 1.200), (.01, 1.202)], sq=(1, .97))
+    a.prims[-1].k = .01
+    b.lathe((0, .02, 0), [(.182, 1.030), (.182, 1.082)], wall=.014, sq=(1, .97)).ell((0, -.140, 1.018), (.130, .100, .014), (18, 0, 0), k=.01)
+    hollow(a)
+    c.ell((0, -.182, 1.105), (.020, .010, .022)).cap((-.05, -.172, 1.105), (.05, -.172, 1.105), .0065)
+    # 22 cat's hood
+    a, b = dome(N(22), .012, .965), N(22, "b", P2, P2D, .0080)
+    a.ell((0, .0, .93), (.184, .171, .180), op="s", k=.01).box((0, -.2, .90), (.15, .16, .115), .05, op="s", k=.02)
+    for s in (1, -1):
+        a.tube([(.115 * s, .02, 1.085), (.140 * s, .02, 1.150), (.160 * s, .02, 1.225)], [.060, .044, .006], n=6, flat=(1, 1.5, 1), k=.02)
+        b.ell((.140 * s, -.022, 1.140), (.026, .010, .040), (0, 16 * s, 0)).tube([(.195 * s, .0, .97), (.205 * s, -.02, .87), (.200 * s, -.03, .77)], [.010, .010, .010], n=6).ell((.200 * s, -.03, .752), (.024, .024, .024))
+    return G
+
+
+# ------------------------------------------------------------------ in the hand
+def held():
+    """all of these stand like the staff: grip at the origin, business end up at .7"""
+    st = Group("#9a9a9a", "#666672", h=.008, kind="toon.held")
+    CR = lambda c, r, sd=3: Group("#ffffff", kind="crystal", h=.008).rock(c, r, seed=sd, cuts=12, depth=.62)
+    gold = lambda h=.0065: Group("#ffd766", "#c8962e", h=h, kind="shiny")
+    # 1 broadsword
+    b = Group("#eef4ff", "#a8b8d8", h=.0075, kind="shiny").tube([(.012, 0, .02), (.012, 0, .55), (.012, 0, .74)], [.034, .031, .003], n=10, flat=(1, 3.0, 1)).tube([(.012, -.012, .04), (.012, -.012, .56)], [.006, .004], n=1, op="s", k=.004)
+    g = gold().tube([(-.090, 0, .020), (-.045, 0, -.004), (.012, 0, -.006), (.069, 0, -.004), (.114, 0, .020)], [.014, .013, .018, .013, .014], n=12).ell((.012, 0, -.200), (.020, .020, .020))
+    w = Group("#2f4f9a", "#1a2f6a", h=.007).cap((.012, 0, -.185), (.012, 0, -.01), .0135)
+    _b("held1", [b, g, w, CR((.012, -.014, -.004), (.013, .013, .015))])
+    # 2 curved single edge
+    b = Group("#f0f4ff", "#a8b4d0", h=.0065, kind="shiny").tube([(.012, 0, .02), (.020, 0, .30), (.046, 0, .58), (.072, 0, .74)], [.0165, .0165, .015, .002], n=14, flat=(1, 2.6, 1))
+    g = gold().torus((.012, 0, .008), .026, .0065).ell((.012, 0, -.205), (.014, .012, .012))
+    w = Group("#2a2438", "#16121f", h=.0062).cap((.012, 0, -.20), (.012, 0, .0), .0125)
+    for i in range(7):
+        w.ell((.012, 0, -.18 + i * .026), (.0150, .0150, .006), col="#e8e0d0", k=.002)
+    _b("held2", [b, g, w, CR((.012, 0, -.215), (.012, .012, .014))])
+    # 3 mage's long staff
+    w = Group("#b8483a", "#7a2420", h=.0085).tube([(.012, 0, -.62), (.012, 0, .0), (.012, 0, .52)], [.013, .014, .015], n=6)
+    g = gold(.007).tube([(.012, 0, .50), (.075, 0, .555), (.100, 0, .650), (.055, 0, .745), (-.010, 0, .765)], [.015, .017, .017, .014, .003], n=16).tube([(.012, 0, .50), (-.045, 0, .550), (-.068, 0, .620)], [.014, .013, .003], n=9, k=.01).torus((.012, 0, .47), .019, .007).torus((.012, 0, .43), .017, .005).ell((.012, 0, -.63), (.018, .018, .03))
+    _b("held3", [w, g, CR((.016, 0, .655), (.040, .040, .046))])
+    # 4 wand
+    w = Group("#6a4028", "#3a2018", h=.0055).tube([(.012, 0, -.10), (.012, 0, .10), (.016, 0, .34)], [.0125, .0105, .0055], n=8)
+    g = gold(.0055).torus((.012, 0, .02), .014, .005).torus((.012, 0, -.085), .014, .005)
+    _b("held4", [w, g, CR((.016, 0, .355), (.012, .012, .022))])
+    # 9 the stage kind: black, white at both ends
+    w = Group("#1c1822", "#0e0c14", h=.0055, kind="shiny").cap((.012, 0, -.10), (.012, 0, .30), .0115, .0105)
+    t = Group("#fffdf6", "#d8d4e0", h=.0050).cap((.012, 0, .30), (.012, 0, .37), .0118, .0112).cap((.012, 0, -.15), (.012, 0, -.10), .0122, .0120)
+    _b("held9", [w, t, gold(.0050).torus((.012, 0, .298), .0125, .0035).torus((.012, 0, -.100), .013, .0035)])
+    # 5 scythe
+    w = Group("#4a3a50", "#2a2030", h=.0085).tube([(0, 0, -.62), (.02, 0, -.1), (-.005, 0, .35), (.012, 0, .70)], [.015, .016, .016, .017], n=12)
+    b = Group("#e8f0ff", "#8a9ac0", h=.0080, kind="shiny").tube([(.0, 0, .69), (-.14, 0, .735), (-.30, 0, .660), (-.39, 0, .500)], [.034, .040, .030, .003], n=14, flat=(1, 3.2, 1))
+    _b("held5", [w, b, gold().torus((.012, 0, .64), .021, .007).torus((.012, 0, .72), .019, .007), CR((.014, 0, .755), (.018, .018, .032))])
+    # 6 spear
+    w = Group("#7a3a30", "#4a2020", h=.0080).tube([(.012, 0, -.66), (.012, 0, .54)], [.0135, .0135], n=1)
+    b = Group("#eef4ff", "#a8b8d8", h=.0070, kind="shiny").tube([(.012, 0, .54), (.012, 0, .615), (.012, 0, .80)], [.014, .034, .002], n=8, flat=(1, 2.4, 1))
+    t = Group("#c8303a", "#8a1a2a", h=.0070)
+    for i in range(6):
+        a = i * TAU / 6
+        t.tube([(.012, 0, .535), (.012 + math.cos(a) * .026, math.sin(a) * .026, .505), (.012 + math.cos(a) * .034, math.sin(a) * .034, .435)], [.012, .013, .003], n=5)
+    _b("held6", [w, b, t, gold().torus((.012, 0, .545), .017, .006), CR((.012, 0, .62), (.011, .017, .018))])
+    # 7 slab of a sword
+    b = Group("#8a90a4", "#3a3e50", h=.0110, kind="shiny").tube([(.012, 0, .04), (.012, 0, .72)], [.085, .085], n=1, flat=(1, 4.4, 1)).cap((.012, 0, .72), (.040, 0, .86), .080, .006, flat=(1, 4.4, 1), k=.01).ell((.012, -.05, .62), (.018, .1, .018), op="s", k=.004)
+    w = Group("#4a3a34", "#2a201c", h=.0080).cap((.012, 0, -.26), (.012, 0, .02), .017)
+    _b("held7", [b, w, Group("#5a5e70", h=.008, kind="shiny").cap((-.085, 0, .025), (.109, 0, .025), .018).ell((.012, 0, -.27), .024), CR((.012, -.020, .10), (.018, .014, .022))])
+
+
+def _b(name, G):
+    reset()
+    for g in G:
+        g.tris = 1500
+    build(name, G)
+
+
+DRAWERS = dict(wear=tops, back=backs, hats=hats, held=held)
+CAP = dict(wear=3000, back=2600, hats=2600, held=1500)

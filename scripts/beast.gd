@@ -581,7 +581,7 @@ func _m_laser(p: Vector3, _r) -> void:
 		n.queue_free()
 	var m := _ray(o, e, .42, "light", .34)
 	G.fx.tween_mat(m.material_override, "power", 3.4, 0.0, .34)
-	Sfx.at("beam", o, 4, .8)
+	Sfx.at("ray", o, 4, 1.2)
 	G.fx.boom(e, 2.6, "light", "fire")
 	G.fx.shake(.4, e)
 	_T().crater(e, 1.8, .9)

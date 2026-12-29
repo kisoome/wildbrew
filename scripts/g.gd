@@ -140,6 +140,23 @@ func save() -> void:
 		f.store_string(JSON.stringify(d))
 
 
+## looks you have put by
+func wardrobe() -> Array:
+	if FileAccess.file_exists("user://wardrobe.json"):
+		var l = JSON.parse_string(FileAccess.get_file_as_string("user://wardrobe.json"))
+		if l is Array:
+			return l
+	return []
+
+
+func keep_wardrobe(l: Array) -> void:
+	if test or shot:
+		return
+	var f := FileAccess.open("user://wardrobe.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(l))
+
+
 func save_look() -> void:
 	if test or shot:
 		return
@@ -342,10 +359,11 @@ func kind_mat(kind: String) -> Material:
 		"glow": m = shader_mat("toon", {"emit": 1.7, "pulse": .22, "rim": 0.0})
 		"crystal": m = shader_mat("crystal")
 		"jelly": m = shader_mat("crystal", {"jelly": 1.0, "emit": .22, "spec_amt": 1.6})
+		"goo": m = shader_mat("toon", {"spec_amt": 1.6, "spec_pow": 16.0, "rim": 1.0, "emit": .12})
 		"leaf": m = shader_mat("leaf")
-		"leafcore": m = shader_mat("toon", {"rim": 0.0})
+		"leafcore", "paint": m = shader_mat("toon", {"rim": 0.0})
 		_: m = shader_mat("toon")
-	if kind not in ["leaf", "leafcore", "glow"]:
+	if kind not in ["leaf", "leafcore", "glow", "paint"]:
 		m.next_pass = outline()
 	mats[kind] = m
 	return m

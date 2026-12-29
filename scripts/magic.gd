@@ -18,7 +18,7 @@ func nearest(p: Vector3, r: float, team := 0, skip := []):
 	var b = null
 	var bd := r
 	for c in crowd():
-		if c.dead or skip.has(c):
+		if c.dead or skip.has(c) or c.kind == "player" and c.hidden():      # what nobody can see, nothing can follow
 			continue
 		if c.team != team:
 			# a friend is only chased by clever spells once the two of you are really fighting
@@ -31,6 +31,16 @@ func nearest(p: Vector3, r: float, team := 0, skip := []):
 			bd = d
 			b = c
 	return b
+
+
+## the things that circle somebody invisible would give them away
+func _unseen(n: Node3D) -> void:
+	if not ghost:
+		return
+	n.visible = not own.hidden()
+	var tr = n.get_meta("tr", null)
+	if is_instance_valid(tr) and tr is Node3D:
+		tr.visible = n.visible
 
 
 func foes(p: Vector3, r: float) -> Array:
@@ -504,9 +514,7 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 	beam["t"] = G.now
 	beam["seen"] = Time.get_ticks_msec()
 	G.fx.light(aim, D.EL[s2.el].mid, 8, 3, .12)
-	if G.now > beam.snd:
-		beam.snd = G.now + 1.0
-		Sfx.at("beam", from, -6, .8 + hash(s2.el) % 5 * .1)
+	Sfx.hum("%d_beam" % get_instance_id(), "beam", -4, .8 + hash(s2.el) % 5 * .1, from)
 	if tick:
 		G.fx.burst(aim, s2.el, 6, 6, .26, .4)
 		beam.w += 1
@@ -662,7 +670,7 @@ func _orbit(s: Dictionary, k: float, me: Node3D = null) -> void:
 		var b := body(s.el, s.el2, .32 * s.size)
 		add_child(b)
 		o.n.append(b)
-		G.fx.trail(b, s.el, .26 * s.size, 14, .3)
+		b.set_meta("tr", G.fx.trail(b, s.el, .26 * s.size, 14, .3))
 	orbits.append(o)
 
 
@@ -674,7 +682,7 @@ func _pet(s: Dictionary, k: float, me: Node3D = null) -> void:
 		var w := SphereMesh.new(); w.radius = .10; w.height = .24
 		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(.08, .04, .14)
 		G.fx.mi(w, m, Vector3(e * .17, .08, -.40) * s.size, b)
-	G.fx.trail(b, s.el, .3, 16, .4)
+	b.set_meta("tr", G.fx.trail(b, s.el, .3, 16, .4))
 	pets.append({"n": b, "s": s, "k": k, "end": G.now + 24, "cd": .6, "a": randf() * TAU, "v": Vector3.ZERO})
 	if pets.size() > 8:
 		var o: Dictionary = pets.pop_front()
@@ -821,6 +829,7 @@ func _process(dt: float) -> void:
 			o.me = own
 		var op: Vector3 = o.me.global_position
 		for i in o.n.size():
+			_unseen(o.n[i])
 			var a = G.now * 3.4 + i * TAU / o.n.size()
 			var rr := 2.3 * lerpf(1.0, o.s.size, .6)
 			o.n[i].global_position = o.n[i].global_position.lerp(op + Vector3(cos(a) * rr, 1.0 + sin(G.now * 2 + i) * .35, sin(a) * rr), .5)
@@ -836,6 +845,7 @@ func _process(dt: float) -> void:
 	orbits = orbits.filter(func(o): return o.end > G.now)
 	for q in pets:
 		q.a += dt * 1.3
+		_unseen(q.n)
 		var want := pp + Vector3(cos(q.a) * 1.7, 2.1 + sin(q.a * 2) * .3, sin(q.a) * 1.7)
 		q.n.global_position = q.n.global_position.lerp(want, minf(1, dt * 4))
 		var c = nearest(q.n.global_position, 20)

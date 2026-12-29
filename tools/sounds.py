@@ -691,7 +691,159 @@ def fight():
     s.done("music_fight", .24, 1.6, .6)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds"]:
+def beams():
+    """what a big spell does while it gathers, and when it goes: that one dies away by itself"""
+    d = 3.0; t = T(d)
+    wob = 1 + .35 * np.sin(TAU * 7 * t)
+    x = sum(a * np.sin(TAU * f * t + .8 * np.sin(TAU * f * .5 * t + p)) for f, a, p in ((110, 1., 0), (165, .55, 1), (220.7, .45, 2), (331, .22, 3), (442, .14, 4)))
+    x = x * wob * .5 + air(d, 1500, 1500, .4, .3) * (.35 + .25 * np.sin(TAU * 14 * t)) + noise(d, 40, 160) * 1.6
+    save("charge", looped(x, 2.4), .46, loop=True)
+    d = 4.2; t = T(d)
+    hold = np.exp(-np.maximum(t - .35, 0) * 1.5)
+    x = air(d, 700, 190, .7, .3) * 1.5 * hold + noise(d, None, 130) * 5.0 * hold * drift(d, 10, .6, 1.1) + noise(d, 900, 5200) * 1.1 * np.exp(-t * 6)
+    x += np.sin(TAU * np.cumsum(150 + 1500 * np.exp(-t * 8)) / R) * np.exp(-t * 3.6) * .8 + add(Z(d), blast(1.6, 1.1), 0, .7)
+    save("ray", room(np.tanh(x * .8) * np.minimum(1, t / .003), 2.6, .3, 3000), .8, 1.6)
+    vary("whoosh", 3, lambda: (air(.55, 260, 1300 * rng.uniform(.8, 1.2), .6, .3) + noise(.55, None, 200) * .5) * np.sin(np.pi * T(.55) / .55) ** 1.6, .5, fade=.08)
+    def bells():
+        o = Z(2.6)
+        for k, (f, at) in enumerate(((1046.5, 0), (1568, .07), (2093, .15))):
+            add(o, struck(f * np.array([1, 2.01, 2.76, 4.07, 5.43]), [1, .35, .3, .12, .06], [.9, .5, .35, .2, .1], 2.4, .002), at, .8 - .15 * k)
+        return room(o, 1.8, .3)
+    vary("chime", 2, bells, .42, fade=.5)
+    def shards():
+        o = Z(1.3)
+        add(o, noise(.12, 2500, 9000) * np.exp(-T(.12) * 40) * 2.2, 0)
+        for i in range(26):
+            f = rng.uniform(2300, 7600)
+            add(o, struck(f * np.array([1, 1.71, 2.4]), [1, .5, .3], [.07, .05, .03], .4), rng.random() ** 2 * .75, rng.uniform(.15, .6))
+        return room(o, .9, .2)
+    vary("glass", 2, shards, .5, fade=.2)
+
+
+def shows():
+    """moves everybody knows by ear. All of it made here from scratch, after the way they sound"""
+    def zip_():      # two fingers, a flutter, and gone
+        d = .55; t = T(d)
+        f = 620 + 4600 * np.exp(-t * 17)
+        x = sum(np.sin(TAU * np.cumsum(f * m) / R + p) * v for m, v, p in ((1, 1, 0), (1.503, .5, 1), (2.02, .3, 2)))
+        x = x * np.exp(-t * 9) * (.55 + .45 * np.sin(TAU * 46 * t))
+        y = x + air(d, 5200, 900, .5, .2) * np.exp(-t * 13) * 1.3
+        add(y, y[::-1][-int(.10 * R):] * 0 + air(.10, 900, 4200, .5) * (T(.10) / .10) ** 2, 0, .8)
+        return room(y * np.minimum(1, t / .004), .7, .2, 5200)
+    save("zip", zip_(), .56, .10)
+    d = 3.0; t = T(d)
+    beat = .55 + .45 * np.abs(np.sin(np.pi * 8.5 * t)) ** .7
+    x = (air(d, 330, 330, .8, .35) * 1.2 + noise(d, 50, 210) * 2.4 + air(d, 2600, 2600, .4, .3) * .30) * beat + crackle(d, 24, 1500, 7000) * .25
+    save("aura", looped(x, 2.4), .42, loop=True)
+    def burst():     # it all comes up at once
+        d = 2.6; t = T(d)
+        up = air(d, 260, 2100, .7, .2) * bump(d, .32, 2.2) * 1.6 + noise(d, 40, 180) * 3.2 * bump(d, .34, 1.5)
+        add(up, blast(1.9, 1.3), .30, .9)
+        tone = sum(np.sin(TAU * np.cumsum((170 + 620 * np.minimum(1, t / .34)) * m) / R) * v for m, v in ((1, .5), (1.5, .35), (2.01, .2)))
+        return room(np.tanh((up + tone * bump(d, .34, 2)) * .8), 1.8, .25)
+    save("burst", burst(), .8, .4)
+    d = 1.6; t = T(d)
+    x = sum(np.sin(TAU * f * t + p) * v for f, v, p in ((1180, 1, 0), (1763, .6, 1), (2411, .45, 2), (3307, .3, 3), (4290, .15, 4)))
+    x = x * (.35 + .65 * np.abs(np.sin(np.pi * 24 * t))) * .5 + air(d, 4200, 4200, .35, .1) * (.5 + .5 * np.sin(TAU * 24 * t))
+    save("disc", looped(x, 1.25), .34, loop=True)
+    d = 1.9; t = T(d)
+    x = air(d, 640, 640, .45, .15) * (.45 + .55 * np.sin(TAU * 11 * t) ** 2) * 1.3 + air(d, 1700, 1700, .3, .2) * (.4 + .6 * np.sin(TAU * 11 * t + 1) ** 2) * .8 + noise(d, 70, 260) * 1.4
+    save("swirl", looped(x, 1.454), .42, loop=True)
+    d = 1.9; t = T(d)
+    vib = np.cumsum(1 + .012 * np.sin(TAU * 13 * t)) / R
+    x = sum(np.sin(TAU * f * vib + p) * v for f, v, p in ((1420, .9, 0), (2131, .8, 1), (2840, .5, 4), (3555, .45, 2), (4890, .25, 3))) * (.7 + .3 * np.sin(TAU * 22 * t)) * .34
+    x = x + air(d, 3100, 3100, .4, .2) * .9 + air(d, 520, 520, .5, .3) * .8 * (.5 + .5 * np.sin(TAU * 13 * t))
+    save("screech", looped(x, 1.5), .34, loop=True)
+    def birds():     # a thousand of them, all electric
+        d = 1.9
+        o = crackle(d, 300, 1800, 9000) * 1.3
+        for i in range(150):
+            k = rng.uniform(.018, .045); t = T(k)
+            f0 = rng.uniform(2300, 5200)
+            add(o, np.sin(TAU * np.cumsum(f0 * (1 + rng.uniform(-.35, .6) * t / k)) / R) * np.sin(np.pi * t / k) ** 1.5, rng.random() * (d - k - .01), rng.uniform(.12, .5))
+        return o + noise(d, 90, 240) * drift(d, 30, 0, 1) * 1.5
+    save("birds", looped(birds(), 1.5), .42, loop=True)
+    def pop():       # a puff of smoke, and somebody is standing in it
+        d = .7; t = T(d)
+        x = noise(d, 140, 1500) * np.exp(-t * 11) * 3 + noise(d, 1500, 6000) * np.exp(-t * 26) * 1.4 + np.sin(TAU * np.cumsum(90 + 210 * np.exp(-t * 30)) / R) * np.exp(-t * 17) * 1.4
+        return room(np.tanh(x) * np.minimum(1, t / .002), .6, .18)
+    vary("pop", 3, pop, .6, fade=.1)
+    def stretch():   # rubber, pulled hard and let go
+        d = .62; t = T(d)
+        f = 92 + 330 * (t / d) ** 1.4 + 9 * np.sin(TAU * 31 * t)
+        p = np.cumsum(f) / R
+        x = sum(np.sin(TAU * p * k) / k ** 1.1 for k in range(1, 9)) * (.6 + .4 * np.sin(TAU * 57 * t)) * bump(d, .30)
+        x = filt(x, 160, 2100, 2) + air(d, 380, 1300, .6) * bump(d, .34) * .9
+        return add(x, noise(.06, 500, 5000) * np.exp(-T(.06) * 90) * 2, .50)
+    vary("stretch", 3, stretch, .5, fade=.06)
+    def slap():      # one clap, in a very large hall
+        x = Z(.5)
+        for at, v in ((0, 1), (.007, .7), (.013, .5)): add(x, noise(.12, 650, 3600) * np.exp(-T(.12) * 62) * 3, at, v)
+        add(x, noise(.2, 120, 500) * np.exp(-T(.2) * 30) * 1.6, 0)
+        return room(np.concatenate([x, Z(1.2)]), 2.0, .34, 5000)
+    save("slap", slap(), .8, .3)
+    def shing():     # a blade that rings after it has passed
+        d = 1.9; t = T(d)
+        x = air(d, 1300, 6500, .5, .1) * bump(d, .07, 2) * 1.8
+        for f, a, k in ((2870, .5, .42), (4121, .42, .34), (5333, .32, .26), (6907, .2, .18), (8210, .1, .1)):
+            x += np.sin(TAU * f * t + 2.2 * np.exp(-t * 20)) * a * np.exp(-t / k) * np.minimum(1, t / .02)
+        return room(x, 1.5, .25, 6000)
+    vary("shing", 2, shing, .5, fade=.3)
+    def haki():      # nobody touched them
+        d = 2.8; t = T(d)
+        x = np.sin(TAU * np.cumsum(34 + 60 * np.exp(-t * 6)) / R) * np.exp(-t * 1.7) * 1.6 * (1 + .5 * np.sin(TAU * 12 * t))
+        x += noise(d, 45, 230) * np.exp(-t * 2) * 3 + crackle(d, 90, 1200, 7000, when=lambda: rng.random() ** 2 * .7) * .9 * np.exp(-t * 1.2)
+        x += air(d, 2600, 140, .5, .2) * np.exp(-t * 4) * 1.2
+        return room(np.tanh(x) * np.minimum(1, t / .004), 2.4, .3, 3000)
+    save("haki", haki(), .8, .5)
+    def crackle_hit():   # space itself, for a moment, does not hold
+        d = 2.0; t = T(d)
+        x = np.sin(TAU * np.cumsum(48 + 260 * np.exp(-t * 16)) / R) * np.exp(-t * 3.2) * 2
+        x = np.tanh(x * 2.2) + noise(d, 900, 9000) * np.exp(-t * 30) * 2.4 + noise(d, 60, 380) * np.exp(-t * 5) * 3
+        return room(np.tanh(x + crackle(d, 130, 1500, 9000, when=lambda: rng.random() ** 2.5) * 2.0) * np.minimum(1, t / .001), 1.6, .25, 5000)
+    save("blackcrack", crackle_hit(), .85, .4)
+    def suck():      # everything goes to one point
+        x = room(np.concatenate([blast(1.5, 1.0), Z(.1)]), 1.4, .4)
+        x = np.atleast_2d(x)[0][:int(1.6 * R)][::-1].copy()
+        t = T(1.6)[:len(x)]
+        x = x + air(1.6, 240, 2600, .5, .1)[:len(x)] * (t / 1.6) ** 3 * .8
+        return x * np.minimum(1, t / .08)
+    save("suck", suck(), .62, .05)
+    AAH = [(700, 110, 1.), (1150, 130, .6), (2700, 200, .22)]
+    def choir(notes, d):
+        t = T(d)
+        o = Z(d)
+        for n in notes:
+            for q in range(3):
+                o += unit(glottal(d, midi(n) * (1 + .004 * np.sin(TAU * rng.uniform(4.5, 5.6) * t + rng.random() * 6) + rng.uniform(-.004, .004)), AAH, .10)) * .5
+        return o * np.minimum(1, t / .55) * np.minimum(1, (d - t) / 1.3) ** 1.5
+    save("choir", room(choir((50, 57, 62, 66, 69), 3.6), 2.8, .4, 3600), .5, .6)
+    def domain():    # a bell under the floor, and voices that should not be there
+        d = 4.0; t = T(d)
+        x = struck([55, 82.7, 131, 187, 263, 402], [1.4, .9, .8, .5, .3, .15], [2.0, 1.6, 1.2, .8, .5, .3], d, .01) * 1.5
+        x += choir((38, 39, 45), d) * .55 + noise(d, None, 95) * 3.4 * np.exp(-t * 1.0)
+        return room(np.tanh(x * .8), 3.2, .4, 2600)
+    save("domain", domain(), .75, .8)
+    def flap():
+        o = Z(1.5)
+        for i, at in enumerate((0, .42, .86)): add(o, (air(.42, 520, 150, .7, .2) + noise(.42, None, 170) * 1.6) * bump(.42, .10, 1.4), at, 1 - .2 * i)
+        return o
+    vary("wings", 2, flap, .6, fade=.1)
+    def howl():
+        d = 2.2; t = T(d)
+        f = 250 + 260 * np.minimum(1, t / .38) ** .7 - 150 * np.maximum(0, (t - 1.25) / .95) ** 1.4 + 5 * np.sin(TAU * 5.5 * t)
+        x = unit(glottal(d, f, [(520, 120, 1.), (980, 160, .45), (2300, 260, .10)], .10)) * np.minimum(1, t / .12) * np.minimum(1, (d - t) / .7)
+        return room(x, 2.6, .42, 3000)
+    vary("howl", 2, howl, .55, fade=.4)
+    def inflate():   # cheeks full, blowing into a thumb
+        d = .5; t = T(d)
+        f = 130 + 170 * t / d
+        x = filt(sum(np.sin(TAU * np.cumsum(f) / R * k) / k for k in range(1, 8)) * (.5 + .5 * np.sin(TAU * 38 * t)), 200, 1500, 2) * .7 + air(d, 900, 2300, .5, .1) * 1.2
+        return x * bump(d, .34, .8)
+    vary("inflate", 2, inflate, .45, fade=.05)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

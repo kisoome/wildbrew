@@ -81,7 +81,7 @@ func _build() -> void:
 	G.terrain.setup()
 	_lap("terrain")
 	G.magic = _node("magic", "Magic")
-	legends = _node("zenith", "Legends")
+	legends = _node("crews", "Legends")
 	G.magic.mag = G.magic
 	G.magic.legs = legends
 	legends.mag = G.magic
@@ -836,6 +836,9 @@ func use_text() -> String:
 
 
 func use() -> void:
+	if G.player.steed.on():
+		G.player.steed.off()
+		return
 	var u := _near_use()
 	if u.is_empty():
 		return
@@ -927,6 +930,8 @@ func _input(e: InputEvent) -> void:
 		return
 	if G.ui.typing and not e is InputEventMouseMotion:
 		return
+	if e is InputEventKey and o == "sandbox" and get_viewport().gui_get_focus_owner() is LineEdit and e.physical_keycode != KEY_ESCAPE:   # looking for a spell by name
+		return
 	if e is InputEventMouseMotion and o == "" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		G.player.look(e)
 	elif e is InputEventMouseButton and e.pressed and o == "" and not G.player.dead:
@@ -970,6 +975,9 @@ func _input(e: InputEvent) -> void:
 						G.player.psel = posmod(G.player.psel + 1, G.potions.size())
 						G.ui.toast(G.potions[G.player.psel].spell.name, Color("ffe07a"))
 				KEY_E: use()
+				KEY_F: G.player.kin.use(0)
+				KEY_V: G.player.kin.use(1)
+				KEY_G: G.player.kin.use(2)
 				KEY_H: G.ui.hud.visible = not G.ui.hud.visible
 				KEY_N:
 					if G.sandbox: G.ui.sb_random()

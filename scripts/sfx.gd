@@ -43,7 +43,7 @@ func _ready() -> void:
 		p.bus = "Sounds"
 		add_child(p)
 		pool.append(p)
-	for i in 10:
+	for i in 24:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Sounds"
 		add_child(p)
@@ -90,10 +90,15 @@ func _take(n: String) -> AudioStream:
 
 
 func at(n: String, pos: Vector3, v := 0.0, pitch := 1.0) -> void:
+	if heard != null:
+		heard.append(n)
 	if not lib.has(n) or Time.get_ticks_msec() - last.get(n, -99) < 45:
 		return
 	last[n] = Time.get_ticks_msec()
-	i3 = (i3 + 1) % pool.size()
+	for k in pool.size():
+		i3 = (i3 + 1) % pool.size()
+		if not pool[i3].playing:
+			break
 	var p: AudioStreamPlayer3D = pool[i3]
 	p.stream = _take(n)
 	p.global_position = pos
@@ -108,15 +113,61 @@ func stream(n: String):
 
 
 func ui(n: String, v := 0.0, pitch := 1.0) -> void:
+	if heard != null:
+		heard.append(n)
 	if not lib.has(n) or Time.get_ticks_msec() - last.get("ui" + n, -99) < 30:
 		return
 	last["ui" + n] = Time.get_ticks_msec()
-	i2 = (i2 + 1) % pool2.size()
+	for k in pool2.size():       # one that has finished, so that nothing long is cut off by something short
+		i2 = (i2 + 1) % pool2.size()
+		if not pool2[i2].playing:
+			break
 	var p: AudioStreamPlayer = pool2[i2]
 	p.stream = _take(n)
 	p.volume_db = minf(v, 4.0)
 	p.pitch_scale = maxf(.2, pitch * randf_range(.98, 1.02))
 	p.play()
+
+
+var heard = null         # only for checks: every sound that was asked for
+var hums := {}           # sounds that last as long as somebody keeps asking for them: key -> [player, when, how loud]
+
+
+## call it every frame. It swells when it starts, and dies away by itself soon after the last call
+func hum(key: String, n: String, v := 0.0, pitch := 1.0, pos = null) -> void:
+	if heard != null:
+		heard.append(n)
+	if not lib.has(n):
+		return
+	if not hums.has(key):
+		var p: Node = AudioStreamPlayer.new() if pos == null else AudioStreamPlayer3D.new()
+		p.stream = stream(n)
+		p.bus = "Sounds"
+		p.volume_db = -34
+		if pos != null:
+			p.unit_size = 13.0
+			p.max_distance = 260.0
+		add_child(p)
+		if pos != null:
+			p.global_position = pos
+		p.play(randf() * 1.2)
+		hums[key] = [p, 0, v]
+	var h: Array = hums[key]
+	h[1] = Time.get_ticks_msec()
+	h[2] = minf(v, 4.0)
+	h[0].pitch_scale = maxf(.2, pitch)
+	if pos != null:
+		h[0].global_position = pos
+
+
+func _hums(dt: float) -> void:
+	for key in hums.keys():
+		var h: Array = hums[key]
+		var on: bool = Time.get_ticks_msec() - h[1] < 140
+		h[0].volume_db = move_toward(h[0].volume_db, h[2] if on else -60.0, dt * (220.0 if on else 75.0))
+		if h[0].volume_db < -52 and not on:
+			h[0].queue_free()
+			hums.erase(key)
 
 
 func play_music(n: String) -> void:
@@ -145,6 +196,7 @@ func nature(goal: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
+	_hums(dt)
 	for b in beds:
 		var p: AudioStreamPlayer = beds[b]
 		var g: float = bed_goal[b]

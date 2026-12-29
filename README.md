@@ -18,7 +18,8 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | Right mouse | Staff swing, restores mana |
 | 1 to 8, wheel | Pick a spell |
 | Q / R | Drink potion / next potion |
-| E | Pick, catch, talk, trade, open |
+| E | Pick, catch, talk, trade, open, get off your mount |
+| F, V, G | What your kind can do |
 | C | Cauldron |
 | Tab or B | Spell book |
 | M or J | Map and journal (click a place you have found to travel there) |
@@ -48,21 +49,32 @@ Four traders move around the land and show up as green marks on the compass when
 - **Captain Pomme** flies a balloon, and sells potions and rides to places you have not found.
 - **Hush** sets up a stall somewhere different each night, and also buys ingredients.
 
-The Wardrobe, on the title and pause screens, changes how you look. Pause also has separate volumes for sounds, music and nature.
+### Who you are
+
+The Wardrobe, on the title screen, makes your character: hair, eyes, mouths, face marks, masks, hats, tops, trousers, belts, shoes, gloves, capes, wings, tails, wands (or bare hands), colours and build. Every part has its own little picture. Keep up to eight outfits. Once a game has started you stay who you are until you are back at the title screen.
+
+You also choose what kind of person you are. Each kind looks different and has its own gifts, with one to three powers on F, V and G.
+
+- **Werewolves** turn at night, whether they like it or not.
+- **Vampires** drink from others, turn into a bat, throw lances of blood, and do not mend in sunlight.
+- **Skeletons** leave their bones behind when beaten and go on as a wisp. A wisp is weak and cannot cast, but if it gets back to the bones, which are marked on screen, it stands up again.
+- **Everyone else:** humans, elves, dragonborn, merfolk, stonekin, slimes, dryads, catfolk, oni, fairies, celestials and fox spirits. The Wardrobe says what each can do.
+
+Pause has separate volumes for sounds, music and nature.
 
 ## Crafting
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 61 legendary spells, in any order.
+Some trios make one of 117 legendary spells, in any order. Four of them call something to ride: a dragon, a wolf, a toad or a cloud.
 
 ## Sandbox
 
-Choose Sandbox on the title screen. Everything is unlocked and mana is free. The Rules at the top of the workbench switch damage, infinite mana, cooldowns, friendly fire and monsters on or off, and set health and how hard duels hit. `Preset: duel` sets up a fair fight; `Preset: free play` puts it back.
+Choose Sandbox on the title screen. Everything is unlocked and mana is free. The rules in the workbench switch damage, infinite mana, cooldowns, friendly fire and monsters on or off, and set health and how hard duels hit. `Preset: duel` sets up a fair fight; `Preset: free play` puts it back.
 
 | Key | Action |
 | --- | --- |
-| X | Workbench: pick any element, fusion, shape, twists or legendary, spawn enemies, reset the land |
+| X | Workbench: every legendary from A to Z, by magic or by story, with a search box; mix your own; rules, enemies, reset the land |
 | N | Random spell |
 | [ and ] | Step backward or forward through every spell |
 
@@ -103,6 +115,6 @@ Spells, ingredients and progress are saved. Damage to the land is not: the world
 
 ## Checks
 
-Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends2`, `new0` to `new6`, `live0` to `live4`. Each is independent.
+Run Godot with `--headless --path . -- --selftest part=base`. Other parts: `misc`, `forms0` to `forms3`, `legends0` to `legends6`, `new0` to `new6`, `live0` to `live4`. Each is independent.
 
-For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. `crowd`, `match` and `loop` want three and two guests (add `n=2` to the host). Other pairs: `saga`, `sandbox`, `legends0` to `legends5`.
+For two players, start `part=neth_story port=24700` and `part=netc_story port=24700` side by side. `crowd`, `match` and `loop` want three and two guests (add `n=2` to the host). Other pairs: `saga`, `sandbox`, `folk`, `newer`, `legends0` to `legends5`.

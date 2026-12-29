@@ -154,6 +154,8 @@ func _draw_compass() -> void:
 			_mark_on(h.global_position, Color("ff6ad0"))
 	if G.duel.phase != "wilds":   # out there you have to find each other
 		for id in G.net.pals:
+			if G.net.pals[id].node.hidden():
+				continue
 			var F: Vector3 = G.net.pals[id].node.global_position
 			_mark_on(F, call("colour", id), "%s  %d m" % [G.net.pals[id].name, int(F.distance_to(P))], true)
 	if G.duel.on:
@@ -337,7 +339,12 @@ func btn(t: String, cb: Callable, sz := 17) -> Button:
 	return b
 
 
+var mirror_ok := false      # only for taking pictures of it
+
+
 func show_panel(n: String) -> void:
+	if n == "style" and G.main.playing and not mirror_ok:      # who you are is settled before you set out
+		return
 	var was := open
 	mdl_view = null
 	super(n)
@@ -637,6 +644,8 @@ func _draw_map(o: Control) -> void:
 			o.draw_arc(q, 14 + sin(time * 3) * 2, 0, TAU, 32, Color("8af0ff") if i == 0 else Color("a8a0d8"), 3, true)
 	if G.duel.phase != "wilds":
 		for id in G.net.pals:
+			if G.net.pals[id].node.hidden():
+				continue
 			var fq := _on_map(G.net.pals[id].node.global_position)
 			o.draw_circle(fq, 11, Color(.08, .03, .14))
 			o.draw_circle(fq, 8, call("colour", id))
@@ -659,87 +668,8 @@ func _draw_map(o: Control) -> void:
 
 
 # ------------------------------------------------------------ wardrobe
-func _style() -> void:
-	var v := frame("The mirror", Vector2(1080, 700))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 26)
-	v.add_child(h)
-	var svc := SubViewportContainer.new()
-	svc.custom_minimum_size = Vector2(400, 610)
-	svc.stretch = true
-	var sv := SubViewport.new()
-	sv.own_world_3d = true
-	sv.transparent_bg = true
-	sv.msaa_3d = Viewport.MSAA_4X
-	svc.add_child(sv)
-	h.add_child(svc)
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(.16, .10, .27)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(.62, .6, .8)
-	e.ambient_light_energy = .7
-	env.environment = e
-	sv.add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-.7, .55, 0)
-	sun.light_energy = 1.1
-	sun.light_color = Color(1, .95, .85)
-	sv.add_child(sun)
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, .98, 3.35)
-	cam.rotation.x = -.06
-	cam.fov = 32
-	sv.add_child(cam)
-	mdl_view = G.model("hero")
-	sv.add_child(mdl_view)
-	LOOK.apply(mdl_view, G.look)
-	_stand(mdl_view)
-	svc.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			dragging = ev.pressed
-			hold_spin = 3.0
-		elif ev is InputEventMouseMotion and dragging:
-			spin += ev.relative.x * .012)
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(600, 610)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	h.add_child(sc)
-	var rv := VBoxContainer.new()
-	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rv.add_theme_constant_override("separation", 7)
-	sc.add_child(rv)
-	_pick(rv, "Hat", "hat", LOOK.HATS if G.net.won > 0 or LOOK.full(G.look).hat == 6 else LOOK.HATS.slice(0, 6))
-	_swatch(rv, "hatc", LOOK.CLOTH)
-	_pick(rv, "Hair", "hair", LOOK.HAIRS)
-	_swatch(rv, "hairc", LOOK.HAIR)
-	_pick(rv, "Beard", "beard", LOOK.BEARDS)
-	_pick(rv, "Spectacles", "specs", ["None", "Round"])
-	rv.add_child(lab("Skin", 15, Color("ffe07a")))
-	_swatch(rv, "skin", LOOK.SKIN)
-	rv.add_child(lab("Eyes", 15, Color("ffe07a")))
-	_swatch(rv, "eye", LOOK.EYE)
-	rv.add_child(lab("Robe", 15, Color("ffe07a")))
-	_swatch(rv, "robe", LOOK.CLOTH)
-	rv.add_child(lab("Cape", 15, Color("ffe07a")))
-	_swatch(rv, "cape", LOOK.CLOTH)
-	rv.add_child(lab("Scarf", 15, Color("ffe07a")))
-	_swatch(rv, "scarf", LOOK.CLOTH)
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 10)
-	bh.add_child(btn("Surprise me", func():
-		G.look = LOOK.shuffle()
-		_restyle(), 18))
-	bh.add_child(btn("As I was", func():
-		G.look = {}
-		_restyle(), 18))
-	var ok_ := btn("  That's me  ", func():
-		if G.main.playing: close()
-		else: show_panel("title"), 18)
-	ok_.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 14, 9))
-	bh.add_child(ok_)
-	rv.add_child(bh)
+func _style() -> void:   # (mirror.gd)
+	pass
 
 
 ## arms down, one hand up: nobody models in a T-pose
@@ -752,16 +682,7 @@ func _stand(m: Node3D) -> void:
 
 
 func _restyle() -> void:
-	G.save_look()
-	G.player.restyle()
-	hold_spin = 1.0
-	var s := 0
-	if panel and open == "style":
-		s = panel.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical
-	show_panel("style")
-	await get_tree().process_frame
-	if panel and open == "style":
-		panel.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical = s
+	pass
 
 
 func _set_look(k: String, i: int) -> void:
@@ -769,38 +690,6 @@ func _set_look(k: String, i: int) -> void:
 	l[k] = i
 	G.look = l
 	_restyle()
-
-
-func _pick(v: VBoxContainer, title: String, key: String, opts: Array) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
-	var t := lab(title, 15, Color("ffe07a"))
-	t.custom_minimum_size.x = 82
-	h.add_child(t)
-	var f := HFlowContainer.new()
-	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	f.add_theme_constant_override("h_separation", 5); f.add_theme_constant_override("v_separation", 5)
-	h.add_child(f)
-	for i in opts.size():
-		var b := btn(opts[i], _set_look.bind(key, i), 14)
-		b.toggle_mode = true
-		b.button_pressed = LOOK.full(G.look)[key] == i
-		f.add_child(b)
-	v.add_child(h)
-
-
-func _swatch(v: VBoxContainer, key: String, cols: Array) -> void:
-	var f := HFlowContainer.new()
-	f.add_theme_constant_override("h_separation", 6)
-	for i in cols.size():
-		var b := btn("", _set_look.bind(key, i))
-		b.custom_minimum_size = Vector2(38, 38)
-		var on: bool = LOOK.full(G.look)[key] == i
-		var c := Color(cols[i])
-		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, box(c, Color.WHITE if on else (LINE if st == "hover" else c.darkened(.45)), 4 if on else 3, 19, 0))
-		f.add_child(b)
-	v.add_child(f)
 
 
 # ------------------------------------------------------------ title and pause
@@ -838,7 +727,7 @@ func _title() -> void:
 func _pause() -> void:
 	super()
 	var v: Control = panel.get_child(1).get_child(0)
-	for q in [["Map and journal   M", "map"], ["Wardrobe", "style"]]:
+	for q in [["Map and journal   M", "map"]]:
 		var b := btn(q[0], func(): show_panel(q[1]), 20)
 		v.add_child(b)
 		v.move_child(b, 2)

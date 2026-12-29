@@ -443,31 +443,32 @@ func dock(p: Vector3, f: Vector3, L: float) -> void:
 ## rows of seats all the way round, an arcade on top and four gates. Only there while a duel is on
 func colosseum(c: Vector3) -> void:
 	var col := Color(1.10, .99, .82)
-	var N := 24
+	var N := 36
+	const R0 := 50.0         # from the middle to the first row
 	for s in N:
 		var mid := (s + .5) * TAU / N
-		var foot := c + Vector3(cos(mid), 0, sin(mid)) * 36.0
+		var foot := c + Vector3(cos(mid), 0, sin(mid)) * (R0 + 5.0)
 		var b := _new(Vector3(foot.x, c.y, foot.z), "wall", 60)
 		b["n"] = list.size() - 1
 		var at_ := func(a: float, r: float, y: float) -> Transform3D:
 			var d := Vector3(cos(a), 0, sin(a))
 			return Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), c + d * r + Vector3(0, y, 0))
-		if s % 6 == 0:   # a gate
-			arch((at_.call(mid, 33.0, -.2) as Transform3D).origin, atan2(cos(mid), sin(mid)), 5.6, 4.6, col, 2.4, b)
+		if s % 9 == 0:   # a gate
+			arch((at_.call(mid, R0 + 2.4, -.2) as Transform3D).origin, atan2(cos(mid), sin(mid)), 5.8, 6.0, col, 2.6, b)
 			for e in [-1, 1]:
-				for k in 4:
-					_st(b, at_.call(mid + e * .118, 33.0, .7 + k * 1.5) , Vector3(1.9, 1.5, 2.6), col, _vary(s + k))
+				for k in 6:
+					_st(b, at_.call(mid + e * .0755, R0 + 2.4, .7 + k * 1.5) , Vector3(1.6, 1.5, 2.8), col, _vary(s + k))
 		else:
-			for t in 4:
-				var r := 31.4 + t * 2.5
-				var n := 4
+			for t in 5:
+				var r := R0 + t * 2.5
+				var n := 3
 				var wide := TAU * (r + 1.2) / N / n
 				for k in n:
 					for y in t + 2:
 						_st(b, at_.call((s + (k + .5) / n) * TAU / N, r, -.75 + y * 1.5), Vector3(wide, 1.5, 2.5), col, _vary(s * 7 + k * 3 + y + t * 5))
 			for k in 2:
 				var a := (s + .25 + k * .5) * TAU / N
-				arch((at_.call(a, 39.0, 6.6) as Transform3D).origin, atan2(cos(a), sin(a)), TAU * 39.0 / N / 2 - 1.12, 2.6, col, 1.2, b)
+				arch((at_.call(a, R0 + 10.1, 8.1) as Transform3D).origin, atan2(cos(a), sin(a)), TAU * (R0 + 10.1) / N / 2 - 1.12, 3.2, col, 1.2, b)
 		_finish(b, 700.0)
 
 

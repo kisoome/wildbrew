@@ -5,7 +5,7 @@ extends Node
 ## Your own bag, book and level are put away for as long as it lasts. The host keeps the clock.
 const RULES := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": true, "hp": 2.0, "duel": 1.0}
 const KEEP := ["bag", "known", "book", "found", "bar", "potions", "gold", "level", "xp", "points", "stats", "hearts", "hints", "quests", "tally", "tut", "seen_ing", "done", "seals", "places", "sandbox", "rules", "rules_set"]
-const WALL := 46.0       # nobody leaves the ring further than this
+const WALL := 72.0       # nobody leaves the ring further than this
 var on := false
 var phase := ""          # wilds, ready, fight, pause, prize, over
 var left := 0.0          # seconds to the next one
@@ -150,7 +150,7 @@ func _middle(n: int) -> Array:
 
 
 func _good(p: Vector3) -> bool:
-	return p.y > 1.2 and absf(p.x) < 960 and absf(p.z) < 960 and G.terrain.normal(p.x, p.z).y > .82 and not G.world.in_lava(p) and p.distance_to(ring()) > 75.0 and G.world.push_out(p, .8).distance_to(p) < .1
+	return p.y > 1.2 and absf(p.x) < 960 and absf(p.z) < 960 and G.terrain.normal(p.x, p.z).y > .82 and not G.world.in_lava(p) and p.distance_to(ring()) > 100.0 and G.world.push_out(p, .8).distance_to(p) < .1
 
 
 func _place(c: Vector3, a: float, r: float) -> Vector3:
@@ -218,6 +218,7 @@ func _start(a: Array) -> void:
 				c.queue_free()
 		G.main.saga.up.clear()
 	n0 = G.world.B.list.size()
+	G.terrain.plaza(ring(), 65.0, 77.0)
 	G.world.B.colosseum(ring())
 	_stands()
 	_next(["next", a[2], a[3], a[4], 1])
@@ -276,8 +277,8 @@ func _next(a: Array) -> void:
 
 ## no trees between the seats
 func _stands() -> void:
-	for e in G.world.near(ring(), 46.0):
-		if e.on and Vector2(e.p.x - ring().x, e.p.z - ring().z).length() > 29.0:
+	for e in G.world.near(ring(), 80.0):
+		if e.on and Vector2(e.p.x - ring().x, e.p.z - ring().z).length() > 26.0:
 			G.world.vanish_(e)
 
 
@@ -378,7 +379,7 @@ func seat(id: int) -> Vector3:
 	var l: Array = homes.keys()
 	l.sort()
 	var a := maxi(0, l.find(id)) * TAU / maxi(1, l.size()) + round_ * .8
-	return G.terrain.at(ring() + Vector3(cos(a), 0, sin(a)) * 12.0)
+	return G.terrain.at(ring() + Vector3(cos(a), 0, sin(a)) * 19.0)
 
 
 func _stand(p: Vector3) -> void:
@@ -402,14 +403,14 @@ func _quiet() -> void:
 	_pets()
 	if host():
 		for c in G.creatures.duplicate():
-			if c.kind != "player" and c.global_position.distance_to(ring()) < 95.0:
+			if c.kind != "player" and c.global_position.distance_to(ring()) < 115.0:
 				G.creatures.erase(c)
 				c.queue_free()
 
 
 func _cheer() -> void:
 	for i in 10:
-		var p: Vector3 = ring() + G.disc(20) + Vector3(0, randf_range(12, 22), 0)
+		var p: Vector3 = ring() + G.disc(36) + Vector3(0, randf_range(12, 22), 0)
 		var el: String = ["light", "fire", "arcane", "nature", "water"][i % 5]
 		G.fx.burst(p, el, 60, 12, .35, 1.4)
 		G.fx.light(p, D.EL[el].mid, 25, 6, .4)
@@ -485,6 +486,7 @@ func home(done: bool) -> void:
 		return
 	on = false
 	phase = ""
+	G.terrain.unplaza()
 	_clear_things()
 	for k in KEEP:
 		G.set(k, kept[k])

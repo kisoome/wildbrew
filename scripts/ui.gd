@@ -41,7 +41,7 @@ var ban_tw: Tween
 var loots := {}
 var stock := []
 var stock_day := -1
-var sb := {"el": "fire", "el2": "", "form": "bolt", "tw": "homing", "tw2": "", "pot": false, "n": 0}
+var sb := {"el": "fire", "el2": "", "form": "bolt", "tw": "homing", "tw2": "", "pot": false, "n": 0, "tab": "Legendary", "by": "name", "at": 0, "find": ""}
 var pots_shown := []
 const BG := Color(.115, .07, .20, .965)
 const LINE := Color("e8b84a")
@@ -333,9 +333,9 @@ func _process(dt: float) -> void:
 	for e in p.buffs:
 		if p.has_buff(e):
 			bs.append("%s %ds" % [D.BUFF[e][0], int(p.buffs[e] - G.now)])
-	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix"]:
+	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix", "wolf", "golden"]:
 		if p.has_state(e):
-			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward"}[e], int(p.states[e] - G.now)])
+			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward", "wolf": "The wolf is out", "golden": "Golden"}[e], int(p.states[e] - G.now)])
 	shb.text = "\n".join(PackedStringArray(bs))
 	for i in 8:
 		var ic = bar_i[i]
@@ -741,7 +741,10 @@ func _book() -> void:
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8)
 			c.add_child(g)
-			for id in D.LEG:
+			var ids := legends_by_name()
+			if not (G.sandbox or G.duel.on):
+				ids = ids.filter(func(i): return G.found.has("L" + i)) + ids.filter(func(i): return G.hints.has(i) and not G.found.has("L" + i)) + ids.filter(func(i): return not G.hints.has(i) and not G.found.has("L" + i))
+			for id in ids:
 				var L: Array = D.LEG[id]
 				var got: bool = G.found.has("L" + id) or G.sandbox or G.duel.on
 				var hn: bool = G.hints.has(id)
@@ -794,7 +797,7 @@ func _book() -> void:
 				c.add_child(h)
 			c.add_child(lab("\nFoes defeated %d     Brews %d     Herbs gathered %d     Biggest hit %d     Hearts cleansed %d / 4" % [G.tally.kills, G.tally.crafted, G.tally.picked, G.tally.best, G.hearts.size()], 16, Color("b8a8d8")))
 		_:
-			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
+			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nWhat your kind can do  F, V and G (choose your kind in the Wardrobe, on the title screen)     Get off whatever you ride  E\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.add_child(l)
 
@@ -957,15 +960,30 @@ func _rules(v: VBoxContainer) -> void:
 func _sandbox() -> void:
 	var v := frame("Sandbox workbench", Vector2(640, 850), 0.0, false)
 	v.add_theme_constant_override("separation", 5)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	v.add_child(tabs)
+	for q in ["Legendary", "Mix your own", "World and rules"]:
+		var b := btn(q, func(): sb.tab = q; sb.at = 0; show_panel("sandbox"), 17)
+		b.toggle_mode = true
+		b.button_pressed = sb.tab == q
+		tabs.add_child(b)
+	var cur: Dictionary = G.potions[0].spell if sb.pot and G.potions.size() > 0 else (G.bar[G.player.sel] if G.bar[G.player.sel] != null else {})
+	if sb.tab == "Legendary":
+		_sb_legends(v, cur)
+		return
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(620, 780)
+	sc.custom_minimum_size = Vector2(620, 740)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
+	_sb_keep(sc)
 	v = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
-	_rules(v)
-	var cur: Dictionary = G.potions[0].spell if sb.pot and G.potions.size() > 0 else (G.bar[G.player.sel] if G.bar[G.player.sel] != null else {})
+	if sb.tab == "World and rules":
+		_rules(v)
+		_sb_world(v)
+		return
 	if cur.size() > 0:
 		var h := HBoxContainer.new()
 		h.add_child(ICON.new(cur, 58))
@@ -999,19 +1017,109 @@ func _sandbox() -> void:
 	_chips(v, "Shape", "form", f)
 	_chips(v, "Twist", "tw", w)
 	_chips(v, "Second twist", "tw2", w, true)
-	v.add_child(lab("Legendary spells", 15, Color("ffb13a")))
-	var fl := HFlowContainer.new()
-	fl.add_theme_constant_override("h_separation", 5); fl.add_theme_constant_override("v_separation", 5)
-	v.add_child(fl)
-	for id in D.LEG:
-		var b := btn(D.LEG[id][0], func():
+
+
+func _sb_keep(sc: ScrollContainer) -> void:   # picking something does not send you back to the top
+	var at_: int = sb.at
+	(func():
+		if is_instance_valid(sc):
+			sc.scroll_vertical = at_).call_deferred()
+	sc.get_v_scroll_bar().value_changed.connect(func(x: float): sb.at = int(x))
+
+
+## every legendary spell there is, by its name
+func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	v.add_child(h)
+	var f := LineEdit.new()
+	f.placeholder_text = "Find a spell"
+	f.text = sb.find
+	f.clear_button_enabled = true
+	f.custom_minimum_size = Vector2(270, 38)
+	f.add_theme_font_size_override("font_size", 17)
+	h.add_child(f)
+	for q in [["name", "A to Z"], ["el", "By magic"], ["saga", "By story"]]:
+		var b := btn(q[1], func(): sb.by = q[0]; sb.at = 0; show_panel("sandbox"), 15)
+		b.toggle_mode = true
+		b.button_pressed = sb.by == q[0]
+		h.add_child(b)
+	var told := lab(cur.desc if cur.size() > 0 else "Point at a spell to read about it.", 13, Color("d0c4e8"))
+	told.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	told.custom_minimum_size = Vector2(610, 56)
+	var name_ := lab("On key %d:  %s" % [G.player.sel + 1, cur.name if cur.size() > 0 else "nothing yet"], 17, Color("ffcf6a"), true)
+	v.add_child(name_)
+	v.add_child(told)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(620, 625)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var l := VBoxContainer.new()
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_constant_override("separation", 3)
+	sc.add_child(l)
+	var ids := legends_by_name()
+	if sb.by == "el":
+		var E := D.EL.keys()
+		ids.sort_custom(func(a, b): return E.find(D.LEG[a][4]) < E.find(D.LEG[b][4]) or D.LEG[a][4] == D.LEG[b][4] and D.LEG[a][0].naturalnocasecmp_to(D.LEG[b][0]) < 0)
+	elif sb.by == "saga":
+		var S := D.SAGA.keys()
+		ids.sort_custom(func(a, b): return S.find(D.saga(a)) < S.find(D.saga(b)) or D.saga(a) == D.saga(b) and D.LEG[a][0].naturalnocasecmp_to(D.LEG[b][0]) < 0)
+	var heads := []      # [heading, its grid, [[button, what it is called]]]
+	var last := ""
+	for id in ids:
+		var L: Array = D.LEG[id]
+		var k: String = L[0].left(1).to_upper() if sb.by == "name" else D.saga(id) if sb.by == "saga" else D.EL[L[4]].n
+		if k != last:
+			last = k
+			var hd := lab(k, 20, Color("ffb13a") if sb.by != "el" else D.EL[L[4]].mid.lightened(.25), true)
+			l.add_child(hd)
+			var g := GridContainer.new()
+			g.columns = 2
+			g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 4)
+			l.add_child(g)
+			heads.append([hd, g, []])
+		var b := btn("            " + L[0], func():
 			G.bar[G.player.sel] = D.leg_spell(id)
 			G.player.cds.clear()
 			sb.pot = false
-			show_panel("sandbox"), 13)
-		b.add_theme_color_override("font_color", Color("ffcf7a"))
-		b.tooltip_text = D.LEG[id][5]
-		fl.add_child(b)
+			sb.find = f.text
+			show_panel("sandbox"), 15)
+		b.custom_minimum_size = Vector2(296, 38)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.toggle_mode = true
+		b.button_pressed = cur.get("leg", "") == id
+		b.add_theme_color_override("font_color", Color("ffe6b8"))
+		b.mouse_entered.connect(func(): told.text = L[5])
+		var ic: Control = ICON.new(D.leg_spell(id), 32)
+		ic.position = Vector2(8, 3)
+		b.add_child(ic)
+		ic.size = Vector2(32, 32)
+		heads[-1][1].add_child(b)
+		heads[-1][2].append([b, (L[0] + " " + L[5] + " " + D.EL[L[4]].n + " " + D.saga(id)).to_lower()])
+	var sift := func(t: String):
+		var w := t.strip_edges().to_lower()
+		for q in heads:
+			var any := false
+			for z in q[2]:
+				z[0].visible = w == "" or w in z[1]
+				any = any or z[0].visible
+			q[0].visible = any
+			q[1].visible = any
+	f.text_changed.connect(func(t: String): sb.find = t; sift.call(t))
+	f.text_submitted.connect(func(_t): f.release_focus())
+	sift.call(sb.find)
+	_sb_keep(sc)
+
+
+func legends_by_name() -> Array:
+	var ids: Array = D.LEG.keys()
+	ids.sort_custom(func(a, b): return D.LEG[a][0].naturalnocasecmp_to(D.LEG[b][0]) < 0)
+	return ids
+
+
+func _sb_world(v: VBoxContainer) -> void:
 	v.add_child(lab("World", 15, Color("8af0b0")))
 	var fw := HFlowContainer.new()
 	fw.add_theme_constant_override("h_separation", 5); fw.add_theme_constant_override("v_separation", 5)

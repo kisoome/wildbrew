@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 9
+const VER := 10
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
@@ -13,7 +13,7 @@ const OPS := [
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -323,7 +323,7 @@ func _make_pal(id: int, n: String, look) -> void:
 	node.looks = look if look is Dictionary else {}
 	q["node"] = node
 	q["gmag"] = load("res://scripts/magic.gd").new()
-	q["gleg"] = load("res://scripts/zenith.gd").new()
+	q["gleg"] = load("res://scripts/crews.gd").new()
 	for z in [q.gmag, q.gleg]:
 		z.ghost = true
 		z.actor = node
@@ -657,6 +657,11 @@ func _on_cast(a: Array) -> void:
 		if a[2].distance_to(G.player.mid()) < 5.0:
 			aim_t = clock
 		q.node.replay(q.spells[a[0]], a[1], a[2], int(a[3]), str(a[4]))
+
+
+func _on_kin(a: Array) -> void:
+	if a.size() > 1 and a[0] is String and a[1] is Vector3:
+		pals[from].node.kin.heard(a)
 
 
 func _on_swing(_a: Array) -> void:

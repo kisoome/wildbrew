@@ -60,19 +60,7 @@ def hero(name="hero", cap=7000):
         lash.tube([(.031 * s, -.153, .950), (.068 * s, -.153, .968), (.107 * s, -.126, .943)], [.003, .0065, .003], n=6)
         brow.tube([(.034 * s, -.158, .982), (.07 * s, -.152, .999), (.108 * s, -.126, .985)], [.006, .0095, .004], n=6)
     G += [white, iris, pup, glint, lash, brow]
-    hair = Group("#e06a2c", "#a83c1c", h=.0105, bone="head", kind="toon.hair0")
-    hair.ell((0, .03, .965), (.182, .165, .165)).ell((0, -.1, .92), (.15, .09, .125), op="s", k=.02)
-    rng = random.Random(4)
-    for i in range(9):
-        a = math.radians(-68 + i * 17)
-        x, y = math.sin(a) * .165, -math.cos(a) * .150
-        ln = .075 + .03 * math.sin(i * 2.1)
-        hair.tube([(x * .75, y * .72, 1.06), (x * 1.04, y * 1.10, 1.02), (x * 1.10 + .022 * math.sin(i * 1.7), y * 1.13, 1.02 - ln)], [.035, .030, .004], n=6, k=.012)
-    for i in range(13):
-        a = math.radians(62 + i * 19.6)
-        x, y = math.sin(a) * .165, -math.cos(a) * .155
-        ln = .19 + .05 * math.sin(i * 2.7)
-        hair.tube([(x * .9, y * .85, 1.0), (x * 1.12, y * 1.15, .92), (x * 1.18, y * 1.25, 1.0 - ln), (x * 1.42, y * 1.5, .985 - ln * 1.15)], [.045, .046, .034, .004], n=7, k=.014)
+    hair = hero_hair()
     G.append(hair)
     robe = Group("#2f8f8a", "#1b5a66", h=.0125, grad=(.26, .72), kind="toon.robe")
     robe.lathe((0, 0, 0), [(.205, .255), (.19, .30), (.155, .40), (.112, .50)], folds=9, amp=.09, sq=(1, .88), bone="hips")
@@ -121,24 +109,52 @@ def hero(name="hero", cap=7000):
         cuff.torus((.071 * s, 0, .172), .046, .017, bone="shin" + n)
         cuff.box((.077 * s, -.040, .009), (.052, .092, .010), .009, (0, 0, 3 * s), bone="foot" + n, col="#3a2418")
     G += [legs, boots, cuff]
+    G += hero_hat()
+    G += wardrobe()
+    for g in G:
+        g.tris = cap
+    _full(name, G, B)
+
+
+def hero_hair():
+    hair = Group("#e06a2c", "#a83c1c", h=.0105, bone="head", kind="toon.hair0")
+    hair.ell((0, .03, .965), (.182, .165, .165)).ell((0, -.1, .92), (.15, .09, .125), op="s", k=.02)
+    rng = random.Random(4)
+    for i in range(9):
+        a = math.radians(-68 + i * 17)
+        x, y = math.sin(a) * .165, -math.cos(a) * .150
+        ln = .075 + .03 * math.sin(i * 2.1)
+        hair.tube([(x * .75, y * .72, 1.06), (x * 1.04, y * 1.10, 1.02), (x * 1.10 + .022 * math.sin(i * 1.7), y * 1.13, 1.02 - ln)], [.035, .030, .004], n=6, k=.012)
+    for i in range(13):
+        a = math.radians(62 + i * 19.6)
+        x, y = math.sin(a) * .165, -math.cos(a) * .155
+        ln = .19 + .05 * math.sin(i * 2.7)
+        hair.tube([(x * .9, y * .85, 1.0), (x * 1.12, y * 1.15, .92), (x * 1.18, y * 1.25, 1.0 - ln), (x * 1.42, y * 1.5, .985 - ln * 1.15)], [.045, .046, .034, .004], n=7, k=.014)
+    return hair
+
+
+def hero_hat():
     hat = Group("#7a429c", "#4e2a72", h=.0125, bone="hat1", kind="toon.hat0")
     hat.lathe((0, .02, 0), [(.33, 1.035), (.325, 1.055), (.25, 1.075), (.18, 1.095), (.172, 1.13), (.15, 1.2), (.12, 1.27)], folds=5, amp=.07, e=(0, 0, 0), sq=(1, 1), phase=.6, bone="head")
     hat.tube([(0, .03, 1.21), (.005, .055, 1.32), (.02, .12, 1.42)], [.128, .096, .066], n=6, bone="hat2", k=.05)
     hat.tube([(.02, .12, 1.42), (.045, .22, 1.455), (.075, .315, 1.395), (.085, .335, 1.33)], [.066, .044, .024, .012], n=8, bone="hat3", k=.04)
     hat.ell((0, .02, 1.0), (.185, .175, .11), op="s", k=.02, bone="head")
-    G.append(hat)
     band = Group("#f2c14e", h=.0095, bone="head", kind="toon.hat0x").torus((0, .022, 1.122), .172, .017)
-    G.append(band)
     star = Group("#fff08a", "#ffb52e", kind="glow.hat0y", h=.007)
     star.ell((.086, .337, 1.300), (.028, .028, .028), bone="hat3")
     for i in range(5):
         a = math.radians(90 + 72 * i)
         star.cap((0, -.170, 1.128), (math.cos(a) * .036, -.170, 1.128 + math.sin(a) * .036), .013, .004, bone="head", k=.012)
-    G.append(star)
-    G += wardrobe()
-    for g in G:
-        g.tris = cap
-    _full(name, G, B)
+    return [hat, band, star]
+
+
+def hero_hats():
+    """hats 0 to 4 for the game's wardrobe"""
+    G = hero_hat() + [g for g in wardrobe() if ".hat" in g.kind]
+    for g in G:   # the last letter says how it is coloured
+        k, n = g.kind.split(".")
+        g.kind = k + "." + {"hat0x": "hat0b", "hat0y": "hat0x", "hat1x": "hat1x", "hat2x": "hat2b", "hat3g": "hat3x", "hat4x": "hat4b"}.get(n, n)
+    return G
 
 
 def wardrobe():

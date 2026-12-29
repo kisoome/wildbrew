@@ -92,6 +92,10 @@ var fall_v := 0.0
 var ghost := false
 var lost := 0.0          # just forgot what it was chasing
 var scared := 0.0
+const DRAKE := preload("res://scripts/drake.gd")
+var drake
+var drake_t := 0.0
+var drake_dt := 0.0
 var perch := 0.0         # birds: how high they are flying now
 var prop := []           # woken things: [what it was, size]
 var post := Vector3.ZERO # village wizards: where they stand
@@ -1279,7 +1283,11 @@ func _pose(p: float, go: float, w: float, sp: float) -> void:
 			b("legL", sin(p * 1.6) * .8 * go); b("legR", -sin(p * 1.6) * .8 * go)
 			mdl.position.y = absf(sin(p * 1.6)) * .06 * go
 		"dragon":
-			dragon_pose(self, t, w, ats)
+			if drake == null:
+				drake = DRAKE.new(mdl)
+			drake_dt = clampf(t - drake_t, 0.0, .1)
+			drake_t = t
+			drake.pose(drake_dt, rotation.y, Vector2(vel.x, vel.z).length(), vel.y, false, w, ats)
 
 
 func _act_pose(_dt: float) -> void:
@@ -1340,16 +1348,6 @@ func _quad(p: float, go: float, w: float, sp: float) -> void:
 	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + ats * .5 + (.35 * run if kind != "deer" else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - ats * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
 	b("tail", sin(t * 2.2 + phase) * .1 - .4 * run, sin(t * 3 + phase) * .3 * (1 - run)); b("earL", 0, 0, sin(t * 1.9 + phase) * .15 - .3 * run); b("earR", 0, 0, sin(t * 2.3 + phase) * .15 + .3 * run)
 	mdl.position.y = absf(sin(q)) * .16 * run
-
-
-func dragon_pose(o, tt: float, w: float, a: float) -> void:
-	var fl := sin(tt * 3.4)
-	b("wingL", 0, 0, .55 * fl + .1); b("wingR", 0, 0, -.55 * fl - .1); b("tipL", 0, 0, .55 * sin(tt * 3.4 - .9)); b("tipR", 0, 0, -.55 * sin(tt * 3.4 - .9))
-	b("neck1", -.1 + sin(tt * 1.7) * .1 - w * .4 + a * .3); b("neck2", .15 + sin(tt * 1.7 - .6) * .12 - w * .3 + a * .3); b("head", .2 + w * .3, sin(tt * .9) * .15); b("jaw", .08 + (w + a) * .55)
-	b("tail1", sin(tt * 1.6) * .10, cos(tt * 1.2) * .18); b("tail2", sin(tt * 1.6 - .7) * .15, cos(tt * 1.2 - .7) * .25); b("tail3", sin(tt * 1.6 - 1.4) * .2, cos(tt * 1.2 - 1.4) * .3)
-	for n in ["flegL", "flegR", "legL", "legR"]:
-		b(n, .55 if n.begins_with("f") else .75)
-	mdl.position.y = -fl * .35
 
 
 # ------------------------------------------------------------ on the friend's computer: it goes where the host says

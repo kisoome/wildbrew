@@ -175,6 +175,8 @@ class Group:
     def eval(s, p):
         d = np.full(p.shape[:-1], 1e3, np.float32)
         for q in s.prims:
+            if q.op == "p":   # only paint
+                continue
             pad = .15 * max(1, float((q.hi - q.lo).max()))
             v = q.fn(p)
             if q.op == "u":
@@ -267,6 +269,11 @@ def mesh_group(g, bones):
             w = np.clip(.5 + (base - dd) / (g.h * 1.2), 0, 1)[:, None]
             C = C * (1 - w) + p.col * w
             base = np.minimum(base, dd)
+    for p in g.prims:   # paint: colour on the surface, no shape of its own
+        if p.op == "p":
+            w = np.clip(-p.fn(v) / p.k, 0, 1)[:, None]
+            w = w * w * (3 - 2 * w)
+            C = C * (1 - w) + p.col * w
     W = None
     if bones:
         W = np.zeros((len(v), len(bones)), np.float32)
@@ -278,6 +285,17 @@ def mesh_group(g, bones):
         W[W < .05] = 0
         W[W.sum(1) == 0, 0] = 1
         W /= W.sum(1, keepdims=True)
+        if getattr(g, "skirt", None):   # cloth that hangs from the hips goes along with the legs under it
+            hp = W[:, bones.index("hips")].copy()
+            z, x = v[:, 2], v[:, 0]
+            sm = lambda t: (lambda q: q * q * (3 - 2 * q))(np.clip(t, 0, 1))
+            s = hp * .85 * sm((.44 - z) / .20)
+            low = .40 * sm((.23 - z) / .12)
+            side = sm(x / .20 + .5)
+            W[:, bones.index("hips")] -= s
+            for q, n in ((side, g.skirt[0]), (1 - side, g.skirt[1])):
+                W[:, bones.index("leg" + n)] += s * q * (1 - low)
+                W[:, bones.index("shin" + n)] += s * q * low
     return v, f, C, W
 
 

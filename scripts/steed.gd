@@ -1,0 +1,522 @@
+extends Node3D
+## What you are sitting on. One of these hangs on every player; the state "ride_<kind>" says what it is, so friends see it too.
+## Your own feet stay where the animal's feet are: only the picture of you goes up to the saddle.
+const DRAKE := preload("res://scripts/drake.gd")
+## model, size, saddle height, how fast it goes, and flat out, how high it jumps, health, how far back the camera goes
+const KIND := {
+	"dragon": ["dragon", 1.75, 3.55, 19.0, 40.0, 14.0, 360.0, 12.0],
+	"wolf": ["wolf", 2.35, 2.05, 13.0, 24.0, 15.0, 150.0, 4.0],
+	"toad": ["frog", 13.0, 2.75, 8.0, 12.0, 23.0, 260.0, 8.0],
+	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5]}
+var own
+var k := ""
+var n: Node3D            # the animal
+var pose_: Variant       # what moves it
+var dy := 0.0            # which way it faces
+var bank := 0.0
+var tilt := 0.0
+var born := 0.0
+var pool := 0.0          # what it can take for you
+var breath := 0.0        # what is left in its chest
+var puff := 0.0
+var t := 0.0
+var step := 0.0
+var was_air := false
+var sq := 0.0
+var hue := ""            # which of your colours the dragon came in
+var rising := false      # going up, and still pushing: let go of the key and that is as high as it gets
+var key_down = null      # only for checks: is the key held?
+var hop := 0.0           # how far through a hop a toad is
+var tr
+var squat := 1.0
+
+
+func mine() -> bool:
+	return own == G.player
+
+
+func on() -> bool:
+	return k != ""
+
+
+func flies() -> bool:
+	return k in ["dragon", "cloud"]
+
+
+## a different one, or the same one again: in either case it comes to you
+func call_up(kind: String, secs: float) -> void:
+	for q in KIND:
+		own.states.erase("ride_" + q)
+	own.states["ride_" + kind] = G.now + secs
+	if kind == "dragon" and mine():     # one of the colours you have on. The number goes to your friends with the rest
+		_forget_hue()
+		own.states["hue_%d" % (randi() % own.LOOK.palette(own.my_look()).size())] = G.now + secs
+	own.states.erase("fly")
+	if k != "":
+		_leave()
+
+
+func _forget_hue() -> void:
+	for q in own.states.keys():
+		if q.begins_with("hue_"):
+			own.states.erase(q)
+
+
+## the dragon's scales in that colour; its belly, horns and eyes stay as they are
+func _hue() -> void:
+	var w := ""
+	for q in own.states:
+		if q.begins_with("hue_") and own.has_state(q):
+			w = q
+	if w == hue or w == "" or not is_instance_valid(n):
+		return
+	hue = w
+	var L: Array = own.LOOK.palette(own.my_look())
+	var c := Color(L[int(w.trim_prefix("hue_")) % L.size()]).srgb_to_linear()
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var a = m.get_active_material(i)
+			if a is ShaderMaterial and a.shader and a.shader.resource_path.ends_with("toon.gdshader"):
+				if m.get_surface_override_material(i) == null:
+					a = a.duplicate()
+					m.set_surface_override_material(i, a)
+				a.set_shader_parameter("dye", Vector4(c.r, c.g, c.b, 1.0))
+				a.set_shader_parameter("dye_ref", .13)
+				a.set_shader_parameter("dye_red", 1.0)
+
+
+func off() -> void:
+	_forget_hue()
+	for q in KIND:
+		own.states.erase("ride_" + q)
+	if own.air and own == G.player:
+		own.states["feather"] = G.now + 5
+		own.vel.y = maxf(own.vel.y, 5)
+
+
+## the animal is bigger than you are, and in the way
+func shield(q: float) -> float:
+	if k == "" or not mine():
+		return q
+	var a := minf(pool, q * .7)
+	pool -= a
+	if pool <= 0:
+		G.ui.toast("That was all it could take", Color("ffb0a0"))
+		off()
+		own.vel += Vector3(G.to(4), 9, G.to(4))
+	return q - a
+
+
+func height() -> float:
+	return 0.0 if k == "" else KIND[k][2] * smoothstep(.55, 1.0, _in())
+
+
+func _in() -> float:   # arriving
+	return clampf((t - born) / (1.0 if k == "dragon" else .45), 0, 1)
+
+
+func settled() -> bool:
+	return _in() >= 1.0
+
+
+## yours only: where you are going, in place of legs. Returns true if it took care of everything
+func drive(dt: float, iv: Vector2, sprint: bool, ui: bool) -> bool:
+	if k == "" or not flies():
+		return false
+	var K: Array = KIND[k]
+	var f: Vector3 = own.facing()
+	var rgt := Vector3(-f.z, 0, f.x)
+	var up := 0.0
+	if not ui:
+		up = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL))
+	if not settled():
+		iv = Vector2.ZERO
+		up = 0.0
+	if not own.air and k == "dragon":   # on its feet
+		if up > 0 or (iv.y < -.5 and sprint and own.pitch > .10):
+			own.air = true
+			own.vel.y = 13.0
+			G.fx.ring(own.global_position, 7, "wind", .5)
+			G.fx.dust(own.global_position, 3.0)
+			Sfx.at("whoosh_big", own.global_position, 4, .7)
+		return false
+	var look := Vector3(f.x * cos(own.pitch), sin(own.pitch), f.z * cos(own.pitch))
+	var sp: float = K[4] if sprint else K[3]
+	var w := (look * -iv.y + rgt * iv.x * .7) * sp + Vector3(0, up * 13, 0)
+	if k == "cloud" and own.global_position.y < G.terrain.walk(own.global_position.x, own.global_position.z, own.global_position.y) + .5:
+		w.y = maxf(w.y, 1.0)
+	# heavy things take their time: quicker to turn when they are going
+	own.vel = own.vel.lerp(w, minf(1, dt * (1.5 if k == "dragon" else 4.0)))
+	own.air = true
+	return true
+
+
+func ground_speed(sprint: bool) -> float:
+	if k == "":
+		return 0.0
+	if not settled():
+		return .01
+	return {"dragon": 6.5 if not sprint else 10.0}.get(k, KIND[k][4] if sprint else KIND[k][3])
+
+
+func jump_v() -> float:
+	rising = k == "toad"
+	return KIND[k][5]
+
+
+func landed(v: float) -> void:   # nobody argues with that much frog
+	if k != "toad" or v < 9:
+		return
+	var p: Vector3 = own.global_position
+	sq = .5
+	G.fx.ring(p, 9, "earth", .5)
+	G.fx.dust(p, 4.0)
+	G.fx.shake(.5, p)
+	Sfx.at("boom_m", p, 3, .8)
+	if mine():
+		G.net.tell("kin", ["thud", p])
+		_thud(p)
+
+
+func _thud(p: Vector3) -> void:
+	G.terrain.crater(p, 3.6, .8)
+	G.world.hurt(p + Vector3(0, 1, 0), 4.0, 160, "earth")
+	for c in own.mg.foes(p, 5.5):
+		own.mg.strike(c, own.lg.S("earth", 52), 1, (c.global_position - p).normalized() * 9 + Vector3(0, 9, 0))
+
+
+# ------------------------------------------------------------------ every frame
+func _process(dt: float) -> void:
+	if own == null or G.main == null or not own.is_inside_tree():
+		return
+	t += dt * G.ts
+	var w := ""
+	if not own.dead:
+		for q in KIND:
+			if own.has_state("ride_" + q):
+				w = q
+	if w != k:
+		if k != "":
+			_leave()
+		if w != "":
+			_arrive(w)
+	if k == "":
+		return
+	var d := dt * G.ts
+	if rising and mine():
+		var held: bool = key_down if key_down != null else Input.is_physical_key_pressed(KEY_SPACE)
+		if own.vel.y < 9.0:
+			rising = false
+		elif not held:
+			own.vel.y = move_toward(own.vel.y, 8.5, d * 130)
+	if k == "dragon":
+		_hue()
+	if d > 0:
+		_move(d)
+	_sit()
+	if mine():
+		own.zoom(KIND[k][7], .4, 0.0, height() + .4)
+
+
+## tufts left hanging in the air. They start small, inside the cloud, so none of them comes out of nowhere
+func _wake() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 150
+	p.lifetime = 1.15
+	p.fixed_fps = 0            # a new one every frame: no gaps, however fast it goes
+	p.interpolate = false
+	p.interp_to_end = 0.0
+	p.local_coords = false
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(.26, .07, .55)
+	m.gravity = Vector3(0, .25, 0)
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 180.0
+	m.initial_velocity_min = .1
+	m.initial_velocity_max = .5
+	m.scale_min = .22
+	m.scale_max = .50
+	var c := Curve.new()
+	for q in [[0.0, .40], [.10, .90], [.30, 1.0], [1.0, .30]]:
+		c.add_point(Vector2(q[0], q[1]))
+	var ct := CurveTexture.new()
+	ct.curve = c
+	m.scale_curve = ct
+	p.process_material = m
+	var s := SphereMesh.new()
+	s.radius = 1.0
+	s.height = 1.7
+	s.radial_segments = 20
+	s.rings = 10
+	s.material = G.shader_mat("fluff")
+	p.draw_pass_1 = s
+	return p
+
+
+func _arrive(w: String) -> void:
+	k = w
+	hue = ""
+	born = t
+	pool = KIND[k][6]
+	breath = 1.0
+	dy = own.yaw + PI
+	bank = 0.0
+	tilt = 0.0
+	n = Node3D.new()
+	own.add_child(n)
+	var m: Node3D = G.model(KIND[k][0]) if KIND[k][0] != "" else Node3D.new()
+	n.add_child(m)
+	m.scale = Vector3.ONE * KIND[k][1]
+	match k:
+		"dragon":
+			pose_ = DRAKE.new(m)
+			Sfx.at("roar", own.global_position, 6, .7)
+		"cloud":
+			var box_ := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.5, 1.2, 4.05)
+			var am := ArrayMesh.new()
+			var A := bm.get_mesh_arrays()
+			for i in A[Mesh.ARRAY_VERTEX].size():
+				A[Mesh.ARRAY_VERTEX][i] += Vector3(0, .25, -.575)
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A)
+			box_.mesh = am
+			box_.material_override = G.shader_mat("nimbus").duplicate()
+			box_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.add_child(box_)
+			pose_ = box_.material_override
+			tr = _wake()
+			n.add_child(tr)
+			tr.position = Vector3(0, .16, -.75)
+			Sfx.at("whoosh", own.global_position, 4, .8)
+		_:
+			pose_ = load("res://scripts/creature.gd").new()
+			pose_.kind = KIND[k][0]
+			pose_.sk = m.find_children("*", "Skeleton3D", true, false)[0]
+			for i in pose_.sk.get_bone_count():
+				pose_.bi[pose_.sk.get_bone_name(i)] = i
+			pose_.mdl = Node3D.new()
+			pose_.sc = 1.0
+			if k == "wolf":
+				Sfx.at("howl", own.global_position, 0, 1.1)
+			else:
+				Sfx.at("croak", own.global_position, 8, .4)
+	if k != "dragon":
+		G.fx.puffs(own.global_position + Vector3(0, 1.2, 0), 2.4, "wind", 18, .8, Color.WHITE)
+		G.fx.ring(own.global_position, 4, "wind", .4)
+	if mine():
+		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off"}[k], Color("ffe9b0"))
+
+
+func _leave() -> void:
+	if pose_ is Node:
+		pose_.mdl.free()
+		pose_.free()
+	pose_ = null
+	if is_instance_valid(n):
+		var p := n.global_position
+		if k == "dragon":   # it has somewhere to be
+			n.reparent(G.fx)
+			var tw := n.create_tween()
+			tw.tween_property(n, "global_position", p + Vector3(sin(dy), .9, cos(dy)) * 60, 1.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tw.parallel().tween_property(n, "scale", Vector3.ONE * .3, 1.8).set_ease(Tween.EASE_IN)
+			tw.tween_callback(n.queue_free)
+		else:
+			G.fx.puffs(p + Vector3(0, 1.2, 0), 2.2, "wind", 16, .8, Color.WHITE)
+			n.queue_free()
+	n = null
+	k = ""
+	own.mdl.position = Vector3.ZERO
+	own.mdl.rotation = Vector3(0, own.mdl.rotation.y, 0)
+
+
+## that much frog does not stroll. Slowly: one foot after another, belly low. Faster: it sits down, kicks off, hangs, and lands
+func _toad(dt: float, sp: float) -> void:
+	var g := smoothstep(2.5, 5.0, sp)
+	var go := clampf(sp / 2.5, 0, 1)
+	if sp < .4:         # sitting. It breathes
+		hop = 0.0
+		squat = lerpf(squat, 1.0 + sin(t * 2.4) * .025, minf(1, dt * 8))
+		for q in ["legBL", "legBR", "legFL", "legFR", "body", "head"]:
+			pose_.b(q)
+		return
+	var T := lerpf(1.15, .74, clampf(sp / 12.0, 0, 1))
+	var was := hop
+	hop = fmod(hop + dt / T, 1.0)
+	var u := hop
+	# down, up, over, down again
+	var sit := sin(clampf(u / .26, 0, 1) * PI) * .7
+	var push := smoothstep(.16, .30, u) * (1.0 - smoothstep(.44, .66, u))
+	var fly := clampf((u - .24) / .56, 0, 1)
+	var up := 4.0 * fly * (1.0 - fly)
+	var reach := smoothstep(.40, .66, u) * (1.0 - smoothstep(.80, .95, u))
+	var land := sin(clampf((u - .80) / .20, 0, 1) * PI)
+	var a := step * 1.5
+	var am := .62 * go * (1.0 - g)
+	n.position.y += up * lerpf(.55, 1.45, clampf(sp / 12.0, 0, 1)) * g
+	n.rotation.x += (-.26 * push + .20 * reach) * g
+	n.rotation.z += sin(a) * .07 * (1.0 - g) * go
+	n.rotation.y += sin(a) * .06 * (1.0 - g) * go
+	pose_.b("body", (-.16 * push + .10 * land) * g, sin(a) * .08 * (1.0 - g))
+	pose_.b("head", (.14 * push - .10 * reach) * g + sin(a * 2) * .04, -sin(a) * .08 * (1.0 - g))
+	pose_.b("legBL", (1.45 * push - .35 * reach) * g + sin(a) * am, -.80 * push * g)
+	pose_.b("legBR", (1.45 * push - .35 * reach) * g - sin(a) * am, .80 * push * g)
+	pose_.b("legFL", (.95 * push - .85 * reach) * g - sin(a) * am, .25 * push * g)
+	pose_.b("legFR", (.95 * push - .85 * reach) * g + sin(a) * am, -.25 * push * g)
+	squat = 1.0 + g * (-.24 * sit + .16 * push - .30 * land) + sin(a * 2) * .025 * (1.0 - g)
+	var p: Vector3 = own.global_position
+	if g > .5 and was < .80 and u >= .80:
+		G.fx.dust(p, 2.2)
+		G.fx.shake(.10, p)
+		Sfx.at("boom_s", p, -6, .65)
+	elif g > .5 and was < .22 and u >= .22:
+		Sfx.at("jump", p, -2, .45)
+	elif g <= .5 and sin(a) * sin(a - dt * 2.0) < 0:
+		Sfx.at("step", p, -2, .5)
+
+
+func _move(dt: float) -> void:
+	var v: Vector3 = own.vel if mine() else own.nv
+	var flat := Vector2(v.x, v.z)
+	var sp := flat.length()
+	var want := dy
+	if sp > 1.2:
+		want = atan2(v.x, v.z)
+	elif mine() or own.air:
+		want = own.yaw + PI
+	if breath_on():
+		want = own.yaw + PI
+	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0}[k]
+	var dd := wrapf(want - dy, -PI, PI)
+	var turn := clampf(dd * rate, -2.6, 2.6)
+	dy += turn * dt
+	var fast := 1.0 - exp(-dt * 4.0)
+	var fl: bool = own.air and flies()
+	bank = lerpf(bank, clampf(-turn * .34, -.8, .8) * clampf(sp / 14.0, 0, 1) * (1.0 if flies() else .35), fast)
+	tilt = lerpf(tilt, clampf(-atan2(v.y, maxf(sp, 6.0)), -.8, .8) if own.air else 0.0, fast)
+	var arr := 1.0 - _in()
+	n.rotation = Vector3(tilt, dy, bank)
+	n.position = Vector3.ZERO
+	match k:
+		"dragon":
+			if arr > 0:   # down out of the sky behind you
+				var e := arr * arr
+				n.position = Vector3(-sin(dy) * 30 * e, 20 * e, -cos(dy) * 30 * e)
+				n.rotation.x = .5 * arr
+			var a := 1.0 if breath_on() else 0.0
+			var L := Vector2.ZERO
+			var to: Vector3 = (own.aim - n.global_position).normalized()
+			L.x = clampf(wrapf(atan2(to.x, to.z) - dy, -PI, PI), -1.0, 1.0)
+			L.y = clampf(-asin(clampf(to.y, -1, 1)) - tilt, -.7, .7)
+			var was: int = pose_.beats
+			pose_.pose(dt, dy, sp, v.y, not own.air and arr <= 0, 0.0, a, L, 1.0 + arr * .6)
+			if pose_.beats != was and pose_.beat > .3 and own.air:
+				Sfx.at("whoosh_big", n.global_position, -4, .62)
+				if own.global_position.y < G.terrain.walk(own.global_position.x, own.global_position.z, own.global_position.y) + 6:
+					G.fx.dust(G.terrain.surf(own.global_position), 3.0)
+			if not own.air and was_air:
+				G.fx.dust(own.global_position, 4.0)
+				G.fx.shake(.25, own.global_position)
+				Sfx.at("boom_s", own.global_position, 2, .7)
+			_breathe(dt, a > 0)
+		"cloud":
+			n.position.y = sin(t * 3.0) * .06
+			pose_.set_shader_parameter("go", lerpf(float(pose_.get_shader_parameter("go") if pose_.get_shader_parameter("go") != null else 0.0), clampf(sp / 30.0, 0, 1), minf(1, dt * 3)))
+			pose_.set_shader_parameter("here", smoothstep(0.0, 1.0, _in()))
+			tr.amount_ratio = clampf((sp - 1.5) / 14.0, 0.0, 1.0)
+			tr.emitting = sp > 1.5
+		_:
+			pose_.t = t
+			pose_.air = own.air
+			pose_.vel = v
+			if k != "toad" or own.air:
+				squat = lerpf(squat, 1.0, minf(1, dt * 8))
+			step += dt * (2.2 + sp * (.62 if k == "wolf" else .4))
+			pose_._pose(step, clampf(sp / 9.0, 0, 1.3), 0.0, sp)
+			if k == "toad" and not own.air:
+				_toad(dt, sp)
+			sq = move_toward(sq, 0, dt)
+			var s := 1.0 - .30 * sin(clampf(sq / .5, 0, 1) * PI)
+			var st_ := clampf(absf(v.y) * .012, 0, .16) if own.air and k == "toad" else 0.0
+			var z: float = KIND[k][1]
+			s *= squat
+			n.get_child(0).scale = Vector3(z * (2.0 - s) * (1.0 - st_ * .5), z * s * (1.0 + st_), z * (2.0 - s) * (1.0 - st_ * .5))
+	if k != "dragon" and arr > 0:
+		n.scale = Vector3.ONE * (.2 + .8 * smoothstep(0, 1, 1.0 - arr))
+	was_air = own.air
+
+
+func breath_on() -> bool:
+	return k == "dragon" and own.has_state("mbreath")
+
+
+func _breathe(dt: float, go: bool) -> void:
+	if mine():
+		var held: bool = G.ui.open == "" and not G.ui.typing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or own.gas2
+		if held and settled() and (breath > .25 or go and breath > 0) and not own.stuck() and G.duel.casting():
+			own.states["mbreath"] = G.now + .12
+			breath = maxf(0.0, breath - dt * .28)
+		else:
+			breath = minf(1.0, breath + dt * .16)
+	if not go:
+		return
+	puff -= dt
+	if puff > 0:
+		return
+	puff = .06
+	var o: Vector3 = pose_.mouth()
+	var to: Vector3 = own.aim
+	var d := (to - o).normalized()
+	var L := minf(o.distance_to(to), 34.0)
+	own.lg._flame(o, d, L, 1.0)
+
+
+func _sit() -> void:
+	if k == "":
+		return
+	var M: Node3D = own.mdl
+	var h := height()
+	if k == "dragon" and settled():
+		M.global_position = pose_.seat() - Vector3(0, .42, 0)
+	else:
+		M.position = Vector3(0, h, 0).rotated(Vector3(cos(dy), 0, -sin(dy)), 0.0)
+		if n and h > 0:
+			M.global_position = n.global_transform.orthonormalized() * Vector3(0, h - (.42 if k != "cloud" else 0.0), {"wolf": -.15, "toad": -.1}.get(k, 0.0))
+	if h > 0:
+		M.rotation = Vector3(tilt, M.rotation.y if own.cast_t > 0 and k == "cloud" else dy, bank)
+
+
+## how you hold on. True: the legs are spoken for
+func legs(dt: float) -> bool:
+	if k == "" or height() < .1:
+		return false
+	var q := minf(1, dt * 14)
+	if k == "cloud":   # like a surfer
+		own.b("hips", .12, .55, 0, q); own.b("chest", .10 + clampf(own.vel.length() * .008, 0, .3), -.45, 0, q); own.b("head", -.12, -.10, 0, q)
+		own.b("legL", -.55, 0, .22, q); own.b("legR", .25, 0, -.22, q); own.b("shinL", .75, 0, 0, q); own.b("shinR", .55, 0, 0, q)
+		own.b("armL", -.35, 0, .95 + sin(t * 3) * .08, q); own.b("foreL", -.35, 0, 0, q)
+		return true
+	var lean := clampf(own.vel.length() * .014, 0, .42)
+	own.b("hips", .08 + lean * .5, 0, 0, q); own.b("chest", lean * .7 + sin(t * 2.2) * .02, 0, 0, q); own.b("head", -lean * .9 - tilt * .6, 0, 0, q)
+	own.b("legL", -1.25, 0, .62, q); own.b("legR", -1.25, 0, -.62, q); own.b("shinL", 1.30, 0, 0, q); own.b("shinR", 1.30, 0, 0, q)
+	own.b("armL", -.95, 0, .10, q); own.b("foreL", -.55, 0, 0, q)
+	return true
+
+
+func bite() -> void:
+	if not settled():
+		return
+	match k:
+		"wolf": own.kin.do_("bite")
+		"toad": own.kin.do_("tongue")
+
+
+func _exit_tree() -> void:
+	if pose_ is Node:
+		pose_.mdl.free()
+		pose_.free()
+		pose_ = null

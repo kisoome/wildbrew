@@ -19,6 +19,7 @@ KEYS
 WASD move, mouse look, Space jump, Shift sprint
 Left mouse cast, right mouse staff, 1 to 8 pick a spell
 C cauldron, Tab spell book, M map, Q potion, E use
+F, V and G: what your kind can do (choose it in the Wardrobe on the title screen)
 Enter chat, T scoreboard (hold), X sandbox rules and spells, Esc pause
 
 Made with Godot Engine. Its licence is in the licenses folder.

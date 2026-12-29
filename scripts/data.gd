@@ -126,6 +126,18 @@ var ING := {
 	"rabbitcharm": ["Rabbit Charm", 1, "", "time", "dash", "bounce"],
 }
 
+## where a legendary comes from, for the sandbox list. Whatever is in none of these is our own
+const SAGA := {
+	"Golden Warriors": ["kame", "kicharge", "vanish", "golden", "finalflash", "bigbang", "drill", "saw", "everyone", "dazzler", "ridecloud"],
+	"Hidden Leaves": ["sparrow", "spiral", "windstar", "greatball", "blackfire", "giantself", "repulse", "moonmake", "sandgrip", "gates", "ridetoad"],
+	"Cursed Arts": ["shrine", "cutter", "furnace", "hollow", "lapse", "reversal", "domain", "blackflash", "hounds", "wheel", "bloodline", "clap"],
+	"Grand Voyage": ["elephant", "skyfist", "gatling", "oni", "firefist", "quake", "room", "conqueror"],
+	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
+	"Guest Stars": ["punch", "flurry", "crescent", "promise", "treasury", "gear", "oneaday", "riverwyrm", "cometstream"],
+	"Wildbrew's Own": [],
+}
+
+
 ## The hand-made ones. Three ingredients, any order. col = [hot, mid, edge]
 var LEG := {
 	"nuke": ["Little Sun", "embercap golemcore starshard", 95, 30, "fire", "Hold, and a spark over your hand becomes a second sun. Let go, and it goes where you look.", "Fire's cap, a stone heart, and something that fell from the sky."],
@@ -190,6 +202,62 @@ var LEG := {
 	"flurry": ["Star Fists", "goldleaf oldamber wolffang", 50, 9, "metal", "Far too many fists for one person. Works beautifully while time is stopped.", "Gold knuckles, borrowed time, and bad temper."],
 	"furnace": ["Open the Furnace", "embercap emberleaf salamander", 70, 14, "fire", "Hold to draw a bow made of fire. Aim at something you never want to see again, and let go.", "Three things that burn, bent into a bow."],
 	"feather": ["Soft Landing", "skyfeather cloudpuff mothdust", 20, 6, "wind", "Fall like a feather for a while. Hold jump to glide.", "Three things that have never once landed badly."],
+	"plainmagic": ["Ordinary Magic", "starshard moonflower wraithsilk", 18, 1.4, "arcane", "Once a killing spell. Everybody learns it now. A wheel of letters, one piercing beam, and four small ones that find their own way.", "A star, a moonlit flower and a grey ribbon. An old elf spent eighty years on this one."],
+	"hexwall": ["Ordinary Defence", "honeycomb dewbell oldamber", 22, 11, "light", "A honeycomb of glass panes out in front of you. It stops what comes from ahead and wears out pane by pane. You can cast right through it.", "Honeycomb, obviously. Then something clear and something hard."],
+	"judge": ["The Judge's Lightning", "stormquartz wolffang wraithsilk", 60, 9, "storm", "Three sheets of violet lightning, thick as trees, everywhere in front of you.", "Storm with a bite, and a mage's ribbon round it."],
+	"hellblaze": ["Fires of the Low Places", "magmabloom oldbone nightshade", 75, 16, "fire", "A wall of red and black fire walks away from you and does not stop for scenery.", "Fire from as far down as it goes: lava, bones, and something that likes the dark."],
+	"lightrain": ["Arrows Before Dawn", "sunpetal starshard fireflies", 60, 14, "light", "Forty lances of light curve up, turn over, and come down where you look.", "Three things that shine, and a great many of the last."],
+	"flowers": ["A Field of Flowers", "sunpetal moonflower paradisebloom", 30, 16, "nature", "Makes a field of flowers. That is all it was ever meant to do. It heals everybody you like, and nobody can stay angry in it.", "Flower, flower, flower. The favourite spell of somebody who mattered."],
+	"oneline": ["If You Can Picture It", "ironroot wolffang moonflower", 45, 5, "metal", "She thinks it can be cut, so it can. One clean line through whatever you point at.", "A blade, a fang, and a good imagination by moonlight."],
+	"spears": ["Three Spears of the Goddess", "sunpetal goldleaf skyfeather", 65, 15, "light", "Three spears of light wait at your shoulders, then leave one after another.", "Sun, gold, and something from high up. Say please."],
+	"bindsight": ["Hold Still, Please", "wanderingeye nightshade ironroot", 45, 14, "void", "As long as you look at them, they cannot move.", "An eye, a dark berry and iron. Do not blink."],
+	"scales": ["Scales of Obedience", "goldleaf wanderingeye oldbone", 65, 24, "metal", "Your weight against theirs. Lesser creatures kneel and serve you, the rest have a bad few seconds.", "Gold, an eye, and what is left of the last person who tried."],
+	"hailstone": ["Stone, Quickly", "rumblestone antler ironroot", 35, 5, "earth", "Sixteen pieces of the ground, at the speed of an argument.", "Stone, horn and iron. The exam allowed it."],
+	"golden": ["Angry Enough", "sunpetal stormquartz tusk", 70, 45, "light", "Your hair stands up and turns gold. For half a minute you fly, run faster, hit half again as hard, and every spell you cast comes out bigger.", "Sun, lightning, and a very short temper."],
+	"kicharge": ["Shout Until It Works", "stormquartz bloodberry honeycomb", 0, 7, "light", "Stand still, clench both fists and yell. Your mana comes back.", "Lightning, blood, and something sweet for the throat."],
+	"vanish": ["Behind You", "moonflower skyfeather clocksnail", 15, 2.5, "time", "Gone, and standing behind whoever you were looking at.", "Moon, feather, and a moment that got skipped."],
+	"finalflash": ["The Proud Prince's Flash", "sunpetal goldleaf stormquartz", 75, 14, "light", "Arms wide, both palms full of light. Hold it as long as your pride allows, then bring them together.", "Sun, gold and lightning. A prince would not say please."],
+	"bigbang": ["One Palm, One Bang", "starshard rumblestone dewbell", 55, 8, "light", "A bright ball off one open hand. It leaves a perfectly round hole.", "A star, a thud, and something blue."],
+	"drill": ["Two Fingers to the Forehead", "wanderingeye stormquartz goldleaf", 60, 9, "arcane", "Hold two fingers to your brow, then point. A thin beam with another wound round it, straight through everything.", "An eye to aim, lightning to gather, gold for the thin part. Learned from somebody green."],
+	"saw": ["Destructo Dish", "sunpetal ironroot stinger", 40, 6, "metal", "A flat ring of light that cuts what it touches and follows where you look.", "Something bright, something sharp, something that stings."],
+	"everyone": ["Everybody, Lend Me Some", "oakheart dewbell cloudpuff", 100, 34, "light", "Hold both hands up. Trees, grass and hills each give a little, until there is a small blue moon over your head. Then throw it.", "Oak, water, sky. Ask nicely, everybody helps."],
+	"dazzler": ["Close Your Eyes", "sunpetal fireflies mothdust", 25, 11, "light", "Fingers by your face, a flash, and nobody else can see a thing.", "Sun, fireflies, and what they do to moths."],
+	"spiral": ["Swirl in the Palm", "foxtuft skyfeather dewbell", 40, 5, "wind", "Wind wound into a ball in one hand. Run it into somebody.", "Fox, feather and a drop of water to practise on. Balloons were involved."],
+	"windstar": ["The Same, With Blades", "foxtuft skyfeather starshard", 75, 17, "wind", "Hold it up until it screams, then throw it. Where it lands, the wind has edges.", "The fox and the feather again, and this time a star."],
+	"greatball": ["A Very Big Ball of Fire", "emberleaf salamander foxtuft", 50, 8, "fire", "Hold to keep breathing into it: it hangs there and grows. Let go and it flies until something solid stops it.", "Leaf, lizard and fox. The old village rite of passage."],
+	"blackfire": ["The Fire That Stays", "nightshade emberleaf wanderingeye", 60, 16, "shadow", "Look at something. It burns black, and goes on burning.", "A dark berry, a burning leaf, and an eye that will ache tomorrow."],
+	"giantself": ["Bigger Than My Temper", "nightshade golemcore wanderingeye", 80, 34, "arcane", "Half a giant of fire, in your own colours, stands up around you. It soaks up harm and swings a sword at whoever comes near.", "An aching eye, a dark berry and a heart of stone to stand up around you."],
+	"repulse": ["Everybody Out", "voidpearl skyfeather rumblestone", 70, 20, "wind", "One quiet moment, then everything around you leaves.", "A pearl that pulls, turned inside out with feather and stone."],
+	"moonmake": ["A Moon of Our Own", "voidpearl rumblestone mooncheese", 95, 34, "earth", "A black ball goes up and the ground follows it, until there is a moon up there. Then it lets go.", "A pearl that pulls, plenty of stone, and a slice of the real one for reference."],
+	"sandgrip": ["The Desert's Handshake", "cactusfruit desertrose rumblestone", 45, 9, "earth", "Sand climbs over them, sets, and closes its fist.", "Two things from the desert, and a stone to squeeze with."],
+	"gates": ["Every Lock at Once", "bloodberry tusk ironroot", 50, 40, "blood", "Fifteen seconds of being much too fast and much too strong. It costs you a little blood, and afterwards everything hurts.", "Blood, tusk and iron. A strict teacher in green advises against it."],
+	"lapse": ["Limitless Blue", "voidpearl moonflower tidecoral", 60, 12, "void", "A blue point that everything falls towards. It goes where you look.", "A pearl that pulls, a blue flower and a blue reef."],
+	"reversal": ["Reversal: Red", "voidpearl bloodberry embercap", 60, 10, "blood", "The opposite of blue. Everything in front of your finger is suddenly a long way off.", "The same pearl, and two kinds of red."],
+	"domain": ["The Space Behind My Eyes", "voidpearl wanderingeye starshard", 100, 45, "void", "Everybody nearby is somewhere else now, and can see everything at once. They will not be doing much about it.", "A pearl, an eye and a star. Take off the blindfold first."],
+	"blackflash": ["A Millionth of a Second", "voidpearl stormquartz tusk", 45, 6, "void", "Lunge and hit. If it connects, the air goes black and red.", "Pearl, lightning and tusk, all at exactly the same time."],
+	"hounds": ["Shadow Puppets", "wolffang nightshade wraithsilk", 45, 22, "shadow", "Make a dog out of your hands. Now there are two, one white and one black, and they fight for you.", "A fang, a shadow, and cloth to cast it on."],
+	"wheel": ["The Wheel Turns", "goldleaf clocksnail oldbone", 60, 45, "metal", "A golden wheel over your head. Each time something hurts you it turns, and that kind of magic hurts you less from then on.", "Gold, a snail to turn it, and a bone that remembers."],
+	"bloodline": ["A Very Thin Line", "bloodberry stinger silverfin", 40, 6, "blood", "Press it between your palms, then let it out: a thread of blood that goes through almost anything.", "Blood, a sting, and something that moves like a dart."],
+	"clap": ["Best Friend's Applause", "jestercap oldamber rabbitcharm", 14, 2, "arcane", "Clap once. You and whoever you are looking at have changed places.", "A joke, a moment, a lucky charm. What is your type?"],
+	"elephant": ["Far Too Big a Hand", "honeycomb gloopjelly tusk", 60, 9, "earth", "Your fist swells up, goes a long way back, and comes round again.", "Something stretchy, something with a trunk, and a big lunch."],
+	"skyfist": ["A Fist Like an Island", "tusk gloopjelly starshard", 100, 38, "earth", "The sky goes dark. It is a hand.", "Something stretchy, something with a trunk, and something that falls from very high."],
+	"gatling": ["Rubber Rain", "gloopjelly tusk rabbitcharm", 45, 8, "metal", "Your arms are longer than they look, and there seem to be a lot of them.", "Stretchy, strong and quick."],
+	"oni": ["Three Blades, One Wish", "ironroot goldleaf wolffang", 50, 7, "metal", "One in each hand, one in the teeth. You are past them before it hurts.", "Three sharp things. You will get lost on the way."],
+	"firefist": ["A Big Brother's Punch", "embercap salamander tusk", 60, 11, "fire", "A fist of fire as big as a cart, and everything behind it.", "Fire, fire, and a fist. Bring a hat."],
+	"quake": ["Cracks in the Air", "rumblestone tidecoral tusk", 85, 22, "earth", "Hit nothing at all, very hard. It breaks, and so does everything behind it.", "Stone, sea and tusk. An old man with a white moustache could end the world with it."],
+	"room": ["The Operating Room", "clocksnail dewbell stinger", 40, 22, "arcane", "A blue dome. While it stands, every cast swaps you with whoever you look at and cuts them on the way.", "A steady hand: something slow, something clear, something sharp."],
+	"conqueror": ["The Look", "wanderingeye bloodberry goldleaf", 55, 22, "shadow", "You look at them. The weak ones fall over.", "An eye, a little blood, and a touch of gold for a crown."],
+	"crescent": ["A Black Moon, Swung", "nightshade moonflower ironroot", 45, 5, "shadow", "One swing, and a black crescent flies off the edge and cuts whatever it meets.", "Night, moon and iron. Say it out loud when you swing."],
+	"promise": ["The Promised Light", "goldleaf fireflies ironroot", 95, 28, "light", "Raise it. The meadow gives you its light. Then bring it down on the horizon.", "Gold, iron, and every little light in the meadow. Nobody else could pull it out."],
+	"treasury": ["The King's Front Garden", "goldleaf starshard tusk", 70, 18, "light", "Golden doors open behind you, and the royal collection leaves through them at speed.", "Gold, a star, ivory. All of it was his to begin with."],
+	"gear": ["Two Hooks and No Plan", "ironroot silverfin skyfeather", 7, .6, "metal", "Two wires shoot out and drag you after them. Anybody on the way gets both blades. Fire again in mid-air.", "Iron hooks, a line, and a feather's respect for the ground. For use against giants."],
+	"oneaday": ["Once a Day", "embercap magmabloom jestercap", 120, 55, "fire", "Hold it while a tower of red circles stacks up over them, then let go. You will want a lie-down.", "Fire, more fire, and somebody who only ever learned the one spell."],
+	"riverwyrm": ["River With Teeth", "tidecoral dragonscale dewbell", 65, 14, "water", "A dragon made of river. It goes where you look and bites what it meets.", "Sea, scale and dew. Forty-four hand signs, or three ingredients."],
+	"cometstream": ["A Comet, Held Open", "moonflower starshard frostfern", 75, 18, "ice", "A river of starlight out of your hand, for as long as you held it.", "Moon, star and frost. A sorcerer with a stone head swore by it."],
+	"ridedragon": ["A Seat on the Old Flame", "dragonscale antler skyfeather", 80, 60, "fire", "A dragon lands, and lets you climb on. Space and Ctrl for up and down, right mouse for fire, E to get off.", "A scale, something to hold on to, and a feather for the way up."],
+	"ridewolf": ["Moon Runner", "wolffang antler moonflower", 35, 30, "ice", "A white wolf as tall as a horse. Shift to run, right mouse to bite.", "A fang, something to hold on to, and the moon."],
+	"ridetoad": ["The Boss of the Pond", "toadspittle antler gloopjelly", 40, 30, "poison", "A toad with a pipe and opinions. Space to leap. Mind who is underneath.", "A toad's best, something to hold on to, and plenty of jelly."],
+	"ridecloud": ["Only for the Pure of Heart", "cloudpuff goldleaf antler", 30, 30, "wind", "A little golden cloud. It goes very fast and asks no questions.", "A cloud, a little gold, and something to hold on to."],
 }
 
 ## legendary scrolls each of them takes in a match, 1 unless it says otherwise. Measured on a wizard running about at
@@ -200,6 +268,10 @@ const PRICE := {
 	"finale": 2, "poultry": 2, "cheese": 2, "volcano": 2, "giant": 2, "gravflip": 2, "kame": 2, "golem": 2, "tornado": 2, "swords": 2,
 	"tidebind": 2, "meteor": 2, "dragon": 2, "tsunami": 2, "nuke": 2, "awaken": 2, "punch": 2, "hollow": 2, "cutter": 2, "cleave": 2,
 	"dance": 2, "poly": 2, "clones": 2, "swapworld": 2, "phoenix": 2,
+	"domain": 4, "everyone": 4, "oneaday": 4, "skyfist": 4, "moonmake": 3, "promise": 3, "finalflash": 3, "windstar": 3, "golden": 3, "ridedragon": 3, "giantself": 3,
+	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "drill": 2, "saw": 2, "spiral": 2,
+	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
+	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 2,
 }
 
 
@@ -319,3 +391,10 @@ func brew(rec: Array, potion := false, plain := false) -> Dictionary:
 			bits.append(TW[t].s)
 		s.desc = "%s: %s%s. It %s." % [(EL[el].n if el2 == "" else fuse_name(el, el2)), F.s, "", " and ".join(PackedStringArray(bits))]
 	return s
+
+
+func saga(id: String) -> String:
+	for k in SAGA:
+		if id in SAGA[k]:
+			return k
+	return "Wildbrew's Own"

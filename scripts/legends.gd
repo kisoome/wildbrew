@@ -11,13 +11,24 @@ var ghosts := []
 var bubbles := []
 
 
+## heard the moment these are cast: the rest make their own noise as they go
+const FIRST := {
+	"fly": [["wings", 4, 1.0], ["wind", 0, .8]], "titan": [["earth", 5, .5], ["boom_m", 3, .7]], "clones": [["pop", 6, 1.0], ["pop", 2, .8]], "cheese": [["squish", 4, .6], ["wind", 0, .6]],
+	"phoenix": [["burst", 3, .9], ["fire", 5, .7], ["chirp", 2, .4]], "mist": [["shadow", 3, .8], ["squeak", 2, 1.5], ["wings", 0, 1.6]], "swords": [["shing", 5, .8], ["metal", 3, .5]],
+	"golem": [["rubble", 5, .6], ["earth", 3, .6]], "bouncy": [["stretch", 5, .7], ["squish", 3, .7]], "swapworld": [["chime", 2, .8], ["time", -2, 1.5]], "feather": [["wind", 2, 1.3], ["chime", -3, 1.4]],
+	"punch": [["suck", -2, .8]], "raise": [["shadow", 2, .6]],
+	"k_maul": [["roar", 0, 1.7], ["whoosh", 2, .8]], "k_ribs": [["bones", 4, .7]], "k_heap": [["bones", 5, .8]], "k_tide": [["water", 4, .8]], "k_teeth": [["earth", 3, .9]], "k_pounce": [["whoosh", 3, 1.1], ["squeak", -4, .6]]}
+
+
 func S(el: String, dmg := 40.0, size := 1.0, tw := [], el2 := "") -> Dictionary:
-	return {"leg": "", "id": "leg", "el": el, "el2": el2, "tw": tw, "size": size, "dmg": dmg, "form": "bolt", "mana": 0, "cd": 0}
+	return {"leg": "", "id": "leg", "el": el, "el2": el2, "tw": tw, "size": size * (own.kin.girth() if own else 1.0), "dmg": dmg, "form": "bolt", "mana": 0, "cd": 0}
 
 
 func cast(s: Dictionary, from: Vector3, aim: Vector3) -> void:
-	if s.leg not in ["tidebind", "telek", "stonecall", "breath", "blink", "cleave", "rainbow", "kame", "timestop"]:
+	if not s.leg.begins_with("k_") and s.leg not in ["tidebind", "telek", "stonecall", "breath", "blink", "cleave", "rainbow", "kame", "timestop"]:
 		_shout(s.name, D.EL[s.el].mid)
+	for q in FIRST.get(s.leg, []):
+		_snd(q[0], q[1], q[2])
 	call("_" + s.leg, from, aim)
 
 
@@ -181,19 +192,20 @@ func _dragon(_f: Vector3, aim: Vector3) -> void:
 	var n: Node3D = G.model("dragon")
 	add_child(n)
 	n.scale = Vector3.ONE * 3.4
-	var c = load("res://scripts/creature.gd").new()
-	c.sk = n.find_children("*", "Skeleton3D", true, false)[0]
-	for i in c.sk.get_bone_count():
-		c.bi[c.sk.get_bone_name(i)] = i
-	c.mdl = n.get_child(0)
+	var body := Node3D.new()   # (the beat moves the model, the flight moves its owner)
+	add_child(body)
+	n.reparent(body)
+	n.transform = Transform3D(Basis.from_scale(Vector3.ONE * 3.0), Vector3.ZERO)
+	var c = load("res://scripts/drake.gd").new(n)
 	_mood(Color(.55, .14, .06), .8, 6)
 	_snd("roar", 6, .55)
 	var a := p - d * 95 + Vector3(0, 34, 0)
 	var b := p + d * 120 + Vector3(0, 46, 0)
 	var t := 0.0
 	var tk := 0.0
-	n.look_at_from_position(a, b)
-	n.rotate_y(PI)
+	var yw := atan2(d.x, d.z)
+	var lp := a
+	Sfx.at("roar", a, 8, .6)
 	while t < 5.2:
 		await frame()
 		var dt := tick()
@@ -201,13 +213,23 @@ func _dragon(_f: Vector3, aim: Vector3) -> void:
 		var k := t / 5.2
 		var q := a.lerp(b, k)
 		q.y = maxf(lerpf(a.y, b.y, k) - sin(k * PI) * 26, ter.h(q.x, q.z) + 11)
-		n.global_position = q
+		q += d.cross(Vector3.UP) * sin(k * PI) * 9.0 * (1.0 - k)   # in along a curve
+		var v := (q - lp) / maxf(dt, .001)
+		lp = q
+		body.global_position = q
 		var br := 1.0 if k > .26 and k < .74 else 0.0
-		c.dragon_pose(c, t * .8, br, br)
+		if v.length() > 1:
+			var yn := lerp_angle(yw, atan2(v.x, v.z), 1.0 - exp(-dt * 4.0))
+			body.rotation = Vector3(lerpf(body.rotation.x, clampf(-atan2(v.y, Vector2(v.x, v.z).length()), -.7, .7), 1.0 - exp(-dt * 4.0)), yn, lerpf(body.rotation.z, clampf(-wrapf(yn - yw, -PI, PI) / maxf(dt, .001) * .5, -.7, .7), 1.0 - exp(-dt * 3.0)))
+			yw = yn
+		var was: int = c.beats
+		c.pose(dt, yw, v.length(), v.y, false, 1.0 if k > .20 and k <= .26 else 0.0, br, Vector2(0, .35 * br), 1.5)
+		if c.beats != was:
+			Sfx.at("whoosh_big", q, 2, .5)
 		_shake(.12, q)
 		if br > 0 and tk <= 0:
 			tk = .07
-			var o: Vector3 = q + d * 8.5 + Vector3(0, 6.6, 0)
+			var o: Vector3 = c.mouth()
 			var g := ground(q + d * 20 + _disc(2.5))
 			G.fx.streaks(o, "fire", 12, 60, 2.4, .5, (g - o).normalized())
 			G.fx.puffs(o.lerp(g, .5), 2.6, "fire", 5, .5)
@@ -220,8 +242,7 @@ func _dragon(_f: Vector3, aim: Vector3) -> void:
 			Sfx.at("fire", g, 8, .6)
 			for e in foes(g, 7):
 				mag.strike(e, S("fire", 110), 1, d * 12 + Vector3(0, 9, 0), true)
-	n.queue_free()
-	c.free()
+	body.queue_free()
 
 
 func _bees(from: Vector3, aim: Vector3) -> void:
@@ -258,13 +279,13 @@ func _clones(_f: Vector3, _a: Vector3) -> void:
 	clone_sk.clear()
 	clone_end = G.now + 20
 	for i in 3:
-		var n: Node3D = G.model("hero")
+		var n: Node3D = own.LOOK.body()
 		add_child(n)
-		n.scale = Vector3.ONE * 1.12
+		n.scale = own.build
 		n.global_position = pp()
-		load("res://scripts/look.gd").apply(n, own.my_look())
+		own.LOOK.apply(n, own.my_look(), own.form)
 		for mi in n.find_children("*", "MeshInstance3D", true, false):
-			for k in mi.mesh.get_surface_count():
+			for k in (mi.mesh.get_surface_count() if mi.mesh else 0):
 				mi.get_surface_override_material(k).set_shader_parameter("tint", Color([Color("ff8ae0"), Color("8ac8ff"), Color("ffe08a")][i], .45))
 		var st: Node3D = G.model("staff")
 		n.add_child(st)
@@ -386,7 +407,8 @@ func _blink(_f: Vector3, aim: Vector3) -> void:
 		G.fx.pillar(p, .7, 5, "arcane", .4)
 	own.global_position = to
 	own.vel = Vector3(0, 2, 0)
-	_snd("arcane", -2, 1.3)
+	_snd("zip", 0, .8)
+	_snd("arcane", -8, 1.3)
 	mag.impact(to + Vector3(0, .5, 0), S("arcane", 40), 1, 3)
 
 

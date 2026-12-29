@@ -294,7 +294,14 @@ func quests(M) -> void:
 		await G.wait(.7)
 		var p: Vector3 = P.global_position
 		C.ok(p.y > -1.5 and Vector2(p.x - G.world.spots[n].x, p.z - G.world.spots[n].z).length() < 45, "travel to %s lands at %s" % [n, p])
-	for k in ["map", "style"]:
+	G.ui.show_panel("pause")
+	await G.wait(.3)
+	C.ok(G.ui.panel.find_children("*", "Button", true, false).all(func(b): return b.text != "Wardrobe"), "no wardrobe in the pause menu")
+	G.ui.show_panel("style")
+	await G.wait(.3)
+	C.ok(G.ui.open == "pause", "and it stays shut during a game")
+	G.ui.close()
+	for k in ["map"]:
 		G.ui.show_panel(k)
 		await G.wait(.3)
 		C.ok(G.ui.open == k, k + " page opens")

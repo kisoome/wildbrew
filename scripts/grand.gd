@@ -113,7 +113,7 @@ func _lance(_f: Vector3, aim: Vector3) -> void:
 		var m: MeshInstance3D = G.fx.mi(G.fx.lathe("lance", f, 1.0, 32, 24), G.fx.swirl_mat(G.fx.pal("light"), {"rep": Vector2(3, 7), "scroll": Vector2(.6, 3.5 + i * 2), "twist": 2.0 - i * 3, "cut": [.16, .40, .58][i], "fade_a": 0.0, "fade_b": .02, "power": 3.0 - i * .8}), p)
 		m.extra_cull_margin = 200
 		pil.append(m)
-	_snd("beam", 2, .5)
+	_snd("ray", 2, .7)
 	Sfx.at("boom_l", p, 5, 1.2)
 	_ink(p, [[1, Color(1, .99, .92), Color(.16, .09, .0), .09], [3, Color(1, .74, .16), Color(0.10, 0.07, 0.03), .07]])
 	_flash(Color(1, .95, .75), .5)
@@ -1273,8 +1273,9 @@ func _invis(_f: Vector3, _a: Vector3) -> void:
 	_toast("You are invisible%s. Your next spell hits three times as hard" % (", and %d just lost you" % lost if lost > 0 else ""), Color("d8c8ff"))
 	while P.has_state("invis") and not P.dead:
 		await G.wait(.4)
-		G.fx.burst(P.mid(), "shadow", 2, 1.2, .16, .8)
-		if P.vel.length() > 2 and not P.air:   # only footprints give you away
+		if not ghost:
+			G.fx.burst(P.mid(), "shadow", 2, 1.2, .16, .8)
+		if P.vel.length() > (7.2 if ghost else 2.0) and not P.air:   # only the footprints of somebody running give you away
 			G.fx.decal(pp(), .5, 4, "shadow", 1.2, 0, 1.0)
 	G.fx.puffs(pp() + Vector3(0, .8, 0), 1.2, "shadow", 8, .6, Color("5a4a8a"))
 	_snd("shadow", -6, 1.7)

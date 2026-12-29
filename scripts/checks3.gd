@@ -1613,6 +1613,7 @@ func match() -> void:
 	ok(land().h == before.h and land().off == before.off, "no trace of it on the land")
 	if pics:
 		G.look = {"hat": 6}
+		G.ui.mirror_ok = true
 		G.ui.show_panel("style")
 		await G.wait(1.0)
 		await c.snap(M, "d_crown")
@@ -1808,7 +1809,7 @@ func _meter(secs: float) -> void:
 		if turn < 0:
 			turn = randf_range(.5, 1.1)
 			way = -way
-		M.auto_in = Vector2(way, randf_range(-.4, .4))
+		M.auto_in = Vector2.ZERO if c.opt("still", "") else Vector2(way, randf_range(-.4, .4))
 		if P.stuck():
 			stuck_ += dt
 		var top: float = G.max_hp()
@@ -1967,3 +1968,274 @@ func ward() -> void:
 		ok(w.lost < .01 and w.ail.is_empty(), "nothing of %s gets through while it stands" % id)
 		await G.wait(.4)
 
+
+
+# ------------------------------------------------------------ 1.8: other kinds of people, their animals, and what nobody can see
+func c_be(a) -> void:
+	G.look = a[0]
+	G.player.restyle()
+	G.net.tell("look", [G.look])
+
+
+func c_day(a) -> void:
+	G.day_t = a[0]
+
+
+func c_kin(_a) -> Dictionary:
+	var P = G.player
+	return {"wisp": P.has_state("wisp"), "dead": P.dead, "bones": P.kin.bones, "p": P.global_position, "form": P.form, "steed": P.steed.k if P.steed.on() else "", "hp": P.hp / G.max_hp()}
+
+
+func c_step(a) -> void:
+	G.player.global_position = a[0]
+
+
+func c_fresh(_a) -> void:
+	G.player.kin.anew()
+
+
+func c_blow(_a) -> void:      # one, and only one
+	G.player.ghost_t = 0.0
+	G.player.shield = 0.0
+	G.player.damage(9999.0, "fire")
+
+
+## the wardrobe: before you set out, not after
+func locked() -> void:
+	G.ui.show_panel("pause")
+	await G.wait(.3)
+	G.ui.show_panel("style")
+	await G.wait(.2)
+	ok(G.ui.open == "pause", "shut for the host")
+	ok(await ask("try_mirror"), "shut for the guest")
+	G.ui.close()
+	G.main.to_title()
+	await G.wait(1.0)
+	ok(not G.main.playing and G.ui.open == "title", "back at the title")
+	ok(G.ui.panel.find_children("*", "Button", true, false).any(func(b): return b.text == "Wardrobe"), "the wardrobe is there")
+	G.ui.show_panel("style")
+	await G.wait(.5)
+	ok(G.ui.open == "style", "and it opens")
+
+
+func c_try_mirror(_a) -> bool:
+	G.ui.show_panel("style")
+	await G.wait(.2)
+	return G.ui.open != "style" and G.main.playing
+
+
+func folk() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	var pics: bool = c.opt("pics", "0") == "1"
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -8)])
+	await G.wait(1.2)
+	var pal = G.net.pal
+	for i in 6:
+		look(G.net.rival.mid())
+		await G.wait(.1)
+	# nobody here
+	look(G.net.rival.mid())
+	await G.wait(.4)
+	ok(pal.plate.is_visible_in_tree() and pal.mdl.is_visible_in_tree() and M.hot == G.net.rival, "they stand there for all to see")
+	if pics: await c.snap(M, "u_before")
+	await ask("cast", [D.leg_spell("invis"), G.player.mid()])
+	await G.wait(1.6)
+	look(G.net.rival.mid())
+	await G.wait(.4)
+	ok(pal.has_state("invis") and not pal.mdl.is_visible_in_tree() and not pal.plate.is_visible_in_tree() and not pal.bar.is_visible_in_tree(), "invisible: no body, no name, no bar")
+	ok(M.hot != G.net.rival and G.magic.nearest(G.net.rival.mid(), 4.0) != G.net.rival, "and nothing aims at them")
+	if pics: await c.snap(M, "u_gone")
+	await ask("cast", [D.from_parts("fire", "bolt", "swift"), spot + Vector3(20, 3, 0)])
+	await G.wait(.8)
+	ok(pal.mdl.is_visible_in_tree() and pal.plate.is_visible_in_tree(), "a spell gives them away")
+	# skeleton
+	await ask("be", [{"v": 2, "race": 3, "skin": "f2ead8", "hat": 5}])
+	await G.wait(.6)
+	ok(int(pal.looks.get("race", 0)) == 3, "they are a skeleton now")
+	await ask("heal")
+	await ask("blow")
+	await G.wait(.8)
+	var w: Dictionary = await ask("kin")
+	ok(w.wisp and not w.dead and pal.has_state("wisp") and not pal.dead, "beaten once: a wisp, not a loss")
+	print("folk: ", w, " bones here ", pal.kin.bones)
+	ok(pal.kin.bones.distance_to(w.bones) < 1.0, "both know where the bones lie")
+	if pics: await c.snap(M, "u_wisp")
+	await G.wait(6.5)
+	await ask("step", [w.bones + Vector3(.3, .2, 0)])
+	await G.wait(1.2)
+	w = await ask("kin")
+	ok(not w.wisp and not w.dead and not pal.has_state("wisp"), "back in the bones, back in one piece")
+	await ask("heal")
+	await ask("step", [spot + Vector3(0, 0, -8)])
+	await ask("fresh")
+	await ask("blow")
+	await G.wait(.6)
+	await ask("blow")
+	await G.wait(1.4)
+	w = await ask("kin")
+	ok(pal.kin.bones_n == null and pal.kin.bones == Vector3.INF, "and the bones are not left lying about")
+	ok(w.dead and pal.dead, "a wisp that is hit is gone for good")
+	await ask("heal")
+	await G.wait(.5)
+	# wolf by night, golden, a dragon to sit on
+	await ask("be", [{"v": 2, "race": 1}])
+	G.day_t = .92
+	await ask("day", [.92])
+	await G.wait(1.6)
+	w = await ask("kin")
+	ok(w.form == "wolf" and pal.form == "wolf", "a wolf by night, on both screens")
+	if pics: await c.snap(M, "u_wolf")
+	G.day_t = .36
+	await ask("day", [.36])
+	await ask("be", [{"v": 2, "race": 0}])
+	await ask("cast", [D.leg_spell("golden"), G.player.mid()])
+	await G.wait(1.6)
+	ok(pal.has_state("golden") and pal.form == "golden", "golden, on both screens")
+	await ask("heal")
+	await ask("cast", [D.leg_spell("ridedragon"), spot + Vector3(0, 0, -30)])
+	await G.wait(2.2)
+	w = await ask("kin")
+	print("folk: riding ", w.steed, " ", pal.steed.k)
+	ok(w.steed == "dragon" and pal.steed.on() and pal.steed.k == "dragon", "a dragon under them, on both screens")
+	if pics: await c.snap(M, "u_ride")
+	await ask("heal")
+
+
+## each of the new spells, thrown both ways: does it land, does anything trip
+func newer() -> void:
+	var k := int(c.opt("k", "0"))
+	var of := int(c.opt("of", "4"))
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	var l: Array = "plainmagic hexwall judge hellblaze lightrain flowers oneline spears bindsight scales hailstone golden kicharge vanish finalflash bigbang drill saw everyone dazzler spiral windstar greatball blackfire giantself repulse moonmake sandgrip gates lapse reversal domain blackflash hounds wheel bloodline clap elephant skyfist gatling oni firefist quake room conqueror crescent promise treasury gear oneaday riverwyrm cometstream invis cutter furnace hollow sparrow shrine punch".split(" ")
+	if c.opt("only", ""):
+		l = c.opt("only", "").split("+")
+	var soft := ["hexwall", "flowers", "golden", "kicharge", "vanish", "gates", "wheel", "clap", "room", "gear", "giantself", "invis", "dazzler", "bindsight"]
+	for i in l.size():
+		if i % of != k:
+			continue
+		var id: String = l[i]
+		var got := []
+		for side in 2:
+			fix()
+			await ask("heal")
+			G.net.reset_land()
+			put(spot)
+			await ask("put", [spot + Vector3(0, 0, -11)])
+			await G.wait(.4)
+			if side == 0:
+				await ask("meter", [float(c.opt("len", "3.2"))])
+				await cast(D.leg_spell(id), G.net.rival.mid())
+				await G.wait(float(c.opt("len", "3.2")) - .2)
+				got.append((await ask("metered"))[0])
+			else:
+				_meter(float(c.opt("len", "3.2")))
+				await ask("cast", [D.leg_spell(id), G.player.mid()])
+				await G.wait(float(c.opt("len", "3.2")) - .2)
+				got.append(lost_)
+		print("NEWER %s %.2f %.2f" % [id, got[0], got[1]])
+		if not id in soft:
+			ok(got[0] > 0 or got[1] > 0, "%s reaches the other one" % id)
+
+
+## how the big moves look on somebody else's screen
+func posed() -> void:
+	await ask("rules", [{"mobs": false, "hurt": false, "ff": false, "hp": 1.0}])
+	M.clear_mobs()
+	put(spot)
+	await ask("be", [{"v": 2, "hat": 5, "cape": 1, "hair": 29, "top": 8, "pants": 7, "topc": "f4f4f8", "pantsc": "3a4a80", "neck": 1}])
+	for q in [["elephant", .75], ["skyfist", .9], ["treasury", 1.4], ["quake", .30], ["golden", 2.2]]:
+		G.net.reset_land()
+		await ask("put", [spot + Vector3(0, 0, -7)])
+		await G.wait(.8)
+		look(G.net.rival.mid() + Vector3(0, .8, 0))
+		c.snap(M, "v_%s_" % q[0])
+		var t0 := G.now as float
+		ask("cast", [D.leg_spell(q[0]), spot + Vector3(26, 1.5, -7)])
+		while G.net.pal.cast_t <= 0 and G.now - t0 < 4.0:
+			await M.get_tree().process_frame
+		await G.wait(q[1])
+		await c.snap(M, "v_" + q[0])
+		ok(G.net.pal.cast_t > 0 or q[0] == "golden", "%s: the friend strikes the pose" % q[0])
+		await G.wait(4.0)
+		await ask("heal")
+
+
+## the friend breathes the great fireball, holds it, and lets go
+func c_breath(a) -> void:
+	var P = G.player
+	G.bar[0] = D.leg_spell("greatball")
+	P.sel = 0
+	P.cds.clear()
+	P.mana = 9999
+	look(a[0])
+	await M.get_tree().physics_frame
+	P.aim = a[0]
+	P.try_cast(true)
+	var t := 0.0
+	while t < float(a[1]):
+		if G.magic.legs.hold.has("id"):
+			G.magic.legs.hold["seen"] = Time.get_ticks_msec()
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+
+
+func c_tint(_a) -> Array:
+	var S = G.player.steed
+	return [S.hue, str(G.player.LOOK.tone(G.player.my_look()).to_html(false)), _dye(S.n)]
+
+
+func _dye(n) -> String:
+	if is_instance_valid(n):
+		for m in n.find_children("*", "MeshInstance3D", true, false):
+			for i in m.mesh.get_surface_count():
+				var q = m.get_active_material(i)
+				if q is ShaderMaterial and q.get_shader_parameter("dye_red") != null:
+					var v: Vector4 = q.get_shader_parameter("dye")
+					return "%.2f %.2f %.2f" % [v.x, v.y, v.z]
+	return ""
+
+
+func _ball():
+	for w in [G.magic.legs, G.net.pal.lg]:
+		for q in w.get_children():
+			if q.has_meta("great"):
+				return q
+	return null
+
+
+## what the friend conjures looks the same from over here
+func same() -> void:
+	await ask("rules", [{"mobs": false, "hurt": false, "ff": false, "hp": 1.0}])
+	M.clear_mobs()
+	put(spot)
+	await ask("be", [{"v": 2, "hat": 5, "cape": 1, "hair": 29, "top": 18, "pants": 7, "topc": "3a62d8", "pantsc": "e0a020", "neck": 1, "belt": 1}])
+	await ask("put", [spot + Vector3(0, 0, -7)])
+	await G.wait(1.0)
+	var from: Vector3 = G.net.pal.global_position
+	ask("breath", [spot + Vector3(-30, 10, -7), 2.2])
+	var held := 0.0
+	var far := 0.0
+	var t := 0.0
+	var out := 0.0
+	while t < 6.0:
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+		var b = _ball()
+		if b and b.global_position.length() > .1:      # (made this very frame)
+			var d: float = b.global_position.distance_to(from)
+			if t < 1.9:
+				held = maxf(held, d)
+			out = maxf(out, d)
+	print("SAME fireball: while held it was at most %.1f m away, afterwards %.1f m" % [held, out])
+	ok(held > .5 and held < 7.0, "the friend's fireball waits in front of them while they hold it")
+	ok(out > 14.0, "and flies when they let go")
+	await ask("cast", [D.leg_spell("ridedragon"), spot + Vector3(0, 0, -10)])
+	await G.wait(3.0)
+	var a: Array = await ask("tint")
+	var S = G.net.pal.steed
+	var mine_ := [S.hue, str(G.net.pal.LOOK.tone(G.net.pal.my_look()).to_html(false)), _dye(S.n)]
+	print("SAME there ", a, " here ", mine_)
+	ok(a[0] != "" and a[2] != "" and a == mine_, "dragon and giant are the same colours on both screens")

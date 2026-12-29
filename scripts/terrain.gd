@@ -638,6 +638,49 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 	_touch(rc, true, true)
 
 
+## level ground for a match, as if it had always been like that. Everybody does this for themselves, at the same moment
+var old_h := {}          # what was there: rect, heights, paint
+func plaza(c: Vector3, r0: float, r1: float) -> void:
+	unplaza()
+	var rc := _rect(c, r1)
+	var y := h0[int(c.z + H) * N + int(c.x + H)]
+	var hh := []
+	var pp := []
+	for z in range(rc.position.y, rc.end.y + 1):
+		var o := z * N + rc.position.x
+		hh.append(h0.slice(o, z * N + rc.end.x + 1))
+		if paint0.size() > 0:
+			pp.append(paint0.slice(o * 4, (z * N + rc.end.x + 1) * 4))
+		for x in range(rc.position.x, rc.end.x + 1):
+			var d := Vector2(x - H - c.x, z - H - c.z).length()
+			if d >= r1:
+				continue
+			var i := z * N + x
+			h0[i] = lerpf(y, h0[i], smoothstep(r0, r1, d))
+			hs[i] = h0[i]
+	old_h = {"rc": rc, "h": hh, "p": pp}
+	_touch(rc, true, true)
+
+
+func unplaza() -> void:
+	if old_h.is_empty():
+		return
+	var rc: Rect2i = old_h.rc
+	for z in range(rc.position.y, rc.end.y + 1):
+		var a: PackedFloat32Array = old_h.h[z - rc.position.y]
+		for x in a.size():
+			var i := z * N + rc.position.x + x
+			h0[i] = a[x]
+			hs[i] = a[x]
+		if old_h.p.size() > 0:
+			var b: PackedByteArray = old_h.p[z - rc.position.y]
+			for x in b.size():
+				paint0[(z * N + rc.position.x) * 4 + x] = b[x]
+				paint[(z * N + rc.position.x) * 4 + x] = b[x]
+	old_h = {}
+	_touch(rc, true, true)
+
+
 ## smooth hill (amount can be negative)
 func raise(p: Vector3, r: float, amt: float, dirt := .7, pw := 2.0) -> void:
 	G.net.op(0, "raise_", [p, r, amt, dirt, pw])

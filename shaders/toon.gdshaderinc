@@ -16,6 +16,7 @@ uniform vec4 dissolve_col : source_color = vec4(1., .6, .2, 1.);
 uniform float wobble = 0.0;
 uniform vec4 dye = vec4(1., 1., 1., 0.);   // wardrobe colours, linear
 uniform float dye_ref = .3;
+uniform float dye_red = 0.0;   // 1: only what was painted red takes the dye
 varying vec3 op;
 void vertex() {
 	op = VERTEX;
@@ -29,7 +30,10 @@ void fragment() {
 	if (dot(clip.xyz, cwp) < clip.w) discard;
 #endif
 	vec3 c = COLOR.rgb;
-	if (dye.a > 0.) c = dye.rgb * (dot(c, vec3(.2126, .7152, .0722)) / dye_ref);
+	if (dye.a > 0.) {
+		vec3 dc = dye.rgb * (dot(c, vec3(.2126, .7152, .0722)) / dye_ref);
+		c = mix(c, dc, mix(1., smoothstep(.69, .75, (c.r - c.g) / max(c.r, .001)) * step(c.b, c.r), dye_red));
+	}
 	c = mix(c, tint.rgb * (dot(c, vec3(.4)) + .35), tint.a);
 	float n = texture(noise_tex, op.xy * .8 + op.zz * .37).r;
 	if (frozen > 0.) {

@@ -1,4 +1,4 @@
-extends "res://scripts/pages.gd"
+extends "res://scripts/mirror.gd"
 ## Who is here and how they are doing, the score sheet, and everything the duel shows on screen.
 const PCOL := [Color("ff7ab8"), Color("7ad0ff"), Color("ffd23a"), Color("9aff8a"), Color("ffa05a"), Color("c89aff"), Color("ff7a6a"), Color("6affd8")]
 var rows: Control

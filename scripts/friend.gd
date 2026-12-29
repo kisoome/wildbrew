@@ -222,6 +222,7 @@ func _physics_process(dt: float) -> void:
 	ghost_t -= dt; cast_t -= dt; melee_t -= dt; land_t -= dt
 	plate.position.y = 2.25 * size + .1
 	bar.global_position = global_position + Vector3(0, 2.02 * size + .1, 0)
+	visible = not hidden() or dead      # you, your animal, your glow and your name: none of it is there for anybody else
 	var seen := not hidden() and not dead
 	plate.visible = seen
 	bar.visible = seen
@@ -248,7 +249,7 @@ func _physics_process(dt: float) -> void:
 	pitch = lerpf(pitch, npt, minf(1, dt * 18))
 	aim = aim.lerp(na, minf(1, dt * 20))
 	size = lerpf(size, ns, minf(1, dt * 5))
-	mdl.scale = Vector3.ONE * 1.12 * size
+	mdl.scale = build * size
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z)
 	if not air and absf(global_position.y - gnd) < .5:
 		global_position.y = lerpf(global_position.y, gnd, minf(1, dt * 14))

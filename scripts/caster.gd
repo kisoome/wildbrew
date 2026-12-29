@@ -39,6 +39,11 @@ func _spawn(k: String, p: Vector3, o := {}):
 
 
 ## what the wand is pointed at
+## where a hand really is. s: "R" or "L"
+func _hand_of(s := "R") -> Vector3:
+	return (own.sk.global_transform * own.sk.get_bone_global_pose(own.sk.find_bone("hand" + s))).origin
+
+
 func _hot():
 	return mag.nearest(own.aim_pos(), 4.0) if ghost else G.main.hot
 
@@ -78,6 +83,11 @@ func _snd(n: String, v := 0.0, pitch := 1.0) -> void:
 		Sfx.at(n, own.mid(), v + 3.0, pitch)
 	else:
 		Sfx.ui(n, v, pitch)
+
+
+## a sound that goes on for as long as this is called
+func _hum(key: String, n: String, v := 0.0, pitch := 1.0) -> void:
+	Sfx.hum("%d_%s" % [get_instance_id(), key], n, v + (3.0 if ghost else 0.0), pitch, own.mid() if ghost else null)
 
 
 func _quest(k: String, w: String) -> void:
