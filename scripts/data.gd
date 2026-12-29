@@ -155,6 +155,7 @@ var LEG := {
 	"moon": ["Moonfall", "mooncheese starshard voidpearl", 100, 40, "light", "Pulls the actual moon out of the sky. It grows back.", "Cheese of the moon, a star, and enough gravity."],
 	"lance": ["Heaven's Needle", "sunpetal starshard stormquartz", 70, 18, "light", "A gate opens above the clouds and the light comes through. Steer it.", "Sun, star and storm in a straight line."],
 	"keep": ["Instant Keep", "rumblestone ironroot oakheart", 35, 14, "earth", "Raises a ring of stone around you.", "Rock, iron, oak: things castles are made of."],
+	"ward": ["Not Today", "dewbell rumblestone ironroot", 30, 12, "light", "Hold, and nothing gets in: no blast, no blade, no curse, nothing that drags or freezes. It wears down as you hold it, faster when it is hit, and it can be broken. The sooner you let go, the sooner it is back.", "Stone to be stubborn, iron to hold it, and dew so you can see out."],
 	"blink": ["Doorstep", "moonflower skyfeather voidpearl", 18, 1.5, "arcane", "You are already there.", "Moon, feather, and a hole to fall through."],
 	"tidebind": ["Tidebinder", "dewbell tidecoral moonflower", 6, .3, "water", "Hold to bend a river through the air. Release to hurl it.", "All the water that listens to the moon."],
 	"telek": ["Poltergeist Hands", "wraithsilk wanderingeye moonflower", 6, .3, "arcane", "Hold to seize anything. Release to throw it.", "Silk of a ghost, and an eye to aim it by moonlight."],
@@ -190,6 +191,21 @@ var LEG := {
 	"furnace": ["Open the Furnace", "embercap emberleaf salamander", 70, 14, "fire", "Hold to draw a bow made of fire. Aim at something you never want to see again, and let go.", "Three things that burn, bent into a bow."],
 	"feather": ["Soft Landing", "skyfeather cloudpuff mothdust", 20, 6, "wind", "Fall like a feather for a while. Hold jump to glide.", "Three things that have never once landed badly."],
 }
+
+## legendary scrolls each of them takes in a match, 1 unless it says otherwise. Measured on a wizard running about at
+## fifteen paces: how many health bars it takes in nine seconds, how long it holds them, and how hard it is to get away
+const PRICE := {
+	"blackhole": 4, "shrine": 4, "bees": 4, "timestop": 4,
+	"thunder": 3, "starfall": 3, "below": 3, "zeus": 3, "furnace": 3, "supernova": 3, "moon": 3,
+	"finale": 2, "poultry": 2, "cheese": 2, "volcano": 2, "giant": 2, "gravflip": 2, "kame": 2, "golem": 2, "tornado": 2, "swords": 2,
+	"tidebind": 2, "meteor": 2, "dragon": 2, "tsunami": 2, "nuke": 2, "awaken": 2, "punch": 2, "hollow": 2, "cutter": 2, "cleave": 2,
+	"dance": 2, "poly": 2, "clones": 2, "swapworld": 2, "phoenix": 2,
+}
+
+
+func price(id: String) -> int:
+	return PRICE.get(id, 1)
+
 
 ## Drinking a brew: the soul gives the main effect, the shape gives a strange side effect.
 var BUFF := {

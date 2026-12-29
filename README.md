@@ -84,7 +84,7 @@ Its own mode, on the title screen. The host picks **Colosseum**, friends join wi
 
 Every round goes like this:
 
-1. **The wilds.** Everyone starts equally far apart, with one small spell and two mana shards. A spell takes a shard, a legendary takes a legendary scroll (which can also stand in for one missing ingredient), and potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
+1. **The wilds.** Everyone starts equally far apart, with one small spell and two mana shards. A spell takes a shard. A legendary takes one to four legendary scrolls, the stronger the more, and forgives one missing ingredient. Potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
 2. **The fight.** When the time is up you all stand in the ring with what you made. The last one standing wins the round: 150 gold for their adventure and a crown in the wardrobe, 40 gold for the others.
 3. **Back to the wilds,** somewhere else, until somebody has won the most rounds.
 

@@ -1367,9 +1367,11 @@ func c_brewing(_a) -> Array:
 	G.ui.brew()
 	o.append([U.shards, G.potions.size()])
 	G.ui.pot_mode = false
-	G.ui.brew_leg("poly")   # no scroll
-	o.append([U.scrolls, G.book.size()])
 	U.scrolls = 1
+	G.ui.brew_leg("poly")   # that one takes two
+	G.ui.rec = ["oddegg", "jestercap", "skyfeather"]
+	o.append([U.scrolls - (1 if U.short_of(G.ui.rec, false) != "" else 9), G.book.size()])
+	U.scrolls = 2
 	G.ui.brew_leg("poly")   # lacks the odd egg: the scroll fills in
 	o.append([U.scrolls, G.book.size(), G.bag.get("jestercap", 0), G.bag.get("oddegg", 0)])
 	G.ui.close()
@@ -1473,11 +1475,16 @@ func match() -> void:
 		await G.wait(3.0)
 		await c.snap(M, "d_scroll")
 		G.bag = {"embercap": 3, "sunpetal": 4, "jestercap": 1, "skyfeather": 2}
-		U.scrolls = 1
+		U.scrolls = 3
 		G.ui.rec = ["embercap", "sunpetal", "skyfeather"]
 		G.ui.show_panel("cauldron")
 		await G.wait(.5)
 		await c.snap(M, "d_brew")
+		G.bag.merge({"voidpearl": 1, "nightshade": 2, "wanderingeye": 1, "dewbell": 2, "rumblestone": 1})
+		G.ui.rec = ["voidpearl", "nightshade", "wanderingeye"]
+		G.ui.show_panel("cauldron")
+		await G.wait(.5)
+		await c.snap(M, "d_brew2")
 		G.ui.show_panel("map")
 		await G.wait(.5)
 		await c.snap(M, "d_map")
@@ -1775,3 +1782,188 @@ func loop() -> void:
 	ok(U.phase == "over" and z.phase == "over" and z.lead == 1 and z.open == "duel_end", "until the host ends it")
 	U.finish()
 	await G.wait(1.0)
+
+
+## how much a spell takes from another player who is running about. Never falls: what is lost is filled up and added up
+var lost_ := 0.0
+var stuck_ := 0.0
+
+
+func c_meter(a) -> void:
+	_meter(a[0])
+
+
+func _meter(secs: float) -> void:
+	var P = G.player
+	lost_ = 0.0
+	stuck_ = 0.0
+	var t := 0.0
+	var turn := 0.0
+	var way := 1.0
+	fix()
+	while t < secs:
+		var dt: float = M.get_process_delta_time()
+		t += dt
+		turn -= dt
+		if turn < 0:
+			turn = randf_range(.5, 1.1)
+			way = -way
+		M.auto_in = Vector2(way, randf_range(-.4, .4))
+		if P.stuck():
+			stuck_ += dt
+		var top: float = G.max_hp()
+		if P.dead:
+			lost_ += 1.0
+			P.revive()
+		elif P.hp < top:
+			lost_ += (top - P.hp) / top
+		P.hp = top
+		await M.get_tree().process_frame
+	M.auto_in = Vector2.ZERO
+
+
+func c_metered(_a) -> Array:
+	return [lost_, stuck_]
+
+
+func weigh() -> void:
+	var k := int(c.opt("k", "0"))
+	var of := int(c.opt("of", "3"))
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	var skip := ["fly", "rewind", "feather", "turnsky", "blink", "rainbow", "wildwood", "bouncy", "keep", "swapworld", "phoenix", "invis", "haste"]
+	var l: Array = D.LEG.keys().filter(func(q): return not q in skip)
+	for i in l.size():
+		if i % of != k:
+			continue
+		var id: String = l[i]
+		var s: Dictionary = D.leg_spell(id)
+		var got := []
+		for turn in 2:
+			fix()
+			G.net.reset_land()
+			put(spot)
+			await ask("put", [spot + Vector3(0, 0, -15)])
+			await G.wait(.5)
+			await ask("meter", [8.5])
+			await cast(s, G.net.rival.mid(), 16 if id in ["tidebind", "telek", "stonecall", "breath"] else (3 if id in ["titan", "giant"] else 1))
+			await G.wait(9.0 - (4.0 if id in ["tidebind", "telek", "stonecall", "breath"] else .3) - (1.6 if id in G.player.CHARGED else 0.0))
+			var w: Array = await ask("metered")
+			got.append("%.2f" % w[0])
+			if turn == 1:
+				got.append("held %.1f" % w[1])
+		print("WEIGH %s %s" % [id, " ".join(PackedStringArray(got))])
+
+
+## hold the barrier up for so long and see what gets through
+func c_shield(a) -> void:
+	_shield(a[0], a[1])
+
+
+func _shield(secs: float, walk: bool) -> void:
+	var P = G.player
+	set_meta("sh", {})
+	fix()
+	P.ward = 0.0
+	G.bar[0] = D.leg_spell("ward")
+	P.sel = 0
+	P.mana = 9999
+	P.try_cast(true)
+	var from: Vector3 = P.global_position
+	var top: float = G.max_hp()
+	var o := {"lost": 0.0, "ail": [], "broke": 0.0, "moved": 0.0, "left": 1.0}
+	var t := 0.0
+	if walk:
+		M.auto_in = Vector2(0, 1)
+	while t < secs:
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+		if P.lg.hold.get("id", "") != "ward":
+			o.broke = t
+			break
+		P.try_cast(false)
+		o.lost = maxf(o.lost, (top - P.hp) / top)
+		o.left = P.ward
+		if P.vel.length() > 12.0 and not o.has("pushed"):
+			o["pushed"] = [snappedf(t, .1), P.vel.snapped(Vector3.ONE), P.global_position.snapped(Vector3.ONE), snappedf(P.ward, .01), "%.0f" % G.terrain.walk(P.global_position.x, P.global_position.z, P.global_position.y)]
+		for k in P.st:
+			if not k in o.ail:
+				o.ail.append(k)
+	o.moved = from.distance_to(P.global_position)
+	o["cd"] = 0.0
+	if o.broke == 0:
+		P.lg._release()
+		await G.wait(.3)
+	else:
+		await G.wait(.1)
+	o.cd = P.cds.get("Lward", 0.0) - P.t
+	M.auto_in = Vector2.ZERO
+	set_meta("sh", o)
+
+
+func c_shielded(_a) -> Dictionary:
+	return get_meta("sh", {})
+
+
+func ward() -> void:
+	var pics: bool = c.opt("pics", "0") == "1"
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "cool": false}])
+	M.clear_mobs()
+	var way := Vector3(0, 0, -10)
+	if pics:   # yours, and somebody else's
+		put(spot)
+		await ask("put", [spot + Vector3(1.5, 0, -7)])
+		await G.wait(.6)
+		look(G.net.rival.mid())
+		_shield(1.6, false)
+		await G.wait(.08)
+		await c.snap(M, "w_rise")
+		await G.wait(.6)
+		G.player.struck(500, "fire", Vector3(0, 0, 9), "", false)
+		await G.wait(.14)
+		await c.snap(M, "w_own")
+		await G.wait(2.0)
+	await ask("put", [spot + way])
+	put(spot)
+	await G.wait(.5)
+	await ask("shield", [2.0, false])
+	await G.wait(1.0)
+	ok(G.net.pal.has_state("ward"), "the other sees it stand")
+	if pics:
+		look(G.net.rival.mid())
+		await c.snap(M, "w_pal")
+	await G.wait(1.6)
+	var w: Dictionary = await ask("shielded")
+	print("held for nothing: ", w)
+	ok(w.broke == 0 and w.left > .8 and w.cd < 6.0 and not G.net.pal.has_state("ward"), "let go early: back soon")
+	for id in Array((c.opt("of", "meteor,hollow,punch,cutter,poly,bubble,tornado,nuke,cleave,shrine,bees,thunder,blackhole") as String).split(",")):
+		fix()
+		G.net.reset_land()
+		put(spot)
+		await ask("put", [spot + way])
+		await G.wait(.5)
+		var s: Dictionary = D.leg_spell(id)
+		if id == "blackhole":   # run for it, under cover
+			await cast(s, G.net.rival.mid())
+			await G.wait(.8)
+			await ask("shield", [5.0, true])
+		else:
+			await ask("shield", [5.0, false])
+			await G.wait(.1)
+			if id == "cleave":
+				await cast(D.from_parts("fire", "bomb", "giant"), G.net.rival.mid(), 3)
+			else:
+				await cast(s, G.net.rival.mid())
+		if pics and id in ["nuke", "shrine", "blackhole"]:
+			for k in 3:
+				await G.wait(.7)
+				await c.snap(M, "w_%s%d" % [id, k])
+		for k in 40:
+			await G.wait(.2)
+			w = await ask("shielded")
+			if not w.is_empty():
+				break
+		print("WARD %s lost %.2f ails %s left %.2f broke at %.1f moved %.1f cd %.1f %s" % [id, w.lost, w.ail, w.left, w.broke, w.moved, w.cd, w.get("pushed", "")])
+		ok(w.lost < .01 and w.ail.is_empty(), "nothing of %s gets through while it stands" % id)
+		await G.wait(.4)
+

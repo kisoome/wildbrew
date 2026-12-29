@@ -626,3 +626,72 @@ func _timestop(_f: Vector3, _a: Vector3) -> void:
 		G.ui.toast("%s has stopped time. You can only watch" % own.called, Color("fff0a0"))
 	else:
 		_toast("Nine seconds. What you throw will hang there until time returns", Color("a8fff0"))
+
+
+# ------------------------------------------------------------ nothing gets in
+func _ward(_from: Vector3, _aim: Vector3) -> void:
+	if not _keep_hold("ward"):
+		return
+	var H := hold
+	own.ward = 1.0
+	own.ward_hits.clear()
+	own.states["ward"] = G.now + .3
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 64
+	ball.rings = 32
+	var m: ShaderMaterial = G.shader_mat("ward", {"open": 0.0, "seen": 1.0 if ghost else 0.0})
+	var n: MeshInstance3D = G.fx.mi(ball, m, own.mid())
+	n.scale = Vector3.ONE * 2.1 * own.size
+	G.fx.ring(ground(pp()), 3.2, "light", .4, .2)
+	_snd("light", 0, .8)
+	_snd("ice", -8, 1.5)
+	var t := 0.0
+	while is_instance_valid(own) and not own.dead and own.ward > 0 and (_held(H) or t < .25):
+		await frame()
+		if not is_instance_valid(own):
+			break
+		var dt := get_process_delta_time()
+		t += dt
+		own.states["ward"] = G.now + .3
+		if not ghost:   # nobody can stand in it for ever
+			own.ward -= dt * .07
+			own.cast_k = "spread"
+			own.cast_n = .56
+			own.cast_t = .35
+		_ward_look(n, m, t)
+	if not is_instance_valid(own):
+		n.queue_free()
+		return
+	if _held(H):
+		hold = {}
+	own.states.erase("ward")
+	var broke: bool = own.ward <= 0
+	var p: Vector3 = own.mid()
+	if not ghost:
+		if broke:
+			_toast("Your barrier broke", Color("ffb0a0"))
+		if own.cds.has("Lward") and not G.rules.cool:
+			own.cds["Lward"] = own.t + (3.0 + 9.0 * (1.0 - clampf(own.ward, 0, 1))) * (.5 if own.has_buff("storm") else 1.0)
+	if broke:
+		G.fx.burst(p, "ice", 46, 11, .3, .8)
+		G.fx.dome(p, 5.0, Color("ffd8b0"), .4)
+	var o := 0.0
+	while o < 1.0:
+		await frame()
+		o += get_process_delta_time() / (.45 if broke else .22)
+		m.set_shader_parameter("gone", o)
+		n.scale = Vector3.ONE * 2.1 * own.size * (1.0 + (.35 if broke else -.1) * o) if is_instance_valid(own) else n.scale
+	n.queue_free()
+
+
+func _ward_look(n: Node3D, m: ShaderMaterial, t: float) -> void:
+	n.global_position = own.mid()
+	m.set_shader_parameter("open", minf(1.0, t / .16))
+	m.set_shader_parameter("left", clampf(own.ward, 0, 1))
+	var l := []
+	for i in 4:
+		var h = own.ward_hits[i] if i < own.ward_hits.size() else null
+		l.append(Vector4(h[0].x, h[0].y, h[0].z, own.t - h[1]) if h else Vector4(0, 1, 0, 9))
+	m.set_shader_parameter("hits", l)

@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 8
+const VER := 9
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
@@ -13,7 +13,7 @@ const OPS := [
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -693,13 +693,17 @@ func _on_ail(a: Array) -> void:
 		G.player.put(str(a[0]), float(a[1]))
 
 
+func _on_ward(a: Array) -> void:
+	pals[from].node.ward_hit(a[1], float(a[0]))
+
+
 func _on_push(a: Array) -> void:
 	if G.rules.ff:
 		G.player.shoved(a[0])
 
 
 func _on_pull(a: Array) -> void:
-	if G.rules.ff and G.player.global_position.distance_to(a[0]) < 14 and not G.player.dead:
+	if G.rules.ff and G.player.global_position.distance_to(a[0]) < 14 and not G.player.dead and not G.player.warded(0.0, Vector3.ZERO):
 		G.player.global_position = a[0]
 
 

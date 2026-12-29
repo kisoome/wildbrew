@@ -93,8 +93,9 @@ func _plan(ids: Array) -> Array:
 		for k in 6:
 			var r: float = [40.0, 65.0, 90.0, 115.0, 140.0, 105.0][k]
 			l.append([l.size(), 1 if k == 5 else 0, _place(h[id], a + k * TAU / 6.0 + G.to(.35), r), id])
-	for k in 1 + ceili(ids.size() / 2.0):   # and these are for whoever gets there first
-		l.append([l.size(), 1, _place(c[0], k * TAU / (1 + ceili(ids.size() / 2.0)), 24.0), 0])
+	var many := maxi(3, 1 + ceili(ids.size() / 2.0))   # for whoever gets there first. Three at least: with your own that buys anything
+	for k in many:
+		l.append([l.size(), 1, _place(c[0], k * TAU / many, 24.0), 0])
 	return [h, l]
 
 
@@ -603,7 +604,7 @@ func _took(i: int, id: int) -> void:
 			G.ui.toast("Mana shard. You have %d" % shards, Color("8af0ff"))
 		else:
 			scrolls += 1
-			G.ui.toast("Legendary scroll! Good for one legendary spell", Color("ffd23a"))
+			G.ui.toast("Legendary scroll! You have %d" % scrolls, Color("ffd23a"))
 		Sfx.ui("pickup_rare" if q.kind == 1 else "pickup", -4)
 	elif q.kind == 1 and q.whose == 0:
 		G.ui.toast("%s took one of the legendary scrolls" % G.net.name_by(id), Color("ffd8a0"))
@@ -614,9 +615,15 @@ func _took(i: int, id: int) -> void:
 func short_of(rec: Array, pot: bool) -> String:
 	if not on or pot:
 		return ""
-	if D.brew(rec, false).leg != "":
-		return "" if scrolls > 0 else "A legendary spell takes a legendary scroll"
+	var leg: String = D.brew(rec, false).leg
+	if leg != "":
+		var n: int = D.price(leg)
+		return "" if scrolls >= n else "%s takes %s. You have %d" % [D.LEG[leg][0], scrolls_(n), scrolls]
 	return "" if shards > 0 else "A spell takes a mana shard. A potion does not"
+
+
+func scrolls_(n: int) -> String:
+	return "%d legendary scroll%s" % [n, "" if n == 1 else "s"]
 
 
 ## what is missing from the bag for a legendary
@@ -627,7 +634,7 @@ func lacks(id: String) -> Array:
 func pay(s: Dictionary, pot: bool) -> void:
 	if on and not pot:
 		if s.leg != "":
-			scrolls -= 1
+			scrolls -= D.price(s.leg)
 		else:
 			shards -= 1
 

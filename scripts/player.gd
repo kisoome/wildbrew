@@ -235,7 +235,7 @@ func stuck() -> bool:
 
 ## something a creature would suffer from, in a dose a wizard can live with
 func put(s: String, dur: float) -> void:
-	if dead or not CAP.has(s) or has_state("mist") or has_state("phoenix_burst"):
+	if warded(0.0, Vector3.ZERO) or dead or not CAP.has(s) or has_state("mist") or has_state("phoenix_burst"):
 		return
 	dur = minf(dur, CAP[s])
 	if s in HOLD:
@@ -288,6 +288,8 @@ func struck(n: float, el: String, push: Vector3, el2: String, quiet: bool) -> vo
 		vel += Vector3(push.x, 0, push.z) * .3
 		return
 	foe_t = t
+	if n <= 0 and warded(0.0, push):
+		return
 	if n > 0:
 		if has("frozen") and el in ["earth", "metal", "wind", "fire", "void", "storm"]:
 			st.erase("frozen")
@@ -296,6 +298,8 @@ func struck(n: float, el: String, push: Vector3, el2: String, quiet: bool) -> vo
 			Sfx.at("ice", mid(), 4)
 		if has("wet") and "storm" in [el, el2]:
 			n *= 1.4
+		if warded(G.net.soften(n, G.max_hp()) * (.5 if quiet else 1.0), push):
+			return
 		n = G.net.soften(n, G.max_hp()) * (1.2 if has("curse") else 1.0) * (1.15 if has("sunder") else 1.0)
 		var was := hp + shield
 		damage(n * (.5 if quiet else 1.0), el, push * .8, quiet)
@@ -306,9 +310,49 @@ func struck(n: float, el: String, push: Vector3, el2: String, quiet: bool) -> vo
 			ail(e)
 
 
+## the barrier takes it instead, whatever it is. n: what it would have cost you, or 0 for things that only hold or drag
+const WARD := 2.5        # how many of your health bars it is worth
+var ward := 0.0          # what is left of it, 1 to 0
+var ward_t := 0.0
+var ward_c := 0.0
+var ward_hits := []
+
+
+func warded(n: float, push: Vector3) -> bool:
+	if ward <= 0 or not has_state("ward"):
+		return false
+	if n > 0:   # a storm of small ones counts as its hardest, a few times a second
+		var k := clampf(n / G.max_hp() / WARD, .03, .5)
+		var fresh := t > ward_t
+		if fresh:
+			ward_t = t + .3
+			ward_c = 0.0
+		if k > ward_c:
+			ward -= k - ward_c
+			ward_c = k
+		if fresh or ward <= 0:
+			var d := -push.normalized() if push.length() > .1 else Vector3(G.to(.5), 1, G.to(.5)).normalized()
+			ward_hit(d, ward)
+			G.net.tell("ward", [ward, d])
+			if ward <= 0:   # it goes, and takes the last one with it
+				ghost_t = .5
+	return true
+
+
+## a ripple where it was struck
+func ward_hit(d: Vector3, w: float) -> void:
+	ward = w
+	ward_hits.push_front([d, t])
+	if ward_hits.size() > 4:
+		ward_hits.pop_back()
+	Sfx.at("ice" if w <= 0 else "metal", mid(), 4 if w <= 0 else -2, .8 if w <= 0 else 1.5 + (1.0 - w) * .5)
+	if self == G.player:
+		G.fx.shake(.12 if w > 0 else .5)
+
+
 ## thrown, dragged or lifted by a spell
 func shoved(v: Vector3) -> void:
-	if dead or has_state("mist") or v.is_finite() == false:
+	if dead or has_state("mist") or v.is_finite() == false or warded(0.0, v):
 		return
 	vel = v.limit_length(42.0)
 	push_t = t + .18
@@ -323,6 +367,8 @@ func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
 		vel += Vector3(push.x, 0, push.z) * .3
 		return
 	if dead or (ghost_t > 0 and not quiet) or has_state("dash") or has_state("mist") or has_state("phoenix_burst") or G.ts < .1:
+		return
+	if not quiet and warded(n, push):
 		return
 	if has_buff("earth"): n *= .5
 	if has_side("wall"): n *= .75
@@ -507,11 +553,11 @@ func try_cast(first: bool, tick := false) -> void:
 	var L = lg
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
-	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave"] or s.leg in CHARGED
+	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "ward"] or s.leg in CHARGED
 	var holdable: bool = s.form == "beam" or held_leg
 	if held_leg and not first:
 		L.touch(s.leg)
-	if not first and (not holdable and s.cd > .6 or s.leg == "cleave" or s.leg in CHARGED):
+	if not first and (not holdable and s.cd > .6 or s.leg in ["cleave", "ward"] or s.leg in CHARGED):
 		return
 	if cds.get(s.id, 0.0) > t:
 		if first and cds[s.id] - t > .5:
@@ -562,7 +608,7 @@ func try_cast(first: bool, tick := false) -> void:
 func gesture(s: Dictionary) -> void:
 	cast_n = .38
 	if s.leg != "":
-		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
+		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
 	else:
 		cast_k = {"bolt": "point", "barrage": "point", "beam": "point", "nova": "slam", "wall": "slam", "rain": "raise", "orbit": "spread", "familiar": "raise", "vortex": "sweep", "trap": "slam", "wave": "push", "blade": "sweep", "bomb": "throw", "fangs": "slam", "serpent": "push", "dash": "point"}.get(s.form, "point")
 	if cast_k != "point":
@@ -831,7 +877,7 @@ func _physics_process(dt: float) -> void:
 	mdl.scale = Vector3.ONE * 1.12 * size
 	if G.fields.size() > 0:
 		vel += mg.force(global_position, true, false) * dt * .10
-		if G.rules.ff and G.rules.hurt:   # a friend's whirlwind means it
+		if G.rules.ff and G.rules.hurt and not warded(0.0, Vector3.ZERO):   # a friend's whirlwind means it
 			var pull: Vector3 = mg.force(global_position, false, true) * dt * .55
 			vel += pull
 			if pull.y > .12:

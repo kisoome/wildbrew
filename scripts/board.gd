@@ -144,11 +144,16 @@ func _costs(o: Control, p: Vector2) -> void:
 	o.draw_colored_polygon(PackedVector2Array([a + Vector2(0, -10), a + Vector2(6, -2), a + Vector2(0, 1)]), Color("d8fbff"))
 	_text(o, a + Vector2(13, 7), str(G.duel.shards), 19, Color("c8f6ff"), -1, HORIZONTAL_ALIGNMENT_LEFT, true)
 	a += Vector2(58, 0)
-	o.draw_rect(Rect2(a + Vector2(-5, -8), Vector2(12, 16)), Color("f2e2b4"))
-	o.draw_rect(Rect2(a + Vector2(-8, -10), Vector2(18, 4)), Color("e8b84a"))
-	o.draw_rect(Rect2(a + Vector2(-8, 6), Vector2(18, 4)), Color("e8b84a"))
-	o.draw_rect(Rect2(a + Vector2(-5, -2), Vector2(12, 3)), Color("c8384a"))
+	_scroll(o, a)
 	_text(o, a + Vector2(17, 7), str(G.duel.scrolls), 19, Color("ffe6a0"), -1, HORIZONTAL_ALIGNMENT_LEFT, true)
+
+
+func _scroll(o: Control, a: Vector2, lit := true) -> void:
+	var k := Color.WHITE if lit else Color(.42, .38, .52)
+	o.draw_rect(Rect2(a + Vector2(-5, -8), Vector2(12, 16)), Color("f2e2b4") * k)
+	o.draw_rect(Rect2(a + Vector2(-8, -10), Vector2(18, 4)), Color("e8b84a") * k)
+	o.draw_rect(Rect2(a + Vector2(-8, 6), Vector2(18, 4)), Color("e8b84a") * k)
+	o.draw_rect(Rect2(a + Vector2(-5, -2), Vector2(12, 3)), Color("c8384a") * k)
 
 
 ## the whole table
@@ -305,7 +310,7 @@ func _duel() -> void:
 			v.add_child(ah)
 			_wrap(v, "Friends pick Play with friends on their title screen, type it under Join, and appear here.", 15, Color("b8a8d8"), 690)
 	_wrap(v, "Every round starts in the wilds. Gather, find mana shards and scrolls, and brew until the time is up. Then you all fight in the colosseum with what you made. The winner takes the prize, and it is back to the wilds for the next round.", 16, Color("f4ecff"), 690)
-	_wrap(v, "A spell takes a mana shard, a legendary takes a scroll (which can stand in for one missing ingredient), a potion takes neither. The winner of a round gets %d gold for their adventure and a crown for the wardrobe, everyone else %d gold." % [G.duel.WIN, G.duel.LOSE], 15, Color("d0c4e8"), 690)
+	_wrap(v, "A spell takes a mana shard, a legendary takes one to %d scrolls, the stronger the more (and one missing ingredient is forgiven), a potion takes neither. The winner of a round gets %d gold for their adventure and a crown for the wardrobe, everyone else %d gold." % [D.PRICE.values().max(), G.duel.WIN, G.duel.LOSE], 15, Color("d0c4e8"), 690)
 	_number(v, "Rounds", "times", 1, 99, "most rounds won takes the match", true)
 	_choose(v, "Next round, you", "keep", [true, false], ["Keep your spells", "Start from nothing"])
 	_number(v, "Time in the wilds", "mins", 1, 60, "minutes")
@@ -362,7 +367,7 @@ func _duel_end() -> void:
 ## the legendaries, those you are closest to first. A click brews one, if it can be done
 func legends_list(cv: VBoxContainer) -> void:
 	cv.add_child(lab("Legendary recipes", 20, Color("ffcf6a"), true))
-	cv.add_child(lab("Each takes a scroll. It can stand in for one missing ingredient." , 14, Color("b8a8d8")))
+	cv.add_child(lab("The stronger it is, the more scrolls it takes. A missing ingredient is forgiven." , 14, Color("b8a8d8")))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(520, 200)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -374,25 +379,35 @@ func legends_list(cv: VBoxContainer) -> void:
 	var l := []
 	for id in D.LEG:
 		if not G.found.has("L" + id):
-			l.append([G.duel.lacks(id).size(), id])
+			l.append([G.duel.lacks(id).size(), D.price(id), id])
 	l.sort()
 	for q in l:
-		var L: Array = D.LEG[q[1]]
-		var can: bool = q[0] <= 1 and G.duel.scrolls > 0
+		var L: Array = D.LEG[q[2]]
+		var n: int = q[1]
+		var can: bool = q[0] <= 1 and G.duel.scrolls >= n
 		var parts := []
 		for i in L[1].split(" "):
 			parts.append(("%s" if G.bag.get(i, 0) > 0 else "(%s)") % D.ING[i][0])
-		var x := btn("%s   %s" % [L[0], ", ".join(PackedStringArray(parts))], func(): brew_leg(q[1]), 14)
+		var row := HBoxContainer.new()
+		b.add_child(row)
+		var x := btn("%s   %s" % [L[0], ", ".join(PackedStringArray(parts))], func(): brew_leg(q[2]), 14)
 		x.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		x.clip_text = true
-		x.tooltip_text = "%s\n%s\nIn brackets: what you do not have" % [L[5], ", ".join(PackedStringArray(parts))]
+		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		x.tooltip_text = "%s\n%s\n%s. In brackets: what you do not have" % [L[5], ", ".join(PackedStringArray(parts)), G.duel.scrolls_(n)]
 		x.disabled = not can
 		x.add_theme_color_override("font_disabled_color", Color("c8b8e0") if q[0] <= 1 else Color("7a6a94"))
-		b.add_child(x)
+		row.add_child(x)
+		var pr := Control.new()   # the price in pictures: bright for the ones you have
+		pr.custom_minimum_size = Vector2(94, 0)
+		pr.draw.connect(func():
+			for i in n:
+				_scroll(pr, Vector2(14 + i * 22, pr.size.y / 2), i < G.duel.scrolls))
+		row.add_child(pr)
 
 
 func brew_leg(id: String) -> void:
-	if G.duel.scrolls < 1 or G.duel.lacks(id).size() > 1:
+	if G.duel.scrolls < D.price(id) or G.duel.lacks(id).size() > 1:
 		return
 	rec = []
 	pot_mode = false

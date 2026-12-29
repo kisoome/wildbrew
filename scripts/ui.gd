@@ -544,7 +544,7 @@ func _cauldron() -> void:
 		b.custom_minimum_size.x = 120
 		mh.add_child(b)
 	if G.duel.on:
-		mh.add_child(lab("   ingredients only" if pot_mode else "   one mana shard. You have %d, and %d scroll%s" % [G.duel.shards, G.duel.scrolls, "" if G.duel.scrolls == 1 else "s"], 15, Color("8af0ff")))
+		mh.add_child(lab("   ingredients only" if pot_mode else "   one mana shard, or scrolls for a legendary. You have %d, and %d scroll%s" % [G.duel.shards, G.duel.scrolls, "" if G.duel.scrolls == 1 else "s"], 15, Color("8af0ff")))
 	else:
 		mh.add_child(lab("   drink it" if pot_mode else "   learn it forever", 15, Color("b8a8d8")))
 	rv.add_child(mh)
@@ -753,6 +753,8 @@ func _book() -> void:
 				var ns := []
 				for i in L[1].split(" "):
 					ns.append(D.ING[i][0])
+				if G.duel.on or G.duel.lobby:
+					vv.add_child(lab(G.duel.scrolls_(D.price(id)), 14, Color("ffe07a")))
 				var d := lab(L[5] + "\n" + ", ".join(PackedStringArray(ns)) if got else ("\"%s\"" % L[6] if hn else "No one has told you about this one yet."), 14, Color("d0c4e8") if got or hn else Color("6a5a88"))
 				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				vv.add_child(d)
