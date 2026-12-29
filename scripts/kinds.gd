@@ -76,7 +76,7 @@ func _k_howl(_f: Vector3, _a: Vector3) -> void:
 
 # ------------------------------------------------------------------ the vampire
 func _k_drink(_f: Vector3, aim: Vector3) -> void:
-	var c = mag.nearest(own.mid() + (aim - own.mid()).normalized() * 4.0, 5.0)
+	var c = mag.mark(own.mid() + (aim - own.mid()).normalized() * 4.0, 5.0)
 	if c == null:
 		return
 	var d: Vector3 = (c.mid() - own.mid()).normalized()
@@ -561,7 +561,7 @@ func _vanish(_f: Vector3, aim: Vector3) -> void:
 	await G.wait(.12)
 	if own.dead:
 		return
-	var c = mag.nearest(aim, 7.0)
+	var c = mag.mark(aim, 7.0)
 	if c == null:
 		c = mag.nearest(pp(), 30.0)
 	var a := pp()
@@ -634,7 +634,7 @@ func _k_bite(_f: Vector3, aim: Vector3) -> void:
 
 func _k_tongue(_f: Vector3, aim: Vector3) -> void:
 	var o: Vector3 = own.global_position + Vector3(0, 2.0, 0) + _flat(aim) * 2.4
-	var c = mag.nearest(o + (aim - o).limit_length(13), 6.0)
+	var c = mag.mark(o + (aim - o).limit_length(13), 6.0)
 	var e: Vector3 = c.mid() if c else o + (aim - o).limit_length(17)
 	var n := Node3D.new()
 	add_child(n)

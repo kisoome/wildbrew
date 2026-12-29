@@ -328,7 +328,7 @@ func do_(id: String) -> void:
 
 
 func prey():
-	return own.mg.nearest(own.mid() + (own.aim - own.mid()).normalized() * 4.0, 5.0)
+	return own.mg.mark(own.mid() + (own.aim - own.mid()).normalized() * 4.0, 5.0)
 
 
 # ------------------------------------------------------------------ every frame
@@ -340,7 +340,7 @@ func _process(dt: float) -> void:
 		_mine(dt)
 	if bones != Vector3.INF and (own.dead or not own.has_state("wisp") and own.t - left_at > 1.0):      # nobody is coming back for them
 		tidy()
-	var f := "wolf" if own.has_state("wolf") else "golden" if own.has_state("golden") else ""
+	var f := "wolf" if own.has_state("wolf") else "golden" if own.has_state("golden") or own.has_state("nearly") else ""
 	if own.dead:
 		f = own.form
 	if f != own.form:
@@ -351,7 +351,7 @@ func _process(dt: float) -> void:
 			G.fx.puffs(own.mid(), 1.0, "shadow", 10, .7, Color("4a3a52"))
 			G.fx.burst(own.mid(), "shadow", 24, 6, .24, .6)
 			Sfx.at("howl" if f == "wolf" else "shadow", own.mid(), 2, 1.0 if f == "wolf" else 1.35)
-		elif f == "golden":
+		elif f == "golden" and own.has_state("golden"):
 			G.fx.dome(own.mid(), 3.0, Color("ffe23a"), .4)
 			G.fx.ring(own.global_position, 5, "light", .5)
 			Sfx.at("whoosh_big", own.mid(), 4, .8)
@@ -376,7 +376,7 @@ func _mine(dt: float) -> void:
 				own.hp = maxf(1.0, own.hp - dt * 1.2)   # (takes back what the open air gives)
 		4: own.mana = minf(G.max_mana(), own.mana + dt * 2.0)
 		6:
-			var w: float = G.terrain.pond(own.global_position.x, own.global_position.z)
+			var w: float = G.terrain.pond(own.global_position.x, own.global_position.z, own.global_position.y)
 			if own.global_position.y < w - .25:
 				own.heal(5.0 * dt, false)
 		9:

@@ -67,7 +67,7 @@ func _starfall(_f: Vector3, aim: Vector3) -> void:
 		if i % 2 == 0:   # and all across the sky, more of them, just for the sight of it
 			_streak_star(own.cam.global_position + Vector3(G.to(650), randf_range(260, 480), G.to(650)))
 		var q := p + _disc(17)
-		var c = mag.nearest(q, 8)
+		var c = mag.mark(q, 8)
 		if c:
 			q = c.global_position
 		var d := Vector3(-.34 + G.to(.07), -1.0, .26 + G.to(.07)).normalized()
@@ -867,7 +867,7 @@ func _through(K: Dictionary, k := 1.0) -> int:
 			if y > 0:
 				hit.append([maxf(1.0, h.p.distance_to(e) - h.r), 1, h, blade.call(h.p + Vector3(0, y, 0))])
 	for c in mag.crowd():
-		if c.team != 1 and not c.dead and (c.global_position - o0).dot(f) > .2 and c.global_position.distance_to(e) < 280:
+		if G.prey(c) and not c.dead and (c.global_position - o0).dot(f) > .2 and c.global_position.distance_to(e) < 280:
 			var y: float = meets.call(c.global_position - Vector3(0, .2, 0), c.hgt * 1.6 + .6, c.rad)
 			if y > 0:
 				hit.append([c.global_position.distance_to(e), 2, c, blade.call(c.global_position + Vector3(0, y, 0))])
@@ -1197,7 +1197,7 @@ func _haste(_f: Vector3, _a: Vector3) -> void:
 		body.global_position = P.mid()
 		tr2.width = clampf((sp - 18) * .02, 0.02, .95)
 		if sp > 9:
-			var wet: bool = ter.h(pp().x, pp().z) < 0
+			var wet: bool = ter.pond(pp().x, pp().z, pp().y) > pp().y - .3
 			G.fx.burst(pp() + Vector3(0, .1, 0), "water" if wet else "storm", 5 + int(sp * .2), 4 + sp * .12, .24, .4)
 			if wet and sp > 25:
 				G.fx.puffs(pp() - P.vel.normalized() * 2, 1.4, "water", 4, .7, Color(.9, .97, 1), .8, -1.0)
@@ -1324,7 +1324,7 @@ func _mind(_f: Vector3, aim: Vector3) -> void:
 	var n := 0
 	var l := []
 	for c in crowd():
-		if c.team != 1 and not c.dead and (c.mid().distance_to(p) < 16 + c.rad or c == _hot()):
+		if G.prey(c) and not c.dead and (c.mid().distance_to(p) < 16 + c.rad or c == _hot()):
 			l.append(c)
 	for c in l:
 		if not is_instance_valid(c) or c.dead:

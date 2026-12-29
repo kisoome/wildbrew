@@ -1,6 +1,6 @@
 """Clothes, hats and everything else that is hung on a person. See parts.py."""
 from sculpt import *
-from parts import SIDES, P1, P1D, P2, P2D, SK, TAU, torso, sleeve, hand, fy, draw, rig
+from parts import SIDES, P1, P1D, P2, P2D, SK, TAU, torso, sleeve, hand, fy, draw, rig, wrap
 
 
 def tops():
@@ -290,6 +290,11 @@ def tops():
     legs(a, .058, .050, .050, .001)
     b = P(7, "b", P2, P2D, .0085)
     b.torus((0, 0, .468), .113, .013, sq=(1, .86, 1), bone="hips").box((0, -.100, .468), (.018, .008, .015), .004, bone="hips")
+    a = P(11)   # next to nothing
+    for s, n in SIDES:
+        a.cap((.060 * s, 0, .412), (.066 * s, 0, .380), .0610, .0585, bone="leg" + n, k=.02)
+    hip(a, .003).ell((0, 0, .388), (.040, .070, .040), bone="hips", k=.03)
+    P(11, "b", P2, P2D, .0080).torus((0, 0, .470), .113, .0125, sq=(1, .86, 1.2), bone="hips")
     a = P(8)   # torn off below the knee
     for s, n in SIDES:
         a.cap((.063 * s, 0, .41), (.070 * s, 0, .22), .060, .054, bone="leg" + n)
@@ -420,11 +425,88 @@ def tops():
     b = H(8, "b", P2, P2D, .0070)
     for s, n in SIDES:
         b.torus(along(s, .20), .050, .0085, (0, -40 * s, 0), bone="fore" + n)
+    G += armour()
     G += base_clothes()
     side = {s: n for s, n in SIDES}
     for g in G:
-        if g.kind.split(".")[1].rstrip("bx") in ("top0", "top1", "top4", "top5", "top13", "top15", "pants4", "pants5", "pants10"):
+        if g.kind.split(".")[1].rstrip("bx") in ("top0", "top1", "top4", "top5", "top13", "top15", "pants4", "pants5", "pants10", "guard1", "guard2"):
             g.skirt = (side[1], side[-1])
+    return G
+
+
+def armour():
+    """worn over anything, or over nothing"""
+    G = []
+    N = lambda n, l="", c=P1, d=P1D, h=.0095, kind="toon", w="armour": G.append(Group(c, d, h=h, kind=f"{kind}.{w}{n}{l}")) or G[-1]
+
+    def shell(g, pec=.0, ridge=0., belly=0.):
+        g.lathe((0, 0, 0), [(.138, .498), (.139, .545), (.142, .585)], sq=(1, .90), bone="hips")
+        g.lathe((0, 0, 0), [(.139, .525), (.143, .570), (.154, .640), (.142, .700), (.088, .772)], sq=(1, .90), bone="chest", k=.02)
+        for s in (1, -1):
+            g.ell((.052 * s, -.108, .652), (.056, .034 + pec, .046), (8, 0, 14 * s), bone="chest", k=.016)
+            g.ell((.050 * s, .108, .668), (.052, .028, .050), (0, 0, -12 * s), bone="chest", k=.02)
+        if ridge:
+            g.tube([(0, -.128, .700), (0, -.142, .640), (0, -.128, .560)], [ridge * .6, ridge, ridge * .5], n=6, bone="chest", k=.02)
+        g.lathe((0, 0, 0), [(.122, .44), (.122, .56), (.134, .635), (.122, .692), (.072, .748), (.02, .765)], sq=(1, .87), op="s", k=.004)
+        g.ell((0, -.018, .790), (.084, .098, .078), op="s", k=.010)
+        if belly:      # room for the soft part, in front and behind
+            for y in (-.20, .20):
+                g.box((0, y, .49), (belly, .16, .120), .030, op="s", k=.006)
+        for s in (1, -1):
+            g.ell((.176 * s, 0, .672), (.062, .080, .090), (0, 16 * s, 0), op="s", k=.010)
+        return g
+
+    def ribs(g, top=.612, w=.064, n=3):
+        """the soft part over the belly, in rolls"""
+        dz = (top - .500) / n
+        for i in range(n):
+            z = .500 + dz * i
+            r = .1395 + .0050 * i
+            g.lathe((0, 0, 0), [(r - .004, z + .0005), (r + .0085, z + dz * .28), (r + .0085, z + dz * .72), (r - .004, z + dz - .0005)], sq=(1, .905), wall=.022, bone="hips" if i < 2 else "chest", k=.0008)
+        for s in (1, -1):
+            g.box(((.30 + w) * s, 0, .55), (.30, .3, .3), .006, (0, 7 * s, 0), op="s", k=.004)
+        return g
+    for n in (1, 2):   # stretchy battle armour, with and without shoulder guards
+        shell(N(n), .010, belly=.074)
+        ribs(N(n, "b", P2, P2D, .0060), w=.072)
+        b = N(n, "b", P2, P2D, .0085)
+        for s, q in SIDES:
+            if n == 2:
+                b.tube([(.084 * s, -.112, .690), (.092 * s, -.076, .738), (.094 * s, 0, .762), (.092 * s, .068, .742), (.084 * s, .104, .694)], [.021, .025, .026, .025, .021], n=10, bone="chest", k=.004)
+                continue
+            for i, (x, z, rx, ry, rz) in enumerate(((.118, .757, .066, .088, .030), (.166, .752, .070, .094, .030), (.216, .734, .070, .090, .027))):
+                b.ell((x * s, .004, z), (rx, ry, rz), (0, (8 + 9 * i) * s, 0), bone="chest" if i == 0 else "arm" + q, k=.003)
+        if n == 1:
+            for s in (1, -1):
+                b.ell((.150 * s, .004, .690), (.108, .076, .056), (0, 16 * s, 0), op="s", k=.006)
+            b.ell((0, -.010, .790), (.080, .096, .075), op="s", k=.008)
+    a = shell(N(3, "", P1, P1D, .0090, "shiny"), .006, .012)   # steel, buckled on with leather
+    for s, q in SIDES:
+        for i, (x, z, r) in enumerate(((.142, .722, .080), (.166, .690, .074), (.188, .656, .066))):
+            a.ell((x * s, .002, z), (r, r * .96, .040), (0, (30 + 5 * i) * s, 0), bone="arm" + q, k=.003)
+    b = N(3, "b", P2, P2D, .0070)
+    b.lathe((0, 0, 0), [(.1425, .500), (.1445, .522)], sq=(1, .905), wall=.013, bone="hips")
+    for s, q in SIDES:
+        b.tube([(.066 * s, -.100, .716), (.072 * s, -.050, .752), (.074 * s, .010, .760), (.070 * s, .080, .728)], [.0125] * 4, n=8, bone="chest", k=.003)
+        b.torus((.150 * s, .002, .708), .078, .0070, (0, 32 * s, 0), sq=(1, .96, 1), bone="arm" + q)
+    # what hangs from the hips
+    a = N(1, w="guard", h=.0085)
+    for y, t, w_, z0, dz in ((-1, 0, .050, .478, .058), (0, 1, .066, .478, .054), (0, -1, .066, .478, .054), (1, 0, .054, .478, .050)):
+        for i in range(3):   # three plates, each a little further out and a little narrower than the one above
+            r = (.132 if y else .146) + .0125 * i
+            tilt = 20
+            z = z0 - dz * (i + .5)
+            half = (w_ - .007 * i, .0095, dz * .54) if y else (.0095, w_ - .007 * i, dz * .54)
+            a.box((t * r, y * r, z), half, .0075, (tilt * y, -tilt * t, 0), bone="hips", k=.0006)
+    b = N(1, "b", P2, P2D, .0075, w="guard").torus((0, 0, .488), .124, .0175, sq=(1, .87, 1.15), bone="hips")
+    b.ell((0, -.128, .488), (.030, .012, .020), bone="hips", k=.004)
+    a = N(2, "", P1, P1D, .0085, "shiny", "guard")   # steel plates
+    for t in (-98, -38, 38, 98):
+        c, s = math.cos(math.radians(t)), math.sin(math.radians(t))
+        for i in range(2):
+            r = .144 + .016 * i
+            a.box((s * r, -c * r * .95, .444 - .056 * i), (.046 - .003 * i, .0085, .036), .008, (-18 * c, -18 * s, t), bone="hips", k=.0006)
+    b = N(2, "b", P2, P2D, .0075, w="guard").torus((0, 0, .488), .124, .0135, sq=(1, .87, 1.2), bone="hips")
     return G
 
 
@@ -662,6 +744,15 @@ def hats():
     b.lathe((0, .02, 0), [(.187, .998), (.193, 1.022), (.184, 1.048)], sq=(1, .95), wall=.014).box((0, .20, 1.02), (.3, .27, .2), .004, op="s", k=.004)
     for x in (-.078, .078):
         b.ell((x, -.146, 1.024), (.007, .008, .007), k=.002)
+    # 23 the same, pulled down over one eye
+    a, b = N(23, h=.0080), N(23, "x", "#c8d0dc", "#8a94a8", .0060, "shiny")
+    wrap(a, [(.990, .034, -.50, .0)], .0145)
+    for q in (.03, -.03):
+        a.tube([(q * .4, .180, .990), (q * 1.8, .235, .955), (q * 3.0, .275, .86 + q)], [.020, .024, .014], n=6, flat=(1, 1.8, 1), k=.01)
+    wrap(b, [(.990, .026, -.50, .0)], .0205)
+    b.box((0, .20, 1.0), (.3, .27, .3), .004, op="s", k=.004).box((.330, 0, 1.0), (.30, .3, .3), .008, (0, 26, 0), op="s", k=.006).box((-.405, 0, 1.0), (.30, .3, .3), .008, (0, 26, 0), op="s", k=.006)
+    for x in (-.088, .012):
+        b.ell((x, -.166 + abs(x + .02) * .16, .990 - x * .50), (.007, .008, .007), k=.002)
     # 8 hood
     a = N(8)
     a.ell((0, .040, .955), (.222, .212, .226)).tube([(0, .12, 1.12), (0, .22, 1.10), (0, .29, 1.00)], [.10, .06, .012], n=6, k=.08).ell((0, -.13, .925), (.168, .20, .190), op="s", k=.03).ell((0, .010, .935), (.190, .180, .188), op="s", k=.01).lathe((0, .01, 0), [(.170, .690), (.150, .760), (.165, .82)], sq=(1, .95), wall=.022, bone="chest", k=.03)

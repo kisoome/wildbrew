@@ -840,3 +840,1453 @@ func _clicks() -> void:
 	print("rooms clicks done, slowest frame %.0f ms, jobs left %d" % [worst, G.ui.jobs.size()])
 	G.ui.close()
 
+
+## mixing your own colour and clicking away; a ride on the dragon and then the wardrobe; the way out of the wardrobe
+func _mix() -> void:
+	var P = G.player
+	_grid(3, 1, 746, 420)
+	G.look = LOOK.full(LOOK.IDEAS["Bald hero"].merged({"v": 2}))
+	P.restyle()
+	P.steed.call_up("dragon", 100)
+	await G.wait(1.5)
+	P.steed.off()
+	await G.wait(.5)
+	G.ui.tab = 3
+	G.ui.at_[3] = 1
+	G.ui.mirror_ok = true
+	G.ui.show_panel("style")
+	await G.wait(1.5)
+	await _put(3, 746, 420)
+	for turn in 4:
+		var cp = G.ui.under.find_children("*", "ColorPickerButton", true, false)[turn % 2]
+		var at: Vector2 = cp.get_global_rect().get_center()
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = at
+			e.global_position = at
+			M.get_viewport().push_input(e, true)
+			await M.get_tree().process_frame
+		await G.wait(.3)
+		var pop = cp.get_popup()
+		print("rooms mix popup open: ", pop.visible)
+		if not pop.visible:
+			pop.popup()
+		cp.get_picker().color = [Color.HOT_PINK, Color.LIME_GREEN][turn % 2]
+		cp.color_changed.emit([Color.HOT_PINK, Color.LIME_GREEN][turn % 2])
+		await G.wait(.2)
+		print("rooms mix clicking away ", turn)
+		pop.hide()
+		await G.wait(.7)
+		print("rooms mix still here ", G.look.topc, " ", G.look.topc2)
+	await _put(3, 746, 420)
+	var was: bool = G.main.playing
+	G.main.playing = false
+	for b in G.ui.panel.find_children("*", "Button", true, false):
+		if b.text == "Close":
+			b.pressed.emit()
+			break
+	await G.wait(.3)
+	print("rooms mix after Close the menu is: '%s'" % G.ui.open)
+	await _put(3, 746, 420)
+	G.main.playing = was
+	_save("mix")
+
+
+## the great tent: whole, hit, dug away. And a gate of stone, hit at its side
+func _tent() -> void:
+	var P = G.player
+	var W = G.world
+	_grid(4, 2, 480, 300)
+	var b: Dictionary = W.B.list.filter(func(x): return x.kind == "tent")[0]
+	var c: Vector3 = b.p
+	var see := func(d: float, up: float) -> void:
+		var f: Vector3 = (W.spots["stable"] - c) * Vector3(1, 0, 1)
+		_look_at(c + f.normalized().rotated(Vector3.UP, .5) * d + Vector3(0, up, 0), c + Vector3(0, 6, 0))
+	P.global_position = W.spots["stable"] + Vector3(6, 1, 0)
+	await G.wait(1.0)
+	see.call(34.0, 9.0)
+	await _put(4, 480, 300)
+	print("rooms tent pieces ", b.alive, " loose at rest ", W.B.loose(b).size())
+	W.hurt(c + Vector3(0, 2, 0) + (c - P.global_position).normalized().rotated(Vector3.UP, 1.2) * 9.0, 3.5, 200, "earth", Vector3(4, 0, 0))
+	await G.wait(.35)
+	await _put(4, 480, 300)
+	await G.wait(2.0)
+	await _put(4, 480, 300)
+	print("rooms tent after one hit ", b.alive)
+	W.rebuild(c, 40)
+	await G.wait(.4)
+	G.terrain.crater(c, 14, 8)
+	await G.wait(1.0)
+	await _put(4, 480, 300)
+	await G.wait(2.5)
+	print("rooms tent after digging ", b.alive)
+	await _put(4, 480, 300)
+	W.rebuild(c, 40)
+	for k in ["moon_gate", "wind_gate", "dragon_rib"]:
+		var e: Dictionary = W.wide.filter(func(x): return x.k == k)[0]
+		P.global_position = e.p + Vector3(20, 3, 20)
+		await G.wait(1.0)
+		_look_at(e.p + Vector3(cos(-e.ry + PI / 2), 0, sin(-e.ry + PI / 2)).rotated(Vector3.UP, .5) * 30 + Vector3(0, 9, 0), e.p + Vector3(0, 6, 0))
+		if k == "moon_gate":
+			await _put(4, 480, 300)
+		var sp: PhysicsDirectSpaceState3D = W.get_world_3d().direct_space_state
+		var side := Basis(Vector3.UP, e.ry).x
+		var far := sp.intersect_ray(PhysicsRayQueryParameters3D.create(e.p + side * 25 + Vector3(0, 4, 0), e.p + Vector3(0, 4, 0), 1))
+		print("rooms tent ", k, " is solid at the side: ", not far.is_empty(), " ", (far.position - e.p).length() if far else 0.0)
+		var at: Vector3 = far.position if far else e.p + side * 6
+		var n := 0
+		while e.on and n < 12:
+			n += 1
+			W.hurt(at, 2.0, 150, "metal", -side)
+		print("rooms tent ", k, " fell after hits of 150: ", n, " ", not e.on, " still in the way: ", e.has("body"))
+		if k == "moon_gate":
+			await G.wait(.5)
+			await _put(4, 480, 300)
+	_save("tent")
+
+
+
+var eye_: Camera3D
+
+
+func _look_at(from: Vector3, to: Vector3) -> void:
+	if eye_ == null:
+		eye_ = Camera3D.new()
+		eye_.fov = 60
+		eye_.far = 2000
+		M.add_child(eye_)
+	eye_.make_current()
+	eye_.global_position = from
+	eye_.look_at(to)
+
+
+## a house right in front, and the fist aimed past it; the thin beam swept across a wood
+func _reach() -> void:
+	var P = G.player
+	var W = G.world
+	G.sandbox = true
+	G.god = true
+	_grid(4, 2, 480, 300)
+	G.look = LOOK.full(LOOK.IDEAS["Bald hero"].merged({"v": 2, "hair": 29}))
+	P.restyle()
+	var hs: Array = W.B.list.filter(func(x): return x.kind == "house" and x.pc.size() < 400 and x.p.y > 3)
+	for q in [["elephant", 0, 7.5]]:
+		var b: Dictionary = hs[q[1]]
+		var d := Vector3(0, 0, -1).rotated(Vector3.UP, 1.0 + q[1])
+		var from: Vector3 = b.p - d * (b.r * .55 + q[2])
+		from.y = G.terrain.h(from.x, from.z) + .2
+		P.global_position = from
+		P.vel = Vector3.ZERO
+		P.yaw = atan2(-d.x, -d.z)
+		P.pitch = .12 if q[0] != "skyfist" else -.1
+		await G.wait(.8)
+		var was: int = b.alive
+		var pet = M.spawn("golem", from + d * 4.0, {"team": 0}) if q[0] == "elephant" else null
+		var hp: float = pet.hp if pet else 0.0
+		P.states.erase("cd")
+		G.magic.legs.cast(D.leg_spell(q[0]), P.hand(), P.aim)
+		for i in 60:
+			await G.wait(.1)
+			if b.alive < was - 6:
+				break
+		await _put(4, 480, 300)
+		await G.wait(2.0)
+		print("rooms reach %s: pieces of the house %d -> %d, the one standing in between lost %.0f" % [q[0], was, b.alive, hp - (pet.hp if is_instance_valid(pet) and not pet.dead else 0.0)])
+	W.rebuild(P.global_position, 5000)
+	# a wood
+	var best := Vector3.ZERO
+	var bn := 0
+	for e in W.props.slice(0, 6000, 40):
+		var l: int = W.near(e.p, 22).filter(func(x): return W.fire.woody(x.k) and W.TREE[x.k][4] == 1).size()
+		if l > bn and e.p.y > 3:
+			bn = l
+			best = e.p
+	for sp in [.6, 5.0]:
+		var o := best + Vector3(30, 0, 0)
+		o.y = G.terrain.h(o.x, o.z) + .2
+		P.global_position = o
+		P.vel = Vector3.ZERO
+		P.yaw = PI / 2 - .7
+		P.pitch = -.03
+		await G.wait(1.0)
+		var trees := func() -> int: return W.near(best, 24).filter(func(x): return W.fire.woody(x.k) and W.TREE[x.k][4] == 1).size()
+		var was: int = trees.call()
+		G.magic.legs.cast(D.leg_spell("bloodline"), P.hand(), P.aim)
+		for i in 26:
+			await _keep(.05)
+		await _put(4, 480, 300)
+		await G.wait(.45)
+		var f: Vector3 = P.facing()
+		_look_at(P.mid() + f * 1.6 + f.cross(Vector3.UP) * 2.2 + Vector3(0, .4, 0), P.mid() + f * .4)
+		await _put(4, 480, 300)
+		P.cam.make_current()
+		var t := 0.0
+		var shot := true
+		while t < 1.3:
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+			P.yaw = PI / 2 - .7 + minf(1.4, t * sp)
+			if t > .25 and not shot:
+				shot = true
+				await _put(4, 480, 300)
+		print("rooms reach thin line, turning %.1f a second: trees standing %d -> %d" % [sp, was, trees.call()])
+		await _put(4, 480, 300)
+		W.rebuild(best, 80)
+		await G.wait(1.2)
+	_save("reach")
+
+
+## animals, villagers and the merchants: can they be hit, swapped and killed, and who comes back, and where to
+func _people() -> void:
+	var P = G.player
+	var W = G.world
+	var S = M.saga
+	var L = G.life
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	_grid(4, 2, 480, 300)
+	for c in G.creatures.duplicate():
+		if c.kind != "player" and not c.kind in G.NPC:
+			G.creatures.erase(c)
+			c.queue_free()
+	var field: Vector3 = G.terrain.at(W.spots["stable"] + Vector3(-30, 0, 24))
+	var fresh := func(k: String):
+		var o: Vector3 = field
+		var c = M.spawn(k, o, {"team": 2})
+		return c
+	var face := func(c) -> void:
+		var d: Vector3 = c.mid() - P.mid()
+		P.yaw = atan2(-d.x, -d.z)
+		P.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	print("rooms people merchants there: ", S.men.keys())
+	for q in [["deer", null], ["villager", L.folk.pippa], ["Mogwort", S.men.mog]]:
+		var c = q[1] if q[1] else fresh.call("deer")
+		P.global_position = G.terrain.at(c.global_position + Vector3(9, 0, 3)) + Vector3(0, .1, 0)
+		P.vel = Vector3.ZERO
+		c.put("root", 9.0)
+		await G.wait(.6)
+		face.call(c)
+		await G.wait(.15)
+		face.call(c)
+		await G.wait(.05)
+		var a: Vector3 = P.global_position
+		var b: Vector3 = c.global_position
+		A.cast(D.leg_spell("clap"), P.hand(), P.aim)
+		await G.wait(.12)
+		print("rooms people clap on the %s: you moved %.1f m from where it stood, it is %.1f m from where you stood" % [q[0], P.global_position.distance_to(b), c.global_position.distance_to(a)])
+	# every spell that picks somebody out
+	for id in ["sandgrip", "telek", "spears", "lightrain", "treasury", "drill", "scales", "hailstone"]:
+		var row := []
+		for q in ["deer", "villager"]:
+			var c = fresh.call("deer") if q == "deer" else L.folk.cog
+			c.hp = c.maxhp
+			c.global_position = field
+			c.post = field
+			c.scared = -1.0
+			c.st.clear()
+			c.put("root", 9.0)
+			P.global_position = G.terrain.at(c.global_position + Vector3(6, 0, 2)) + Vector3(0, .1, 0)
+			await G.wait(.25)
+			face.call(c)
+			await G.wait(.05)
+			var h0: float = c.hp
+			A.cast(D.leg_spell(id), P.hand(), P.aim)
+			var got := false
+			var t := 0.0
+			while t < 4.0 and not got:
+				if A.hold.has("id") and (t < 1.2 or id == "telek"):
+					A.hold["seen"] = Time.get_ticks_msec()
+				if is_instance_valid(c) and not c.dead:
+					face.call(c)
+				await M.get_tree().process_frame
+				t += M.get_process_delta_time()
+				got = not is_instance_valid(c) or c.dead or c.hp < h0 - 1 or id == "telek" and c.global_position.y > G.terrain.h(c.global_position.x, c.global_position.z) + .5
+			if not got:
+				var mk = G.magic.mark(P.aim, 8.0)
+				print("rooms people %s missed the %s: aim %.1f m off, marks %s, dead %s hp %.0f of %.0f, states %s" % [id, q, P.aim.distance_to(c.mid()), mk.nm if mk else null, c.dead, c.hp, h0, c.st])
+			row.append("%s %s" % [q, "yes" if got else "NO"])
+			A.hold = {}
+			if L.gone.has("cog"):
+				L.revive("cog")
+		print("rooms people %s reaches: %s" % [id, row])
+	_save("people")
+
+
+## the merchant's stand, before and after; the hole he must not come back over; and Unmake the Hour
+func _stand() -> void:
+	var P = G.player
+	var W = G.world
+	var S = M.saga
+	var L = G.life
+	G.sandbox = true
+	G.god = true
+	_grid(4, 2, 480, 300)
+	var s: Vector3 = W.stand.p
+	var f := Basis(Vector3.UP, W.stand.ry).z
+	P.global_position = G.terrain.at(s + f * 3.0) + Vector3(0, .1, 0)
+	await G.wait(1.0)
+	print("rooms stand you can trade: ", M.use_text())
+	_look_at(s + f * 6 + Vector3(3, 3, 0), s + Vector3(0, 1.2, 0))
+	await _put(4, 480, 300)
+	W.hurt(s + Vector3(0, 1, 0) + f, 3.0, 300, "earth", -f * 9)
+	await G.wait(.3)
+	await _put(4, 480, 300)
+	await G.wait(1.0)
+	print("rooms stand broken: ", not W.stand.on, ", Mogwort alive: ", S.here("mog"), ", still trades: ", M.use_text())
+	G.magic.strike(S.men.mog, G.magic.legs.S("fire", 5000), 1)
+	await G.wait(.2)
+	await _put(4, 480, 300)
+	print("rooms stand after killing him: ", S.here("mog"), " use: '", M.use_text(), "' dead: ", L.gone.keys())
+	G.terrain.crater(s, 16, 12)
+	await G.wait(1.5)
+	_look_at(s + f * 26 + Vector3(6, 14, 0), s)
+	await _put(4, 480, 300)
+	for id in ["pippa", "moss"]:
+		if L.folk.has(id):
+			G.magic.strike(L.folk[id], G.magic.legs.S("fire", 5000), 1)
+	for id in L.FOLK:
+		if not L.ASK.has(id):
+			print("rooms stand nobody needs: ", id)
+	P.cam.make_current()
+	P.global_position = G.terrain.at(Vector3(620, 0, -420)) + Vector3(0, .1, 0)
+	for id in L.gone:
+		L.gone[id].t = -100.0
+	await G.wait(2.0)
+	var q: Dictionary = W.stand
+	print("rooms stand back while you were away: ", q.on, " Mogwort ", S.men.has("mog"), ", %.1f m from the old place, ground is %.2f below it, dug %.2f, still dead: %s" % [q.p.distance_to(s), q.p.y - G.terrain.h(q.p.x, q.p.z), G.terrain.dug_at(q.p), L.gone.keys()])
+	for c in [S.men.get("mog"), L.folk.get("pippa"), L.folk.get("moss")]:
+		if c:
+			print("rooms stand %s stands %.2f above the ground, dug %.2f there" % [c.nm, c.global_position.y - G.terrain.h(c.global_position.x, c.global_position.z), G.terrain.dug_at(c.global_position)])
+	f = Basis(Vector3.UP, q.ry).z
+	P.global_position = G.terrain.at(q.p + f * 3.2) + Vector3(0, .1, 0)
+	await G.wait(1.5)
+	print("rooms stand you can trade again: ", M.use_text())
+	_look_at(q.p + f * 7 + Vector3(4, 4, 0), q.p + Vector3(0, 1.2, 0))
+	await _put(4, 480, 300)
+	# monsters only knock them over
+	var b = L.folk.bess
+	G.npc = true
+	b.take(9999, "", "", Vector3.ZERO, -1)
+	G.npc = false
+	print("rooms stand knocked over by a monster: will get up by itself ", L.back.has("bess"))
+	G.magic.strike(S.men.mog, G.magic.legs.S("fire", 5000), 1)
+	G.magic.strike(L.folk.cog, G.magic.legs.S("fire", 5000), 1)
+	W.hurt(q.p + Vector3(0, 1, 0), 3.0, 300, "earth", -f * 9)
+	var gl = M.spawn("golem", G.terrain.at(P.global_position + Vector3(9, 0, 9)))
+	gl.damage(99999)
+	await G.wait(.5)
+	print("rooms stand dead before Unmake: ", L.gone.keys())
+	G.magic.legs.cast(D.leg_spell("rewind"), P.hand(), P.aim)
+	await G.wait(7.5)
+	print("rooms stand after Unmake: dead ", L.gone.keys(), " Mogwort ", S.here("mog"), " stand ", W.stand.on, " at the old place ", W.stand.p.distance_to(s) < .1, ", golem ", G.creatures.any(func(c): return c.kind == "golem"))
+	P.global_position = G.terrain.at(s + Basis(Vector3.UP, W.stand.ry).z * 3.0) + Vector3(0, .1, 0)
+	await G.wait(.8)
+	f = Basis(Vector3.UP, W.stand.ry).z
+	_look_at(s + f * 6 + Vector3(3, 3, 0), s + Vector3(0, 1.2, 0))
+	await _put(4, 480, 300)
+	_save("stand")
+
+
+## running with a ball of wind (or lightning): along the ground, up a cliff, up a house, and into somebody
+func _dashes() -> void:
+	var P = G.player
+	var W = G.world
+	var A = G.magic.legs
+	var id := "spiral"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("spell="):
+			id = a.get_slice("=", 1)
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(5, 2, 400, 260)
+	for c in G.creatures.duplicate():
+		if c.kind != "player" and not c.kind in G.NPC:
+			G.creatures.erase(c)
+			c.queue_free()
+	var hold := func(secs: float, each := Callable()) -> void:
+		var t := 0.0
+		while t < secs:
+			if A.hold.has("id"):
+				A.hold["seen"] = Time.get_ticks_msec()
+			if each.is_valid():
+				each.call()
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+	# along open ground
+	var o: Vector3 = G.terrain.at(W.spots["stable"] + Vector3(-34, 0, 26))
+	P.global_position = o + Vector3(0, .1, 0)
+	P.yaw = 0.0
+	P.pitch = -.05
+	P.vel = Vector3.ZERO
+	await G.wait(.6)
+	A.cast(D.leg_spell(id), P.hand(), P.aim)
+	await hold.call(.6)
+	var f: Vector3 = P.facing()
+	_look_at(P.global_position + f * 3.2 + Vector3(2.0, 1.6, 0), P.mid())
+	await M.get_tree().process_frame
+	await _put(5, 400, 260)
+	P.cam.make_current()
+	var a: Vector3 = P.global_position
+	await hold.call(.7)
+	_look_at(P.global_position + Vector3(4.5, 1.6, -4), P.mid() + f * 3)
+	await hold.call(.07)
+	await _put(5, 400, 260)
+	P.cam.make_current()
+	print("rooms dashes %s ran %.1f m in .77 s, held: %s, pose %s" % [id, P.global_position.distance_to(a), A.hold.has("id"), P.cast_k])
+	await hold.call(.3)
+	await _put(5, 400, 260)
+	P.jump()
+	await hold.call(.2)
+	print("rooms dashes jumps: ", P.air, " %.1f up" % (P.global_position.y - G.terrain.h(P.global_position.x, P.global_position.z)))
+	await hold.call(.5)
+	# into somebody
+	var c = M.spawn("golem", G.terrain.at(P.global_position + f * 12.0), {"team": 2})
+	var h0: float = c.hp
+	var seen_ := [false]
+	await hold.call(1.0, func(): seen_[0] = seen_[0] or A.hold.has("id"))
+	var b: Vector3 = P.global_position
+	_look_at(P.mid() + Vector3(5, 1.2, 1), P.mid() + f)
+	await _put(5, 400, 260)
+	await G.wait(.5)
+	print("rooms dashes met a golem: held after that: %s, it lost %.0f, you slid %.1f m" % [A.hold.has("id"), h0 - (c.hp if is_instance_valid(c) else 0.0), P.global_position.distance_to(b)])
+	P.cam.make_current()
+	await G.wait(.6)
+	# up a house
+	var hs = null
+	for q in W.B.list:
+		if q.p.distance_to(W.spots["village"]) < 90 and hs == null:
+			hs = q
+	var hp_: Vector3 = hs.p if hs else W.spots["village"]
+	for ang in 8:      # a side with room in front of it
+		var dd := Vector3(sin(ang * TAU / 8), 0, cos(ang * TAU / 8))
+		var st: Vector3 = G.terrain.at(hp_ + dd * 13.0)
+		var hit = P.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(st + Vector3(0, 1, 0), st + Vector3(0, 1, 0) - dd * 13.0, 1))
+		if hit and absf(hit.normal.y) < .2 and hit.normal.dot(dd) > .85 and st.distance_to(hit.position) > 5:
+			P.global_position = hit.position + dd * 6.0
+			P.global_position.y = G.terrain.h(P.global_position.x, P.global_position.z) + .1
+			P.yaw = atan2(dd.x, dd.z)
+			break
+	P.vel = Vector3.ZERO
+	await G.wait(.4)
+	A.cast(D.leg_spell(id), P.hand(), P.aim)
+	var top := [0.0, false]
+	var y0: float = P.global_position.y
+	f = P.facing()
+	var watch := func() -> void:
+		top[0] = maxf(top[0], P.global_position.y - y0)
+		top[1] = top[1] or P.wall_on
+		if P.wall_on and top.size() == 2:
+			top.append(1)
+	await hold.call(1.0, watch)
+	_look_at(P.global_position - f * 5 + _side(f) * 5 + Vector3(0, 2.5, 0), P.mid() + f * 3 + Vector3(0, 1.5, 0))
+	for i in 3:
+		await hold.call(.16 if i == 0 else .13, watch)
+		await _put(5, 400, 260)
+	await hold.call(1.0, watch)
+	print("rooms dashes house: was on the wall: %s, got %.1f m up, now %.1f up" % [top[1], top[0], P.global_position.y - y0])
+	P.cam.make_current()
+	A.hold = {}
+	await G.wait(1.2)
+	# up a cliff
+	var best := Vector3.ZERO
+	var dir := Vector3.FORWARD
+	for i in 6000:
+		var q := Vector3(G.to(700), 0, G.to(700))
+		q.y = G.terrain.h(q.x, q.z)
+		var e := Vector3(sin(i * 1.7), 0, cos(i * 1.7))
+		if q.y > 2 and G.terrain.normal(q.x, q.z).y > .95 and G.terrain.h(q.x + e.x * 9, q.z + e.z * 9) - q.y < 1.0 and G.terrain.h(q.x + e.x * 17, q.z + e.z * 17) - q.y > 14:
+			best = q
+			dir = e
+			break
+	P.global_position = best + Vector3(0, .1, 0)
+	P.yaw = atan2(-dir.x, -dir.z)
+	P.pitch = .1
+	P.vel = Vector3.ZERO
+	await G.wait(1.0)
+	y0 = P.global_position.y
+	A.cast(D.leg_spell(id), P.hand(), P.aim)
+	await hold.call(1.35)
+	_look_at(P.global_position - dir * 7 + _side(dir) * 6 + Vector3(0, 3, 0), P.mid() + dir * 2 + Vector3(0, 2, 0))
+	await hold.call(.05)
+	await _put(5, 400, 260)
+	P.cam.make_current()
+	await hold.call(.4)
+	print("rooms dashes cliff at %s: %.1f m up after 1.8 s" % [best.round(), P.global_position.y - y0])
+	A.hold = {}
+	await G.wait(.18)
+	await _put(5, 400, 260)
+	await G.wait(.8)
+	# standing still, looking at your own face
+	P.global_position = o + Vector3(0, .1, 0)
+	P.yaw = 0.0
+	await G.wait(.5)
+	M.auto_in = Vector2(0, 1)
+	await G.wait(.8)
+	M.auto_in = Vector2.ZERO
+	await G.wait(.8)
+	var tw: float = absf(wrapf(P.mdl.rotation.y - (P.yaw + PI), -PI, PI))
+	G.magic.legs.cast(D.leg_spell("spears"), P.hand(), P.aim)
+	P.gesture(D.leg_spell("spears"))
+	await G.wait(.3)
+	print("rooms dashes body turned away from the cursor by %.0f degrees after walking at the camera, %.0f once you cast" % [rad_to_deg(tw), rad_to_deg(absf(wrapf(P.mdl.rotation.y - (P.yaw + PI), -PI, PI)))])
+	_save("dashes_" + id if id != "spiral" else "dashes")
+
+
+func _side(f: Vector3) -> Vector3:
+	return Vector3(-f.z, 0, f.x).normalized()
+
+
+## the same two from close by: charging, running past, and letting go
+func _palms() -> void:
+	var P = G.player
+	var A = G.magic.legs
+	var ids := ["spiral", "sparrow"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("spell="):
+			ids = Array(a.get_slice("=", 1).split(","))
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(6, ids.size() * 2, 380, 280)
+	for c in G.creatures.duplicate():
+		if c.kind != "player" and not c.kind in G.NPC:
+			G.creatures.erase(c)
+			c.queue_free()
+	for id in ids:
+		P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+		P.yaw = 0.0
+		P.pitch = -.02
+		P.vel = Vector3.ZERO
+		await G.wait(1.2)
+		A.cast(D.leg_spell(id), P.hand(), P.aim)
+		var f: Vector3 = P.facing()
+		_look_at(P.mid() + f * 1.7 + Vector3(.5, .1, 0), P.mid() - Vector3(0, .1, 0))
+		eye_.fov = 50
+		await _keep(.45)
+		await _put(6, 380, 280)
+		await _keep(.22)
+		await _put(6, 380, 280)
+		for i in 4:
+			await _keep(.10)
+			_look_at(P.mid() + [Vector3(2.4, .5, -1.6), Vector3(-2.4, .6, 1.8), Vector3(.4, 1.0, 3.4), Vector3(3.0, .4, .3)][i] + P.vel * .02, P.mid() + P.vel * .02)
+			await M.get_tree().process_frame
+			await _put(6, 380, 280)
+		if id == "windstar":
+			await _keep(.8)
+			_look_at(P.mid() + f * 4.0 + Vector3(1.0, 2.4, 0), P.mid() + Vector3(0, 1.0, 0))
+			await M.get_tree().process_frame
+			await _put(6, 380, 280)
+		A.hold = {}
+		await G.wait(.03)
+		_look_at(P.mid() + _side(f) * 4.5 + f * 1.0 + Vector3(0, .8, 0), P.mid() + f * 1.2)
+		for i in 6:
+			await G.wait([.05, .10, .12, .14, .16, .4][i])
+			await _put(6, 380, 280)
+		await G.wait(.6)
+	_save("palms")
+
+
+## breathing a ball while looking about, and letting it go
+func _yoyo() -> void:
+	var P = G.player
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(5, 2, 460, 300)
+	P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	P.yaw = 0.0
+	P.pitch = .02
+	await G.wait(.8)
+	A.cast(D.leg_spell("greatball"), P.hand(), P.aim)
+	A.hold["seen"] = 1 << 60      # (taking pictures takes longer than a finger may slip)
+	await _keep_(.7)
+	await _put(5, 460, 300)
+	await _keep_(1.3)
+	await _put(5, 460, 300)
+	_look_at(P.mid() + _side(P.facing()) * 11.0 + P.facing() * 3.0 + Vector3(0, 2.0, 0), P.mid() + P.facing() * 3.0 + Vector3(0, .5, 0))
+	await _keep_(.05)
+	await _put(5, 460, 300)
+	P.cam.make_current()
+	var ball: Node3D = null
+	for q in A.get_children():
+		if q.has_meta("great"):
+			ball = q
+	var lag := []
+	for i in 40:      # a quick turn of the head: a quarter to the left in .25 s
+		if i < 15:
+			P.yaw += PI * .5 / 15.0
+		await _keep_(.02)
+		var to: Vector3 = (ball.global_position - P.mid()) * Vector3(1, 0, 1)
+		var a := rad_to_deg(absf(wrapf(atan2(-to.x, -to.z) - P.yaw, -PI, PI)))
+		if i % 5 == 0:
+			lag.append(int(a))
+		if i in [10, 16, 24]:
+			await _put(5, 460, 300)
+	print("rooms yoyo degrees behind the look, every .1 s: ", lag)
+	await _keep_(.8)
+	A.hold = {}
+	for i in 4:
+		await G.wait([.08, .2, .35, .6][i])
+		await _put(5, 460, 300)
+	_save("yoyo")
+
+
+## a moon as big as you like: how round, how fast, how deep
+func _keep_(s_: float) -> void:
+	await G.wait(s_)
+
+
+func _bigmoon() -> void:
+	var P = G.player
+	var A = G.magic.legs
+	var secs := 12.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("hold="):
+			secs = float(a.get_slice("=", 1))
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(4, 2, 480, 300)
+	P.global_position = G.terrain.at(Vector3(-40, 0, 90)) + Vector3(0, .1, 0)
+	P.yaw = 0.0
+	P.pitch = .10
+	await G.wait(.8)
+	var o: Vector3 = G.terrain.at(P.global_position + P.facing() * 60)
+	A.cast(D.leg_spell("moonmake"), P.hand(), o)
+	var t := 0.0
+	var fr := []
+	var next := 0
+	while t < secs:
+		if A.hold.has("id"):
+			A.hold["seen"] = Time.get_ticks_msec()
+		await M.get_tree().process_frame
+		var dt: float = M.get_process_delta_time()
+		t += dt
+		fr.append(dt)
+		if t > secs * (next + 1) / 5.0 and next < 4:
+			next += 1
+			var l := fr.slice(-40)
+			l.sort()
+			print("rooms bigmoon %.1f s: middle frame %.1f ms, worst of 40 %.1f ms" % [t, l[l.size() / 2] * 1000, l[-1] * 1000])
+			await _put(4, 480, 300)
+	fr.clear()
+	A.hold = {}
+	for i in 4:
+		var u := 0.0
+		while u < [.8, .5, .7, 2.6][i]:
+			await M.get_tree().process_frame
+			u += M.get_process_delta_time()
+			fr.append(M.get_process_delta_time())
+		await _put(4, 480, 300)
+	fr.sort()
+	print("rooms bigmoon falling: middle %.1f ms, worst %.1f %.1f %.1f ms, hole %.1f m deep" % [fr[fr.size() / 2] * 1000, fr[-1] * 1000, fr[-2] * 1000, fr[-3] * 1000, o.y - G.terrain.h(o.x, o.z)])
+	_save("bigmoon")
+
+
+## the guardian: standing about, running, three swings, and the bow
+func _guard() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(6, 5, 380, 300)
+	for c in G.creatures.duplicate():
+		if c.kind != "player" and not c.kind in G.NPC:
+			G.creatures.erase(c)
+			c.queue_free()
+	P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	P.yaw = 0.0
+	P.pitch = .0
+	await G.wait(.6)
+	G.magic.legs.cast(D.leg_spell("giantself"), P.hand(), P.aim)
+	var front := func() -> void:
+		_look_at(P.mid() + P.facing() * 11.0 + _side(P.facing()) * 6.0 + Vector3(0, 2.5, 0), P.mid() + Vector3(0, 2.0, 0))
+	await G.wait(1.4)
+	front.call()
+	for i in 3:
+		await _put(6, 380, 300)
+		await G.wait(.9)
+	M.auto_in = Vector2(0, -1)
+	await G.wait(.7)
+	front.call()
+	await _put(6, 380, 300)
+	M.auto_in = Vector2(1, 0)
+	await G.wait(.6)
+	front.call()
+	await _put(6, 380, 300)
+	M.auto_in = Vector2.ZERO
+	await G.wait(.5)
+	P.cam.make_current()
+	await G.wait(.2)
+	await _put(6, 380, 300)
+	front.call()
+	for k in 3:      # slowly, to see how it goes
+		P.gas2 = true
+		await M.get_tree().create_timer(.05).timeout
+		P.gas2 = false
+		Engine.time_scale = .02
+		for q in 6:
+			var u := 0.0
+			while u < [.13, .13, .06, .05, .10, .20][q]:
+				await M.get_tree().process_frame
+				u += M.get_process_delta_time()
+				Engine.time_scale = .25
+			Engine.time_scale = .004
+			await _put(6, 380, 300)
+		Engine.time_scale = 1.0
+		await G.wait(1.0)
+	var tgt = M.spawn("golem", G.terrain.at(P.global_position + P.facing() * 45.0), {"team": 2})
+	var h0: float = tgt.hp
+	P.gas2 = true
+	await G.wait(.9)
+	front.call()
+	await _put(6, 380, 300)
+	await G.wait(1.2)
+	_look_at(P.mid() + _side(P.facing()) * 13.0 + Vector3(0, 2.0, 0), P.mid() + Vector3(0, 2.0, 0) + P.facing() * 1.0)
+	await _put(6, 380, 300)
+	P.cam.make_current()
+	var to: Vector3 = tgt.mid() - P.cam.global_position
+	P.yaw = atan2(-to.x, -to.z)
+	P.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	await G.wait(.3)
+	await _put(6, 380, 300)
+	P.gas2 = false
+	await G.wait(.08)
+	await _put(6, 380, 300)
+	await G.wait(.2)
+	await _put(6, 380, 300)
+	await G.wait(.5)
+	await _put(6, 380, 300)
+	print("rooms guard arrow at a golem 45 m away: it had %.0f, lost %.0f" % [h0, h0 - (tgt.hp if is_instance_valid(tgt) and not tgt.dead else 0.0)])
+	_save("guard")
+
+
+## angry for a tap, and angry for a good while
+func _anger() -> void:
+	var P = G.player
+	var A = P.lg
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(5, 2, 440, 330)
+	P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	await G.wait(.6)
+	A.cast(D.leg_spell("golden"), P.hand(), P.aim)      # let go at once
+	var t0: float = G.now
+	while not P.has_state("golden") and G.now - t0 < 6:
+		await M.get_tree().process_frame
+	print("rooms anger a tap: gold after %.2f s" % (G.now - t0))
+	await G.wait(.5)
+	await _put(5, 440, 330)
+	P.states.erase("golden")
+	P.states.erase("fly")
+	await G.wait(2.0)
+	A.cast(D.leg_spell("golden"), P.hand(), P.aim)
+	A.hold["seen"] = 1 << 60
+	t0 = G.now
+	var early := false
+	for k in [.5, 1.5, 3.0, 5.0, 8.0, 12.0]:
+		while G.now - t0 < k:
+			await M.get_tree().process_frame
+			early = early or P.has_state("golden")
+		await _put(5, 440, 330)
+	var held: float = G.now - t0
+	A.hold["seen"] = 0
+	var t1: float = G.now
+	while not P.has_state("golden") and G.now - t1 < 6:
+		await M.get_tree().process_frame
+	print("rooms anger held %.1f s, gold too early: %s, gold %.2f s after letting go" % [held, early, G.now - t1])
+	await G.wait(.06)
+	await _put(5, 440, 330)
+	await G.wait(.4)
+	await _put(5, 440, 330)
+	_save("anger")
+
+
+## through a mountain, down under the sea and out again, looking about. The camera is never in the rock and never jumps
+func _tunnel() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	_grid(6, 3, 380, 300)
+	# a hillside with something behind it
+	var best := Vector3.ZERO
+	var way := Vector3.ZERO
+	var most := 0.0
+	for i in 3000:
+		var a := i * 2.4
+		var c := Vector3(cos(a), 0, sin(a)) * (60 + i * .22)
+		var y: float = T.h(c.x, c.z)
+		if y < 3 or y > 16:
+			continue
+		for k in 8:
+			var d := Vector3(cos(k * PI / 4 + .3), 0, sin(k * PI / 4 + .3))
+			var m := 99.0
+			for u in [30, 45, 60, 75, 90, 105]:
+				m = minf(m, T.h(c.x + d.x * u, c.z + d.z * u) - y)
+			if m > most and T.h(c.x + d.x * 15, c.z + d.z * 15) > y + 2:
+				most = m; best = Vector3(c.x, y, c.z); way = d
+	print("rooms tunnel hill %.0f m of rock over it, mouth at %.1f" % [most, best.y])
+	var side := way.cross(Vector3.UP)
+	var pts := [best + Vector3(0, 1.6, 0) - way * 6]
+	for q in [[22, 0.0, 1.8], [45, 9.0, -2.0], [70, 0.0, -6.0], [95, -9.0, -5.0], [118, 0.0, 2.0]]:
+		pts.append(Vector3(best.x, 0, best.z) + way * q[0] + side * q[1] + Vector3(0, q[2] if q[0] > 40 else best.y + q[2], 0))
+	for i in pts.size() - 1:
+		T.bore(pts[i], pts[i + 1], 3.0, 3.0)
+	P.global_position = pts[0] + Vector3(0, -1.0, 0)
+	P.states["fly"] = G.now + 999
+	await G.wait(2.5)
+	for i in range(2, 5):
+		T.pour(pts[i], 5, 6.0)
+	await G.wait(1.0)
+	var bad := 0
+	var over := 0
+	var n := 0
+	var jump := 0.0
+	var near := 0.0
+	var was := Vector3.INF
+	var t0: float = G.now
+	var secs := 22.0
+	var shots := 0
+	var cost := 0
+	while G.now - t0 < secs:
+		var u: float = (G.now - t0) / secs * (pts.size() - 1)
+		if u > pts.size() - 1:
+			break
+		var i := mini(int(u), pts.size() - 2)
+		var p: Vector3 = (pts[i] as Vector3).lerp(pts[i + 1], u - i)
+		P.global_position = p - Vector3(0, 1.2, 0)
+		P.vel = Vector3.ZERO
+		var d: Vector3 = pts[i + 1] - pts[i]
+		P.yaw = atan2(-d.x, -d.z) + 1.3 * sin(G.now * .9)
+		P.pitch = -.15 + .5 * sin(G.now * 1.3)
+		await M.get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var c: Vector3 = P.cam.global_position
+		var rel: Vector3 = c - P.global_position
+		n += 1
+		if T.open(c) < .05:
+			bad += 1
+		if T.roofed(P.mid()) and c.y > T.h(c.x, c.z) - .1:
+			over += 1
+		if was != Vector3.INF:
+			jump = maxf(jump, rel.distance_to(was))
+			if rel.distance_to(was) > .9:
+				print("rooms tunnel hop %.2f at %.2f of the way, under a roof: %s, free round the camera %.2f, water %.1f, back %.1f of %.1f" % [rel.distance_to(was), u, P.in_t > 0, T.open(c), T.pond(c.x, c.z), P.cam_r, P.cam_d])
+		was = rel
+		near += rel.length()
+		if G.now - t0 > shots * secs / 18.0 and shots < 18:
+			shots += 1
+			await _put(6, 380, 300)
+			was = Vector3.INF
+			t0 += .0
+	print("rooms tunnel %d frames: in the rock %d, on top of the hill %d, biggest jump in a frame %.2f m, usually %.1f m away" % [n, bad, over, jump, near / maxi(1, n)])
+	var t1 := Time.get_ticks_usec()
+	P.global_position = pts[2] - Vector3(0, 1.2, 0)
+	for i in 200:
+		P._camera(.016)
+	print("rooms tunnel one look costs %.3f ms" % ((Time.get_ticks_usec() - t1) / 200000.0))
+	_save("tunnel")
+
+
+## into deep dry holes: nobody swims where there is no water, and everybody does where there is
+func _dry() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	_grid(6, 2, 380, 300)
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	var spots := []
+	while spots.size() < 6:
+		var p := Vector3(r.randf_range(-700, 700), 0, r.randf_range(-700, 700))
+		p.y = T.h(p.x, p.z)
+		var low := 99.0
+		for i in 12:
+			low = minf(low, T.h(p.x + cos(i * TAU / 12) * 40, p.z + sin(i * TAU / 12) * 40))
+		if p.y > 1.5 and p.y < 9 and low > .8:
+			spots.append(p)
+	for i in 6:
+		var p: Vector3 = spots[i]
+		P.global_position = p + Vector3(0, 1, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(1.2)
+		for k in 1 + i % 3:
+			T.crater(p, 12, 9.0)
+		await G.wait(.8)
+		P.global_position = Vector3(p.x, p.y + 2, p.z)
+		var wet := 0
+		var n := 0
+		var t0: float = G.now
+		while G.now - t0 < 2.5:
+			await M.get_tree().physics_frame
+			n += 1
+			var w: float = T.pond(P.global_position.x, P.global_position.z)
+			if w > P.global_position.y + .35:
+				wet += 1
+		var q: Vector3 = P.global_position
+		var o: int = T.water._at(q.x, q.z)
+		print("rooms dry %d: ground was %.1f now %.1f, feet at %.1f, water at %.1f (depth %.2f), under water %d of %d ticks, race %d" % [i, p.y, T.h(q.x, q.z), q.y, T.pond(q.x, q.z), T.water.got.decode_half(o + 6) if o >= 0 else -1.0, wet, n, P.race])
+		await _put(6, 380, 300)
+		if i == 5:
+			T.pour(q, 8, 8.0)
+			await G.wait(1.5)
+			q = P.global_position
+			print("rooms dry and with water in it: feet at %.1f, water at %.1f" % [q.y, T.pond(q.x, q.z)])
+			await _put(6, 380, 300)
+	_save("dry")
+
+
+## a tunnel in from the sea, under a meadow; then a crater above it, below sea level but dry
+func _under() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	_grid(4, 1, 480, 360)
+	var best := Vector3.ZERO
+	var way := Vector3.ZERO
+	for i in 4000:
+		var a := i * 2.4
+		var c := Vector3(cos(a), 0, sin(a)) * (40 + i * .2)
+		if T.h0[int(c.z + T.H) * T.N + int(c.x + T.H)] > -2.5:
+			continue
+		for k in 8:
+			var d := Vector3(cos(k * PI / 4), 0, sin(k * PI / 4))
+			var ok := true
+			for u in [30, 40, 50, 60, 70]:
+				var y: float = T.h(c.x + d.x * u, c.z + d.z * u)
+				ok = ok and y > 3 and y < 9
+			if ok:
+				best = c; way = d
+		if way != Vector3.ZERO:
+			break
+	var a := best + Vector3(0, -9, 0)
+	T.bore(a + Vector3(0, 6, 0), a + way * 24, 3.0, 3.0)
+	T.bore(a + way * 24, a + way * 75, 3.0, 3.0)
+	var m := best + way * 55
+	P.global_position = T.at(m + Vector3(0, 40, 0)) + Vector3(0, 1, 0)
+	await G.wait(14.0)
+	print("rooms under water in the tunnel stands at %.1f, its floor at %.1f, the meadow at %.1f" % [T.pond(m.x, m.z), T.caves.floor_(m.x, m.z), T.h(m.x, m.z)])
+	T.crater(Vector3(m.x, T.h(m.x, m.z), m.z), 9, T.h(m.x, m.z) + 2.6)
+	await G.wait(1.2)
+	P.global_position = Vector3(m.x, T.h(m.x, m.z) + 5, m.z)
+	P.vel = Vector3.ZERO
+	await G.wait(2.0)
+	var q: Vector3 = P.global_position
+	for z in range(-14, 15, 4):
+		var line := ""
+		for x in range(-14, 15, 4):
+			var a_: float = T.h(q.x + x, q.z + z)
+			line += "%6.1f/%5.1f/%s" % [a_, T.pond(q.x + x, q.z + z), "h" if T.caves.floor_(q.x + x, q.z + z) < a_ - 1.2 else "."]
+		print("rooms under | " + line)
+	_look_at(q + Vector3(13, 22, 13), q)
+	await G.wait(.2)
+	await _put(4, 480, 360)
+	P.cam.make_current()
+	print("rooms under crater floor %.1f, feet at %.1f, old rule says water at %.1f, new rule %.1f" % [T.h(q.x, q.z), q.y, T.pond(q.x, q.z), T.pond(q.x, q.z, q.y)])
+	await _put(4, 480, 360)
+	P.global_position = Vector3(m.x, T.caves.floor_(m.x, m.z) + 1, m.z)      # and down there you do swim
+	await G.wait(1.5)
+	q = P.global_position
+	print("rooms under down in the tunnel: feet at %.1f, water at %.1f" % [q.y, T.pond(q.x, q.z, q.y)])
+	await _put(4, 480, 360)
+	_save("under")
+
+
+## real attacks on low land by the sea. Then every spot of ground around is asked: would one swim here, and is that water one can see?
+func _swimline() -> void:
+	var P = G.player
+	var T = G.terrain
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	var ids := ["nuke", "kame", "punch", "digs", "supernova"]
+	_grid(5, 2, 440, 330)
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	for id in ids:
+		var c := Vector3.ZERO
+		for i in 4000:
+			var q := Vector3(r.randf_range(-800, 800), 0, r.randf_range(-800, 800))
+			q.y = T.h(q.x, q.z)
+			var wet := 0
+			for k in 12:
+				wet += int(T.h(q.x + cos(k * TAU / 12) * 55, q.z + sin(k * TAU / 12) * 55) < -.5)
+			if q.y > 2.0 and q.y < 8 and wet > 0 and wet < 6 and T.h(q.x, q.z + 22) > 1.5:
+				c = q
+				break
+		P.global_position = c + Vector3(0, 1, 0)
+		P.yaw = 0.0 if T.h(c.x, c.z - 25) > T.h(c.x, c.z + 25) else PI
+		P.pitch = -.35
+		P.vel = Vector3.ZERO
+		await G.wait(1.5)
+		var aim: Vector3 = T.at(c + P.facing() * 34)
+		if id == "digs":
+			T.crater(aim, 40, 18)
+		else:
+			A.cast(D.leg_spell(id), P.hand(), aim)
+		await _keep(2.0)
+		await G.wait(7.0)
+		var a: Vector3 = aim
+		var low := a
+		for z in range(-60, 61, 2):
+			for x in range(-60, 61, 2):
+				var y: float = T.h(a.x + x, a.z + z)
+				if y < low.y and T.h0[int(a.z + z + T.H) * T.N + int(a.x + x + T.H)] > .5:
+					low = Vector3(a.x + x, y, a.z + z)
+		P.global_position = low + Vector3(0, 4, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(2.0)
+		var n := 0
+		var old := 0
+		var now := 0
+		var odd := 0
+		for z in range(-60, 61, 2):
+			for x in range(-60, 61, 2):
+				var q := Vector3(low.x + x, 0, low.z + z)
+				if T.h0[clampi(int(q.z + T.H), 0, 2047) * T.N + clampi(int(q.x + T.H), 0, 2047)] < .5:
+					continue
+				q.y = T.h(q.x, q.z)
+				n += 1
+				var w0: float = T.pond(q.x, q.z)
+				var w1: float = T.pond(q.x, q.z, q.y)
+				old += int(w0 > q.y + .95)
+				now += int(w1 > q.y + .95)
+				var o: int = T.water._at(q.x, q.z)
+				if o >= 0 and w1 > q.y + .95 and absf(q.y + T.water.got.decode_half(o + 6) - w1) > .6:
+					odd += 1
+		var at: Vector3 = P.global_position
+		print("rooms swimline %s: lowest dug ground %.1f, feet %.1f, water %.1f, hollow here %s; of %d dry-land spots one would swim at %d by the old rule, %d now, %d of them over water nobody can see" % [id, low.y, at.y, T.pond(at.x, at.z, at.y), T.caves.hollow(at.x, at.z), n, old, now, odd])
+		await _put(5, 440, 330)
+		_look_at(low + Vector3(26, 30, 26), low)
+		await G.wait(.2)
+		await _put(5, 440, 330)
+		P.cam.make_current()
+	_save("swimline")
+
+
+## the water's idea of the ground has to be the ground, after everything one can do to it
+func _beds() -> void:
+	var P = G.player
+	var T = G.terrain
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	var c := Vector3.ZERO
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	for i in 6000:
+		var q := Vector3(r.randf_range(-700, 700), 0, r.randf_range(-700, 700))
+		q.y = T.h(q.x, q.z)
+		if q.y > 14 and q.y < 40 and T.h(q.x + 45, q.z) < -1.0:
+			c = q
+			break
+	P.global_position = c + Vector3(0, 1, 0)
+	await G.wait(2.0)
+	await _bed_say("untouched")
+	var sea := c + Vector3(45, 0, 0)
+	T.bore(Vector3(sea.x, -4, sea.z), Vector3(c.x - 30, -5, c.z), 4.0, 4.0)
+	await G.wait(6.0)
+	await _bed_say("a tunnel in from the water")
+	T.bore(Vector3(c.x, c.y + 4, c.z - 40), Vector3(c.x, -6, c.z + 10), 5.0, 3.0)
+	await G.wait(3.0)
+	await _bed_say("a shaft down to it")
+	T.crater(T.at(c + Vector3(-12, 60, 0)), 22, 16)
+	await G.wait(4.0)
+	await _bed_say("a crater over the tunnel")
+	T.crater(T.at(c + Vector3(-40, 60, 20)), 34, 26)
+	await G.wait(4.0)
+	await _bed_say("a big one beside it")
+	T.slice(c + Vector3(-60, 3, -30), c + Vector3(-20, 1, 0), Vector2(0, 0), PackedVector2Array())
+	await G.wait(4.0)
+	await _bed_say("a cut")
+	T.heal(c, 40, .5)
+	await G.wait(3.0)
+	await _bed_say("half healed")
+	T.heal(c, 60, 1.0)
+	await G.wait(4.0)
+	await _bed_say("healed")
+	T.crater(c, 30, c.y + 8)
+	await G.wait(3.0)
+	await _bed_say("and a deep crater there again")
+	T.restore()
+	await G.wait(2.0)
+	await _bed_say("a new day")
+	T.crater(c, 30, c.y + 8)
+	await G.wait(3.0)
+	await _bed_say("a deep crater on the new day")
+	_grid(2, 1, 640, 360)
+	_look_at(c + Vector3(30, 45, 30), c + Vector3(0, -c.y, 0))
+	await G.wait(.2)
+	await _put(2, 640, 360)
+	await G.wait(6.0)
+	await _put(2, 640, 360)
+	_save("beds")
+
+
+func _bed_say(what: String) -> void:
+	var T = G.terrain
+	var i := 0
+	while (T.hd.size() > 0 or T.caves.busy()) and i < 300:
+		i += 1
+		await M.get_tree().process_frame
+	await M.get_tree().process_frame
+	var b: PackedByteArray = T.rd.texture_get_data(T.water.bed, 0)
+	var p: Vector3 = G.player.global_position
+	var bad := 0
+	var worst := 0.0
+	var at := Vector3.ZERO
+	var swim := 0
+	var deep := 0
+	for z in range(int(p.z) - 100, int(p.z) + 100):
+		for x in range(int(p.x) - 100, int(p.x) + 100):
+			var k: int = (z + 1024) * 2048 + x + 1024
+			var f: float = T.caves.floor_(x, z)
+			var d := absf(b.decode_float(k * 4) - f)
+			if d > .05:
+				bad += 1
+			if d > worst:
+				worst = d
+				at = Vector3(x, f, z)
+			var y: float = T.h(x, z)
+			if T.h0[k] > .5:
+				deep += int(y < -1.0)
+				swim += int(T.pond(x, z, y) > y + .95)
+	print("rooms beds %s: %d of 40000 columns differ, the worst by %.1f m at (%.0f, %.0f) hollow %s; dry-land ground below the sea %d, one swims at %d" % [what, bad, worst, at.x - p.x, at.z - p.z, T.caves.hollow(at.x, at.z), deep, swim])
+
+
+## only what a player can do: waves through the hills by the river, craters on top, and then into them
+func _dive() -> void:
+	var P = G.player
+	var T = G.terrain
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(4, 2, 480, 300)
+	var r := RandomNumberGenerator.new()
+	r.seed = 21
+	var done := 0
+	for i in 20000:
+		if done > 3:
+			break
+		var c := Vector3(r.randf_range(-800, 800), 0, r.randf_range(-800, 800))
+		if T.h(c.x, c.z) > -.3 or T.h(c.x, c.z) < -1.6:
+			continue
+		var d := Vector3.RIGHT.rotated(Vector3.UP, r.randf() * TAU)
+		var ok := true
+		for u in [18, 28, 40, 52]:
+			var y: float = T.h(c.x + d.x * u, c.z + d.z * u)
+			ok = ok and y > 4 and y < 14
+		if not ok:
+			continue
+		done += 1
+		P.global_position = Vector3(c.x, .2, c.z)
+		P.yaw = atan2(-d.x, -d.z)
+		P.pitch = -.10
+		P.vel = Vector3.ZERO
+		await G.wait(1.0)
+		A.cast(D.leg_spell("kame"), P.hand(), c + d * 60 + Vector3(0, -5, 0))
+		await _keep(2.2)
+		await G.wait(3.5)
+		var m := c + d * 34
+		T.crater(T.at(Vector3(m.x, 90, m.z)), 10, T.h(m.x, m.z) + 2.5)
+		await G.wait(2.0)
+		P.global_position = Vector3(m.x, T.h(m.x, m.z) + 5, m.z)
+		P.vel = Vector3.ZERO
+		await G.wait(1.6)
+		var old := 0
+		var now := 0
+		var hol := 0
+		for z in range(-40, 41):
+			for x in range(-40, 41):
+				var q := Vector3(m.x + x, 0, m.z + z)
+				q.y = T.h(q.x, q.z)
+				hol += int(T.caves.floor_(q.x, q.z) < q.y - 1.2)
+				if T.caves.floor_(q.x, q.z) < q.y - 1.2:
+					old += int(T.pond(q.x, q.z) > q.y + .95)
+					now += int(T.pond(q.x, q.z, q.y) > q.y + .95)
+		var f: Vector3 = P.global_position
+		print("rooms dive %d: ground %.1f, feet %.1f, columns with a tunnel under them %d, swimming on top of its roof at %d by the old rule, %d now. Water by the old rule %.1f, now %.1f" % [done, T.h(f.x, f.z), f.y, hol, old, now, T.pond(f.x, f.z), T.pond(f.x, f.z, f.y)])
+		await _put(4, 480, 300)
+		_look_at(m + Vector3(16, 24, 16), m)
+		await G.wait(.2)
+		await _put(4, 480, 300)
+		P.cam.make_current()
+	_save("dive")
+
+
+## the same drop again and again: does anything hold people up where the ground used to be?
+func _drops() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	var r := RandomNumberGenerator.new()
+	r.seed = 3 if not "seed=" in " ".join(OS.get_cmdline_user_args()) else 77
+	var held := 0
+	var n := 0
+	while n < 22:
+		var p := Vector3(r.randf_range(-700, 700), 0, r.randf_range(-700, 700))
+		p.y = T.h(p.x, p.z)
+		if p.y < 1.5 or p.y > 12:
+			continue
+		n += 1
+		P.global_position = p + Vector3(0, 1, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(.7)
+		T.crater(p, 12, 9.0)
+		await G.wait(.4)
+		P.global_position = Vector3(p.x, p.y + 2, p.z)
+		P.vel = Vector3.ZERO
+		await G.wait(1.5)
+		var q: Vector3 = P.global_position
+		var g: float = T.h(q.x, q.z)
+		if q.y > g + .6:
+			held += 1
+			var who := ""
+			for i in P.get_slide_collision_count():
+				var c = P.get_slide_collision(i).get_collider()
+				who += "%s (%s) at %s; " % [c.name, c.get_parent().name, c.global_position]
+				for e in G.world.near(q, 14.0):
+					if e.get("body") == c or c is Node and e.get("body") != null and e.body.is_ancestor_of(c):
+						who += "thing %s on=%s p=%s r=%s; " % [e.k, e.on, e.p, e.r]
+			print("rooms drops %d: HELD UP, was %.1f, ground %.1f, feet %.1f, walk %.1f, under %.1f, on floor %s, vel %s, slabs %d, by %s; states %s ail %s" % [n, p.y, g, q.y, T.walk(q.x, q.z, q.y), T.under(q.x, q.z, q.y), P.is_on_floor(), P.vel, T.slabs.live.size(), who, P.states, P.st])
+	print("rooms drops: %d of %d held up" % [held, n])
+
+
+## walking in circles, stopping, running: how far does the tail jump from one tick to the next?
+func _tails() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	_grid(6, 3, 380, 280)
+	var home: Vector3 = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	P.t = 700.0      # as after a good while of playing
+	for k in [6, 5, 1]:
+		G.look = {"v": 2, "hair": 29, "top": 8, "pants": 7, "cape": 1, "neck": 1, "hat": 5, "held": 8, "tail": k, "tailc": "6a4028"}
+		P.restyle()
+		P.global_position = home
+		P.vel = Vector3.ZERO
+		await G.wait(.8)
+		var i3: int = P.sk.find_bone("tail3")
+		var i1: int = P.sk.find_bone("tail1")
+		var pq = null
+		var p1 = null
+		var worst := 0.0
+		var flips := 0
+		var last := 0.0
+		var n := 0
+		var t0: float = G.now
+		var shot := 0
+		while G.now - t0 < 5.0:
+			var u: float = G.now - t0
+			M.auto_in = Vector2(0, -1) if u < 3.6 or u > 4.2 else Vector2.ZERO
+			P.yaw += .035 * (1.0 if u < 2.2 else -1.6)
+			await M.get_tree().physics_frame
+			var q: Quaternion = P.sk.get_bone_pose_rotation(i3)
+			var q1: Quaternion = P.sk.get_bone_pose_rotation(i1)
+			if pq != null:
+				var a := rad_to_deg(q.angle_to(pq)) + rad_to_deg(q1.angle_to(p1))
+				worst = maxf(worst, a)
+				var y := q.get_euler().y - (pq as Quaternion).get_euler().y
+				if y * last < 0:
+					flips += 1
+				last = y
+				n += 1
+			pq = q
+			p1 = q1
+			if u > .5 + shot * .12 and shot < 6:
+				shot += 1
+				var b: Vector3 = -Vector3(sin(P.mdl.rotation.y), 0, cos(P.mdl.rotation.y))
+				_look_at(P.mid() + b * 2.6 + Vector3(0, .5, 0), P.mid())
+				await M.get_tree().process_frame
+				await _put(6, 380, 280)
+				pq = null
+		M.auto_in = Vector2.ZERO
+		print("rooms tails %s: worst jump in a tick %.1f degrees, turned round %d times in %d ticks" % [LOOK.TAILS[k], worst, flips, n])
+	_save("tails")
+
+
+## nothing to do for a while: the monkey tail goes round the waist, over anything worn, and off again for a blow
+func _waist() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	_grid(8, 3, 300, 330)
+	P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	G.look = {"v": 2, "hair": 29, "top": 8, "pants": 7, "cape": 1, "neck": 1, "hat": 5, "held": 8, "tail": 6, "tailc": "6a4028"}
+	P.restyle()
+	await G.wait(1.0)
+	var see := func(a: float) -> void:
+		var y: float = P.mdl.rotation.y + a
+		_look_at(P.global_position + Vector3(sin(y) * 1.9, 1.3, cos(y) * 1.9), P.global_position + Vector3(0, .75, 0))
+	P.calm_t = 19.9
+	for i in 8:
+		see.call(2.4)
+		await G.wait(.26)
+		await _put(8, 300, 330)
+	var rope = P.sk.get_node("TailRig")
+	print("rooms waist wound up: %.2f" % rope.wind)
+	for q in [["shirt", {}, .5], ["shirt back", {}, 3.4], ["Proud prince", LOOK.IDEAS["Proud prince"], .5], ["Proud prince back", LOOK.IDEAS["Proud prince"], 3.4], ["Bald general", LOOK.IDEAS["Bald general"], .5], ["gi", LOOK.IDEAS["Orange-gi fighter"], .5], ["robe", {"top": 0, "pants": 0, "belt": 1}, .5], ["coat", {"top": 15}, 3.4]]:
+		if not String(q[0]).ends_with("back"):
+			G.look = {"v": 2, "hair": 29, "top": 8, "pants": 7, "cape": 1, "neck": 1, "hat": 5, "held": 8, "tail": 6, "tailc": "6a4028"}.merged(q[1], true)
+			P.restyle()
+		P.calm_t = 30.0
+		await G.wait(.4)
+		see.call(q[2])
+		await M.get_tree().process_frame
+		await _put(8, 300, 330)
+	M.auto_in = Vector2(0, -1)
+	await G.wait(.7)
+	see.call(.6)
+	await M.get_tree().process_frame
+	await _put(8, 300, 330)
+	M.auto_in = Vector2.ZERO
+	await G.wait(.4)
+	P.melee()
+	for i in 5:
+		await G.wait(.09)
+		see.call(2.4)
+		await M.get_tree().process_frame
+		await _put(8, 300, 330)
+	print("rooms waist after a blow: %.2f, goal %.0f" % [P.sk.get_node("TailRig").wind, P.sk.get_node("TailRig").goal])
+	_save("waist")
+
+
+## a body with a monkey tail cut in two, tail and all; and the long arm that must not take the tail for an arm
+func _tailcut() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	_grid(4, 2, 420, 330)
+	P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+	G.look = {"v": 2, "hair": 29, "top": 8, "pants": 7, "cape": 1, "neck": 1, "hat": 5, "held": 8, "tail": 6, "tailc": "6a4028"}
+	P.restyle()
+	for wound in [0, 1]:
+		P.calm_t = 30.0 * wound
+		await G.wait(2.2 if wound else .6)
+		var y: float = P.mdl.rotation.y + 2.4
+		_look_at(P.global_position + Vector3(sin(y) * 2.6, 1.3, cos(y) * 2.6), P.global_position + Vector3(0, .6, 0))
+		var ok: bool = G.world.halves.wizard(P, Vector4(0, 1, 0, P.global_position.y + (.75 if wound else .55)), P.facing() * .2)
+		for i in 3:
+			await G.wait(.12 + i * .2)
+			await _put(4, 420, 330)
+		G.world.halves.whole(P)
+		await G.wait(.2)
+		await _put(4, 420, 330)
+		print("rooms tailcut wound %d: cut %s, whole again %s, tail there %s" % [wound, ok, P.mdl.visible, P.sk.get_node_or_null("TailRig") != null])
+	var arms: Array = G.magic.legs._own_arms()
+	for a in arms:
+		print("rooms tailcut arm pieces: ", a.limb.size(), " and ", a.fist.size())
+	_save("tailcut")
+
+
+## running with the ball while strafing: the body goes the way the feet go, the camera stays where you look
+func _strafe() -> void:
+	var P = G.player
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(5, 3, 420, 300)
+	for c in G.creatures.duplicate():
+		if c.kind != "player" and not c.kind in G.NPC:
+			G.creatures.erase(c)
+			c.queue_free()
+	for id in ["spiral", "sparrow"]:
+		P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+		P.yaw = 0.0
+		P.vel = Vector3.ZERO
+		await G.wait(.6)
+		A.cast(D.leg_spell(id), P.hand(), P.aim)
+		await _keep(1.0)
+		P.cam.make_current()
+		for x in [0.0, 1.0, -1.0, 0.0]:
+			M.auto_in = Vector2(x, 0)
+			await _keep(.45)
+			var way := atan2(P.vel.x, P.vel.z)
+			print("rooms strafe %s %+.0f: body %.0f degrees off the way it runs, that is %.0f off where you look" % [id, x, rad_to_deg(absf(wrapf(P.mdl.rotation.y - way, -PI, PI))), rad_to_deg(wrapf(P.mdl.rotation.y - P.yaw - PI, -PI, PI))])
+			await _put(5, 420, 300)
+		M.auto_in = Vector2(1, 0)
+		await _keep(.3)
+		var foe = M.spawn("deer", G.terrain.at(P.global_position + Vector3(P.vel.x, 0, P.vel.z).normalized() * 3.0), {"team": 2})
+		await _keep(.35)
+		var to: Vector3 = foe.mid() - P.mid() if is_instance_valid(foe) else Vector3.ZERO
+		print("rooms strafe %s struck: %s, body %.0f degrees off it" % [id, P.cast_k, rad_to_deg(absf(wrapf(P.mdl.rotation.y - atan2(to.x, to.z), -PI, PI)))])
+		await _put(5, 420, 300)
+		M.auto_in = Vector2.ZERO
+		await G.wait(1.6)
+	P.yaw = 0.0
+	A.cast(D.leg_spell("windstar"), P.hand(), P.aim)
+	await _keep(.5)
+	for w in [Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(1, -1)]:
+		M.auto_in = w
+		await _keep(.55)
+		print("rooms strafe windstar %s: body %.0f off where you look, speed %.1f" % [w, rad_to_deg(wrapf(P.mdl.rotation.y - P.yaw - PI, -PI, PI)), P.vel.length()])
+		await _put(5, 420, 300)
+	M.auto_in = Vector2.ZERO
+	_save("strafe")
+
+
+## what the big ones cost: the same view before, while it is held, and once it has gone off
+func _cost() -> void:
+	var P = G.player
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	G.rules.mana = true
+	_grid(4, 2, 480, 270)
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var vp: RID = M.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var ids := ["giantself", "greatball", "moonmake"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("spell="):
+			ids = Array(a.get_slice("=", 1).split(","))
+	for id in ids:
+		P.global_position = G.terrain.at(G.world.spots["stable"] + Vector3(-34, 0, 26)) + Vector3(0, .1, 0)
+		P.yaw = 0.0
+		P.pitch = .05
+		P.vel = Vector3.ZERO
+		await G.wait(1.0)
+		for part in ["before", "held", "after"]:
+			var secs := 2.0
+			if part == "held":
+				A.cast(D.leg_spell(id), P.hand(), P.aim)
+				secs = 7.0 if id == "moonmake" else 4.0
+			elif part == "after":
+				secs = 4.0
+			var ms := []
+			var gpu := []
+			var cpu := []
+			var t := 0.0
+			var last := Time.get_ticks_usec()
+			while t < secs:
+				if part == "held" and A.hold.has("id"):
+					A.hold["seen"] = Time.get_ticks_msec()
+				await M.get_tree().process_frame
+				var now := Time.get_ticks_usec()
+				ms.append((now - last) / 1000.0)
+				last = now
+				t += ms[-1] / 1000.0
+				gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+				cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+			var slow: int = ms.filter(func(v): return v > 50.0).size()
+			ms.sort(); gpu.sort(); cpu.sort()
+			print("rooms cost %s %s: frame middle %.1f ms, one in twenty over %.1f, worst %.0f, %d of %d over 50 ms; graphics card %.1f ms, processor %.1f" % [id, part, ms[ms.size() / 2], ms[int(ms.size() * .95)], ms[-1], slow, ms.size(), gpu[gpu.size() / 2], cpu[cpu.size() / 2]])
+			if part != "before":
+				await _put(4, 480, 270)
+	_save("cost")
+

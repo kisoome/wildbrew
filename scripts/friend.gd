@@ -76,6 +76,8 @@ func take(a: Array) -> void:
 	_follow(sides, a[12], G.now, "d")
 	_follow(st, a[13], t, "t")
 	ns = a[14]; qs = a[15]; glide = a[16]; shield = a[17]; pw = a[18]
+	wn = a[21]
+	wall_on = fl & 32 > 0
 	age = 0.0
 	if first:
 		first = false
@@ -270,6 +272,6 @@ func _physics_process(dt: float) -> void:
 	elif mg.beams.size() > 0:
 		for k in mg.beams.keys():
 			mg.stop_beam(k)
-	var wat: float = G.terrain.pond(global_position.x, global_position.z)
+	var wat: float = G.terrain.pond(global_position.x, global_position.z, global_position.y)
 	var swim := wat - gnd > .95 and global_position.y < wat - .4
-	_pose(dt, Vector2(vel.x, vel.z).length(), swim, has_state("fly"))
+	_pose(dt, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, has_state("fly"))

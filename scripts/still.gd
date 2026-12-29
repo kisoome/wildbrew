@@ -13,7 +13,7 @@ class Land:
 	func under(x: float, z: float, y: float) -> float: return G.terrain.under(x, z, y)
 	func open(p: Vector3) -> float: return G.terrain.open(p)
 	func roofed(p: Vector3) -> bool: return G.terrain.roofed(p)
-	func pond(x: float, z: float) -> float: return G.terrain.pond(x, z)
+	func pond(x: float, z: float, y := 1e9) -> float: return G.terrain.pond(x, z, y)
 	func pour(_p, _r, _a, _v := Vector3.ZERO, _o := 0.0, _h := false) -> void: pass
 	func bore(_a, _b, _r, _s, _n := 0.0) -> void: pass
 	func cut(_a, _b, _w, _v, _s, _d := 0) -> void: pass
@@ -67,6 +67,7 @@ class Things:
 	func scatter(k: String, p: Vector3, n: int, sp: float, push := Vector3.ZERO, s := 1.0, col := Color.WHITE) -> void: G.world.scatter(k, p, n, sp, push, s, col)
 	func hurt(_p, _r, _d, _e, _q := Vector3.ZERO) -> void: pass
 	func hit_builds(_p, _r, _d, _q) -> void: pass
+	func rake(_a, _b, _r, _c, _d, _q := Vector3.ZERO) -> void: pass
 	func rebuild(_p, _r) -> void: pass
 	func vanish(_e) -> void: pass
 	func wipe(_p, _a, _b, _d := Vector3.ZERO, _c := -1.0) -> void: pass

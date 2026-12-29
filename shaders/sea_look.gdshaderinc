@@ -3,9 +3,11 @@ uniform vec4 shallow : source_color = vec4(.22, .74, .80, 1.);
 void fragment() {
 #ifdef POOL
 	float out_w = 0.;
+	if (bare > .02) discard;
 	if (step_ > 1.5 && max(abs(wp.x - pool_at.x), abs(wp.z - pool_at.z)) < 86.) discard;
 	vec4 fl = texture(flowmap, wuv(wp.xz));
 	float d = wp.y - texture(bedmap, wuv(wp.xz)).r;
+	wet_(wp, fl, d);
 	if (fl.a < .015 || d < -.4 || d > fl.a + .3 + .1 * step_ + length(fl.xy) * .5 * smoothstep(.4, 1.6, fl.a)) discard;   // a triangle hung between a trickle on a wall and the lake below it
 	d = max(d, fl.a * .7);
 	float rush = clamp(fl.b, 0., 1.);

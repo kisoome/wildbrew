@@ -521,6 +521,7 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 			W.regrow_(e, false)
 	W.fire.clear()
 	T.slabs.unmade(since)
+	G.life.all_back()
 	unmaking = false
 
 
@@ -780,7 +781,7 @@ func _swords(_f: Vector3, aim: Vector3) -> void:
 	for i in 46:
 		var q := p + _disc(12)
 		if i % 3 == 0:
-			var c = mag.nearest(q, 8)
+			var c = mag.mark(q, 8)
 			if c:
 				q = c.global_position
 		var b: Node3D = mag.shoot(q + Vector3(5, 34, -4), Vector3(-5, -34, 4).normalized() * 70, S("metal", 52, 1.35), 1, 1.8, .5)
@@ -850,7 +851,7 @@ func _telek(_from: Vector3, aim: Vector3) -> void:
 	_snd("arcane", -3, .7)
 	var c = _hot()
 	if c == null:
-		c = mag.nearest(aim, 5)
+		c = mag.mark(aim, 5)
 	if c and not c.boss:
 		hold["c"] = c
 		return
@@ -964,7 +965,7 @@ func _process(dt: float) -> void:
 		elif hold.id == "tidebind":
 			var h: Node3D = hold.h
 			var a: Vector3 = own.aim_pos()
-			var c = mag.nearest(h.global_position, 6)
+			var c = mag.mark(h.global_position, 6)
 			var w = own.t * 5.0
 			var o: Vector3 = own.mid()
 			var want: Vector3 = c.mid() if c else o + (a - o).limit_length(17) + Vector3(cos(w), 1.0 + sin(w * 1.3) * .8, sin(w)) * 1.6

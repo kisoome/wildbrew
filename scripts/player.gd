@@ -10,7 +10,16 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball"]   # hold, aim, let go
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden"]   # hold, aim, let go
+const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
+var rush_t := -9.0       # running by yourself until then
+var rush_v := 17.0
+var wn := Vector3.UP     # what your feet are on, when that is a wall
+var wtilt := Vector3.UP  # the same, but smoothly
+var wall_on := false     # stuck to something upright
+var wall_no := -9.0      # not again before then: you jumped off
+var sk0 := Transform3D.IDENTITY
+var face_y := INF        # which way the body looks
 var hover_t := 0.0
 var zoom_d := 0.0        # how far a big spell has pushed the camera back
 var zoom_goal := 0.0
@@ -96,6 +105,13 @@ var build := Vector3.ONE * 1.12
 var kin
 var steed
 var gas2 := false
+var calm_t := 0.0    # since the last blow or spell
+var strike_y := 0.0
+var strike_t := -9.0
+var wag_ph := 0.0    # the tail
+var tail_go := 0.0
+var in_t := 0.0      # since the camera was last under a roof
+var in_r := 5.0      # and how far back it could go there
 var held_n := -1
 # what the creatures and a friend's spells need to know about you
 var mg                   # the magic you cast with
@@ -145,6 +161,7 @@ func setup() -> void:
 	mdl = LOOK.body()
 	add_child(mdl)
 	sk = mdl.find_children("*", "Skeleton3D", true, false)[0]
+	sk0 = sk.transform
 	for i in sk.get_bone_count():
 		bi[sk.get_bone_name(i)] = i
 		rest[sk.get_bone_name(i)] = sk.get_bone_rest(i).origin
@@ -544,7 +561,7 @@ func _death(dt: float) -> void:
 	vel.x = lerpf(vel.x, 0, minf(1, dt * 3)); vel.z = lerpf(vel.z, 0, minf(1, dt * 3))
 	vel.y -= 24 * dt
 	np += vel * dt
-	var g: float = maxf(G.terrain.walk(np.x, np.z, np.y), G.terrain.pond(np.x, np.z) - .6)
+	var g: float = maxf(G.terrain.walk(np.x, np.z, np.y), G.terrain.pond(np.x, np.z, np.y) - .6)
 	if np.y < g:
 		np.y = g
 		vel.y = 0
@@ -719,6 +736,8 @@ func _beams(s: Dictionary, tick: bool) -> void:
 
 
 func melee() -> void:
+	if has_state("susanoo"):      # it does that for you
+		return
 	if steed.on() and steed.k != "cloud":
 		steed.bite()
 		return
@@ -748,7 +767,7 @@ func melee() -> void:
 			G.fx.burst(c.mid(), "light", 12, 7, .25, .4)
 			mana = minf(G.max_mana(), mana + 6)
 	for c in G.creatures:
-		if c.team == 2 and c.mid().distance_to(p) < reach + .4:
+		if (c.team == 2 or c.kind in G.NPC) and not c.dead and c.mid().distance_to(p) < reach + .4:
 			c.damage(12, "", f * 6 + Vector3(0, 4, 0))
 	if titan:
 		G.fx.shake(.4)
@@ -945,7 +964,11 @@ func _physics_process(dt: float) -> void:
 	var fly := has_state("fly")
 	var sp := (8.6 if sprint else 5.8) * (1.45 if has_buff("wind") else 1.0) * (2.1 if has_state("haste") else 1.0) * (1.0 + (size - 1) * .45)
 	sp *= kin.speed()
-	if charging():   # both hands are full. Looking around is free
+	var rush := t < rush_t and not pinned
+	if rush:   # straight at whatever you look at, a little to the side if you like
+		wish = (f + rgt * iv.x * .75).normalized()
+		sp = rush_v * (1.25 if has_buff("wind") or has_state("haste") else 1.0) * (1.0 + (size - 1) * .45)
+	elif charging():   # both hands are full. Looking around is free
 		sp *= .3
 	if st.size() > 0:
 		sp *= (.6 if has("chill") or has("slow") else 1.0) * (.7 if has("heavy") else 1.0) * (.8 if has("shrink") else 1.0) * (.4 if has("dance") else 1.0)
@@ -954,7 +977,7 @@ func _physics_process(dt: float) -> void:
 	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var surf_walk: bool = has_side("wave") or has_state("haste")
-	var wat: float = G.terrain.pond(global_position.x, global_position.z)   # where the water stands
+	var wat: float = G.terrain.pond(global_position.x, global_position.z, global_position.y)   # where the water stands
 	if surf_walk and gnd < wat + .05 and global_position.y > wat - 1.0:
 		gnd = wat + .06
 	var deep := wat - gnd > .95
@@ -985,8 +1008,16 @@ func _physics_process(dt: float) -> void:
 			if pull.y > .12:
 				air = true
 	var rid: bool = steed.drive(dt, iv, sprint, ui)
+	if charging_run() and not rid and not fly and not swim and not pinned:
+		_wall_probe(wish, sp, dt)
+	else:
+		wall_on = false
 	if rid:
 		fly = true
+	elif wall_on:
+		vel = vel.lerp(Quaternion(Vector3.UP, wn) * (wish * sp) - wn * 2.0, minf(1, dt * 14))
+		air = false
+		coyote = .12
 	elif fly:
 		var up := 0.0
 		if not ui:
@@ -1001,6 +1032,8 @@ func _physics_process(dt: float) -> void:
 			ac = lerpf(11.0, 5.0, qs / 90.0)
 		if glide > 0:
 			ac = 2.2
+		if rush:
+			ac = 9.0
 		if has_state("dash") or t < push_t:
 			ac = 0.0
 		if swim:
@@ -1036,13 +1069,15 @@ func _physics_process(dt: float) -> void:
 	if vel.y > 0 and G.terrain.roofed(np) and G.terrain.open(np + Vector3(0, 1.75 * size, 0)) < .1:   # mind your head
 		vel.y = 0
 		np.y = old.y
-	np = G.terrain.stop(old, np, 1.3 * size + (qs * .06 if quick else 0.0))
+	np = G.terrain.stop(old, np, (1.3 if not rush else 6.0) * size + (qs * .06 if quick else 0.0))
 	gnd = G.terrain.walk(np.x, np.z, np.y)
 	if surf_walk and gnd < wat + .05 and np.y > wat - 1.0:
 		gnd = wat + .06
 	var nrm: Vector3 = G.terrain.normal(np.x, np.z, np.y)
 	var was := air
-	if np.y <= gnd or (not air and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
+	if wall_on:
+		np.y = maxf(np.y, gnd)
+	elif np.y <= gnd or (not air and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
 		if np.y < gnd - .01 or not air:
 			if was and fv < -2:
 				_land(-fv)
@@ -1051,7 +1086,7 @@ func _physics_process(dt: float) -> void:
 			vel.y = 0.0 if not fly else maxf(vel.y, 0)
 			air = false
 			coyote = .12
-			if nrm.y < .62 and not surf_walk and not quick:   # too steep: slide
+			if nrm.y < .62 and not surf_walk and not quick and not charging_run():   # too steep: slide
 				var dn := Vector3(nrm.x, 0, nrm.z).normalized()
 				np += dn * dt * 7.0 * (.75 - nrm.y) * 4
 	elif is_on_floor():
@@ -1098,7 +1133,46 @@ func _physics_process(dt: float) -> void:
 	if not ui and not G.main.photo:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			try_cast(false)
-	_pose(own, Vector2(vel.x, vel.z).length(), swim, fly)
+	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
+		wn = nrm if charging_run() and not air and nrm.y < .86 else Vector3.UP
+	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly)
+
+
+## running about with something loud in your hand
+func charging_run() -> bool:
+	return lg != null and lg.hold.get("id", "") in RUSH
+
+
+## is there something upright in the way? Then it is a floor
+func _wall_probe(wish: Vector3, sp: float, dt: float) -> void:
+	var into := -wn if wall_on else wish
+	if t < wall_no or into.length() < .1:
+		wall_on = false
+		return
+	into = into.normalized()
+	var sps := get_world_3d().direct_space_state
+	var r: float = .6 * size + sp * dt + (.45 if wall_on else 0.0)
+	var hit := {}
+	for y in ([.12, .8] if wall_on else [.55, 1.05]):
+		var o: Vector3 = global_position + Vector3(0, y * size, 0)
+		hit = sps.intersect_ray(PhysicsRayQueryParameters3D.create(o - into * .1, o + into * r, 1))
+		if hit:
+			break
+	if hit and absf(hit.normal.y) < .75:
+		if not wall_on:
+			wn = hit.normal
+			vel = Quaternion(Vector3.UP, wn) * vel
+			Sfx.at("step_wood", global_position, 0)
+		wall_on = true
+		wn = wn.lerp(hit.normal, minf(1, dt * 14)).normalized()
+		if wish.dot(wn) > .35 and global_position.y < G.terrain.h(global_position.x, global_position.z) + .3:
+			wall_on = false      # down again, and away from it
+	elif wall_on:      # over the edge and onto whatever is up there
+		wall_on = false
+		wall_no = t + .12
+		if vel.y > 1.0:
+			vel = (-wn * Vector3(1, 0, 1)).normalized() * maxf(5.0, sp * .55) + Vector3(0, 4.6, 0)
+			air = true
 
 
 func charging() -> bool:
@@ -1121,7 +1195,14 @@ func hover(h: float, secs: float) -> void:
 
 
 func jump() -> void:
-	if dead or charging() or has_state("fly") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
+	if wall_on and not dead:      # push off
+		wall_on = false
+		wall_no = t + .35
+		vel = wn * 9.0 + Vector3(0, 9.0, 0)
+		air = true
+		Sfx.at("jump", global_position, -6)
+		return
+	if dead or charging() and not charging_run() or has_state("fly") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
 	if coyote > 0 or jumps > 0:
 		if coyote <= 0:
@@ -1144,7 +1225,7 @@ func _ground_snd() -> String:
 		return "step_stone"
 	if is_on_floor() and p.y > G.terrain.h(p.x, p.z) + .3:
 		return "step_wood" if G.world.near(p, 1.0).is_empty() and p.y < 4.0 else "step_stone"
-	if p.y < .12:
+	if p.y < G.terrain.pond(p.x, p.z, p.y) + .12:
 		return "step_water"
 	if G.terrain.frost(p.x, p.z) > .4:
 		return "step_snow"
@@ -1180,7 +1261,7 @@ func _land(v: float) -> void:
 		Sfx.at(_ground_snd(), global_position, minf(4.0, -4 + v * .5), .8)
 	if v > 15:
 		land_t = .4
-	if v > 18.5 and G.terrain.under(global_position.x, global_position.z, global_position.y) > G.terrain.pond(global_position.x, global_position.z) - .5:
+	if v > 18.5 and G.terrain.under(global_position.x, global_position.z, global_position.y) > G.terrain.pond(global_position.x, global_position.z, global_position.y) - .5:
 		if soft_fall():
 			if has_state("feather"):
 				G.fx.burst(global_position, "wind", 30, 5, .3, 1.2, 2)
@@ -1223,7 +1304,7 @@ func _aim() -> void:
 		best = maxf(o.distance_to(h.position), 1.2)
 	G.main.hot = null
 	for c in G.creatures:
-		if c.team == 1 or c.kind == "player" and c.hidden():
+		if not G.prey(c) or c.get("visible") == false or c.kind == "player" and c.hidden():
 			continue
 		var k: float = (c.mid() - o).dot(dv)
 		if k > -.5 and k < best + 1.0:
@@ -1241,7 +1322,7 @@ func _process(dt: float) -> void:
 	if hand_at and staff and dead:   # it clatters down beside you
 		drop_v.y -= 18 * dt * G.ts
 		var q := staff.global_position + drop_v * dt * G.ts
-		var fl: float = maxf(G.terrain.under(q.x, q.z, q.y), G.terrain.pond(q.x, q.z)) + .06
+		var fl: float = maxf(G.terrain.under(q.x, q.z, q.y), G.terrain.pond(q.x, q.z, q.y)) + .06
 		if q.y < fl:
 			if drop_v.y < -3: Sfx.at("bones", q, -6, 1.3)
 			q.y = fl
@@ -1303,15 +1384,23 @@ func _camera(dt: float) -> void:
 	if h:
 		d = maxf(.7, piv.distance_to(h.position) - .3)
 	var slide := lerpf(.10, .42, clampf(zoom_d / 3.0, 0.0, 1.0))   # rather over the hill than into your hat
-	var inside: bool = G.terrain.roofed(gp + Vector3(0, .5, 0))
-	if inside or G.terrain.roofed(piv + back * d):   # a roof: stay out of the rock, and that is all
-		var o := gp + Vector3(0, 1.3 * size, 0)
-		if G.terrain.open(piv) < .4:
-			piv = o
-		var s := .5
-		while s < d and G.terrain.open(piv + back * s) > .35:
-			s += .3
-		d = minf(d, maxf(.7, s - .3))
+	var head := gp + Vector3(0, 1.3 * size, 0)
+	var inside: bool = G.terrain.covered(head)
+	if not inside and G.terrain.covered(piv + back * d):      # just out of a tunnel, and the camera is still in it
+		inside = G.terrain.clear_way(piv, back, d) > d - .1
+	if inside:   # a roof: stay out of the rock, and that is all
+		var to := piv - head
+		var L := to.length()
+		piv = head + to / maxf(L, .001) * G.terrain.clear_way(head, to / maxf(L, .001), L, minf(.45, G.terrain.open(head) * .8))
+		if in_t <= 0.0:
+			cam_r = minf(cam_r, d)
+		in_t = .25
+		var free: float = G.terrain.clear_way(piv, back, d, minf(.40, G.terrain.open(piv) * .8))
+		in_r = free if free < in_r else lerpf(in_r, free, 1.0 - exp(-dt * 5.0))      # a rough wall does not make it twitch
+		d = in_r
+	else:
+		in_t -= dt
+		in_r = d
 	var chest := gp + Vector3(0, 1.0 * size, 0)
 	var lift := 0.0
 	var tall := lerpf(.25, .95, clampf(zoom_d / 3.0, 0.0, 1.0))   # the grass counts
@@ -1330,8 +1419,17 @@ func _camera(dt: float) -> void:
 		d *= .88
 	cam_up = lerpf(cam_up, lift, 1.0 - exp(-dt * 9.0))
 	cam_r = d if d < cam_r else lerpf(cam_r, d, 1.0 - exp(-dt * 7.0))
-	var p := piv + back * cam_r + Vector3(0, cam_up * clampf(cam_r / maxf(d, .1), 0.0, 1.0), 0)
-	p.y = maxf(p.y, .3 if G.terrain.roofed(p) else maxf(G.terrain.h(p.x, p.z) + .33, .3))
+	var p := piv + back * cam_r
+	var over := Vector3(0, cam_up * clampf(cam_r / maxf(d, .1), 0.0, 1.0), 0)
+	if inside or G.terrain.covered(p):      # down here the sea and the hilltop are none of its business
+		if over.y > .01:
+			p += Vector3.UP * G.terrain.clear_way(p, Vector3.UP, over.y, .3)
+		var wet: float = G.terrain.pond(p.x, p.z, p.y) + .25
+		if p.y < wet:
+			p.y += G.terrain.clear_way(p, Vector3.UP, wet - p.y, .25)
+	else:
+		p += over
+		p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z) + .33, .3))
 	var sh: float = G.fx.trauma * G.fx.trauma
 	var tt := Time.get_ticks_msec() * .001
 	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)
@@ -1373,6 +1471,12 @@ func _spring(dt: float, sp: float, fly: bool, swim: bool) -> void:
 
 
 func _weight(hips: Vector3) -> void:
+	wtilt = wtilt.lerp(wn, .22).normalized() if wtilt.dot(wn) > -.95 else wn
+	if wtilt.y < .9995:      # feet on the wall, head away from it
+		var l := Basis(Vector3.UP, -mdl.rotation.y) * wtilt
+		sk.transform = Transform3D(Basis(Quaternion(Vector3.UP, l)), -l * (.32 * (1.0 - maxf(wtilt.y, 0.0)) if wall_on else 0.0)) * sk0
+	elif not sk.transform.is_equal_approx(sk0):
+		sk.transform = sk0
 	sk.scale = Vector3(1 - spring.x * .5, 1 + spring.x, 1 - spring.x * .5)
 	var q: Quaternion = sk.get_bone_pose_rotation(bi.hips)
 	hip_q = q
@@ -1488,10 +1592,24 @@ func _fidget(k: float) -> void:
 # ------------------------------------------------------------ procedural animation
 func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	sk.set_bone_pose_rotation(bi.hips, hip_q)   # start from the plain pose, or yesterday's lean piles up on today's
-	var fc := yaw + PI
-	if sp > .6 and cast_t <= 0 and melee_t <= 0:
+	var fc := face_y      # left alone, they keep looking the way they last walked, and you can walk round them
+	if t < strike_t and not steed.on():      # the arm goes out at whoever you ran into
+		fc = strike_y
+	elif cast_t > 0 and cast_k in ["ninja", "sparks"] and sp > 1.5 and not steed.on():      # running with it: the way your feet go, not the way you look
+		var way := Quaternion(wn, Vector3.UP) * vel if wall_on and wn.y > -.95 else vel
+		if Vector2(way.x, way.z).length() > .6:
+			fc = atan2(way.x, way.z)
+	elif cast_t > 0 or melee_t > 0 or steed.on() or face_y == INF:
+		fc = yaw + PI
+		if cast_t > 0 and cast_k == "disc" and sp > .5:      # held up high: the body goes with the step, backwards ones too
+			var side := wrapf(atan2(vel.x, vel.z) - fc, -PI, PI)
+			if absf(side) > 1.75:
+				side -= signf(side) * PI
+			fc += clampf(side, -1.05, 1.05)
+	elif sp > .6:
 		fc = atan2(vel.x, vel.z)
-	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 else 20)))
+	face_y = fc
+	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 or cast_k in ["ninja", "sparks", "disc"] else 20)))
 	var k := minf(1, dt * 14)
 	var go := clampf(sp / 6.0, 0, 1.25)
 	var run := clampf((sp - 6.0) / 3.0, 0, 1)
@@ -1571,9 +1689,15 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, 1.15) + maxf(0, -loc.y) * .07, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))
 	var fl := sin(t * 7) * .06 * (1 + go)
 	b("cape1", cape.x * .75 + fl, 0, cape.z, 1); b("cape2", cape.x * .55 + sin(t * 7 - 1) * .10 * (1 + go), 0, cape.z * .7 + sin(t * 4) * .03, 1)
-	var wag := sin(t * (2.2 + 5.0 * minf(go, 1.0)))
+	tail_go = lerpf(tail_go, minf(go, 1.0), minf(1, dt * 5))
+	wag_ph = fposmod(wag_ph + dt * (2.2 + 5.0 * tail_go), TAU)      # it swings on from where it is, faster or slower
+	calm_t = 0.0 if cast_t > 0 or melee_t > 0 or lg != null and lg.hold.has("id") else calm_t + dt
+	var rope = sk.get_node_or_null("TailRig")
+	if rope:
+		rope.goal = 1.0 if calm_t > 20.0 else 0.0      # nothing to fight: a monkey tail goes round the waist
+	var wag := sin(wag_ph)
 	b("mane1", cape.x * .45 + fl * .5, 0, cape.z * .6, 1); b("mane2", cape.x * .55 + sin(t * 6 - 1.4) * .07 * (1 + go), 0, cape.z * .8 + sin(t * 3.1) * .03, 1)
-	b("tail1", cape.x * .35 - .10 * go, wag * .16, cape.z * .3, 1); b("tail2", cape.x * .22 + sin(t * 2.0) * .07, wag * .20 + sin(t * 1.3) * .08, 0, 1); b("tail3", sin(t * 2.0 - .9) * .13, sin(t * (2.2 + 5.0 * minf(go, 1.0)) - .9) * .30, 0, 1)
+	b("tail1", cape.x * .35 - .10 * tail_go, wag * .16, cape.z * .3, 1); b("tail2", cape.x * .22 + sin(t * 2.0) * .07, wag * .20 + sin(t * 1.3) * .08, 0, 1); b("tail3", sin(t * 2.0 - .9) * .13, sin(wag_ph - .9) * .30, 0, 1)
 	flap += dt * (14.0 if fly else 9.0 if air and vel.y > 0 else 2.0)
 	var wo := (.10 + sin(flap) * (.55 if fly else .40)) if fly or air else .55 + sin(flap) * .06
 	if glide > 0 or air and vel.y < 0 and not fly:

@@ -311,6 +311,28 @@ func roofed(p: Vector3) -> bool:
 	return caves.top.size() > 0 and caves.hollow(p.x, p.z) and h(p.x, p.z) > p.y + 2.5
 
 
+## in a hollow, however thin the rock above it
+func covered(p: Vector3) -> bool:
+	return caves.top.size() > 0 and caves.hollow(p.x, p.z) and h(p.x, p.z) > p.y + .2 and caves.dens(p) > .05
+
+
+## how far one can go from p before a wall is nearer than `room`
+func clear_way(p: Vector3, dir: Vector3, dist: float, room := .35) -> float:
+	var s := 0.0
+	var ok := 0.0
+	while s < dist:
+		var d := open(p + dir * s)
+		if d < room:
+			for i in 5:
+				var m := (ok + s) * .5
+				if open(p + dir * m) < room: s = m
+				else: ok = m
+			return ok
+		ok = s
+		s += clampf(d * .5, .10, .8)
+	return dist
+
+
 ## a step from a to b at that height, stopped by any wall too tall to step on
 func stop(a: Vector3, b: Vector3, step := 1.3) -> Vector3:
 	if under(b.x, b.z, b.y) - b.y < step:
@@ -330,14 +352,14 @@ func walk(x: float, z: float, at_y := 1e9) -> float:
 	if slabs.live.size() > 0:
 		y = maxf(y, slabs.top_at(x, z, at_y))
 	if frost(x, z) > .3:
-		var w := pond(x, z)
+		var w := pond(x, z, at_y)
 		if w > y - .05 and (at_y > 1e8 or w < at_y + 1.6):
 			return w + .08
 	return y
 
 
-## how high the water stands, or -99
-func pond(x: float, z: float) -> float:
+## how high the water stands, or -99. Water in a tunnel ends below the rock above it (flow.glsl sees to that)
+func pond(x: float, z: float, _y := 1e9) -> float:
 	return water.level(x, z)
 
 
@@ -345,12 +367,18 @@ func _here(p: Vector3) -> float:   # under a roof if that is where p is
 	return caves.under(p.x, p.z, p.y) if caves.top.size() > 0 and caves.hollow(p.x, p.z) and caves.dens(p + Vector3(0, .7, 0)) > 0 else h(p.x, p.z)
 
 
+## how far the ground here is from where it was in the beginning
+func dug_at(p: Vector3) -> float:
+	var i := clampi(int(p.z + H), 0, N - 1) * N + clampi(int(p.x + H), 0, N - 1)
+	return absf(hs[i] - h0[i])
+
+
 func at(p: Vector3) -> Vector3:
 	return Vector3(p.x, _here(p), p.z)
 
 
 func surf(p: Vector3) -> Vector3:
-	return Vector3(p.x, maxf(_here(p), maxf(pond(p.x, p.z), lava.level(p.x, p.z))), p.z)
+	return Vector3(p.x, maxf(_here(p), maxf(pond(p.x, p.z, p.y), lava.level(p.x, p.z))), p.z)
 
 
 func normal(x: float, z: float, y := 1e9) -> Vector3:

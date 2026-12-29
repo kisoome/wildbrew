@@ -23,6 +23,7 @@ const K := {
 	"moth": {"n": "Dusk Moth", "hp": 4, "sp": 2.4, "dmg": 0, "rad": .25, "h": .1, "m": .2, "xp": 4, "g": 0, "drop": {"mothdust": 1.0}, "weak": [], "res": [], "s": 1.7, "fly": .8, "snd": "", "wild": "drift", "see": 0.0, "catch": 1},
 	"fireflies": {"n": "Fireflies", "hp": 4, "sp": 1.2, "dmg": 0, "rad": .4, "h": .3, "m": .2, "xp": 4, "g": 0, "drop": {"fireflies": 1.0}, "weak": [], "res": [], "s": 1.0, "fly": 1.1, "snd": "", "wild": "drift", "see": 0.0, "catch": 1},
 	"woken": {"n": "Woken Thing", "hp": 95, "sp": 3.6, "dmg": 15, "rad": .7, "h": 1.2, "m": 2.0, "xp": 20, "g": 0, "drop": {"splinter": .75, "heartwood": .5}, "weak": ["fire", "metal"], "res": ["nature"], "s": 1.0, "snd": "treefall"},
+	"trader": {"n": "Merchant", "hp": 380, "sp": 3.6, "dmg": 0, "rad": .45, "h": .85, "m": 1.4, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "snd": "hurt", "mdl": "folk"},
 	"wizard": {"n": "Villager", "hp": 380, "sp": 4.4, "dmg": 13, "rad": .42, "h": .85, "m": 1.3, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "rng": 19.0, "el": "arcane", "snd": "hurt"},
 	# ---- the new places have their own trouble (moves live in beast.gd)
 	"grub": {"n": "Snaggler", "hp": 66, "sp": 5.0, "dmg": 11, "rad": .42, "h": .7, "m": 1.0, "xp": 16, "g": 8, "drop": {"rumblestone": .3, "bloodberry": .35, "tusk": .2}, "weak": ["light", "storm"], "res": ["earth"], "s": 1.2, "rng": 2.2, "snd": "growl", "x": 1},
@@ -140,7 +141,7 @@ var hit_k := 0.0
 
 
 static func make(k: String):
-	return load("res://scripts/%s.gd" % ("beast" if K.has(k) and K[k].has("x") else "creature")).new()
+	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "beast" if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -154,7 +155,7 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 	phase = randf() * TAU
 	hold = Node3D.new()
 	add_child(hold)
-	pop = 0.0 if k != "wizard" and not boss else 1.0
+	pop = 0.0 if not k in G.NPC and not boss else 1.0
 	if k == "woken":
 		_wake_up()
 	elif k == "fireflies":
@@ -167,7 +168,7 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 		hold.add_child(mdl)
 		mdl.scale = Vector3.ONE * sc
 	hp = maxhp
-	if k != "wizard":
+	if not k in G.NPC:
 		_rig(mdl)
 	for m in mats:
 		if tint.a > 0:
@@ -251,6 +252,9 @@ func _wake_up() -> void:
 
 ## charmed: it follows you home and bites your enemies
 func befriend(t_: float) -> void:
+	if kind in G.NPC:      # they have a job already
+		say(["No, thank you.", "I have a family.", "Not today."].pick_random())
+		return
 	tamed(t_, G.net.me)
 	G.net.tell("tame", [nid, t_])
 	G.quest_tick("friend", kind)
@@ -331,7 +335,7 @@ func enemy(c) -> bool:
 		return c.team != 0
 	if c.team == 0:
 		return true
-	return kind != "wizard" and c.kind != "wizard" and c.team != team and G.net.at_war()
+	return not kind in G.NPC and not c.kind in G.NPC and c.team != team and G.net.at_war()
 
 
 ## the closest thing to fight
@@ -433,6 +437,10 @@ func take(n: float, el: String, el2: String, push: Vector3, who: int) -> void:
 	by = who
 	hp -= n
 	flash = 1.0
+	if kind in G.NPC and who != -1 and n > 3:      # one of you did that
+		if scared < t:
+			say(["Ow! What did I do?", "Careful with that!", "Help!", "Not the hat!", "Have you gone mad?"].pick_random(), 2.5)
+		scared = t + 5.0
 	if d.has("wild") and team == 2:
 		scared = t + 7.0
 		if d.wild == "proud":
@@ -514,7 +522,7 @@ func die(n: float, el: String) -> void:
 			G.player.on_kill(ov)
 		if boss:
 			G.main.boss_down(self)
-	if kind == "wizard":
+	if kind in G.NPC:
 		G.main.folk_down(self)
 	elif kind == "woken":
 		var wood: bool = "heartwood" in d.drop
@@ -543,7 +551,7 @@ func die(n: float, el: String) -> void:
 
 ## turned into a chicken
 func poly(dur: float) -> void:
-	if boss or kind in ["chicken", "wizard"]:
+	if boss or kind == "chicken":
 		return
 	put("poly", dur)
 	if G.net.live:
@@ -574,13 +582,14 @@ func _process(dt: float) -> void:
 		_puppet(dt)
 		return
 	t += dt
-	if kind == "wizard":
+	if kind in G.NPC:
 		var far: bool = G.net.gap(global_position) > 150
 		visible = not far
 		if far:
 			return
 		hp = minf(maxhp, hp + dt * 7)
-		_mark()
+		if kind == "wizard":
+			_mark()
 	flash = maxf(0, flash - dt * 7)
 	mp("flash", Color(1, 1, 1, flash * .8))
 	mp("frozen", 1.0 if has("frozen") else (.35 if has("chill") else 0.0))
@@ -619,13 +628,13 @@ func _process(dt: float) -> void:
 	var fly: float = 0.0 if poly_ else d.get("fly", 0.0)
 	if d.get("wild", "") == "bird":
 		fly = perch
-	if kind == "fish" and gnd < -.9:
+	if kind == "fish" and not poly_ and not has("float") and not has("bubble") and not has("frozen"):
 		_swim(dt)
 		return
 	if not poly_ and _own(dt, mv, stuck):
 		return
-	var f: Vector3 = G.magic.force(global_position + Vector3(0, .5, 0), team != 1 or own_ != 0 and own_ != G.net.me, team != 3 and not G.net.pals.has(own_) or team == 0) if G.fields.size() > 0 else Vector3.ZERO
-	if f != Vector3.ZERO and not ghost and team != 1:
+	var f: Vector3 = G.magic.force(global_position + Vector3(0, .5, 0), G.prey(self) or own_ != 0 and own_ != G.net.me, team != 3 and not G.net.pals.has(own_) or team == 0) if G.fields.size() > 0 else Vector3.ZERO
+	if f != Vector3.ZERO and not ghost and G.prey(self):
 		vel += f * dt * (.25 if boss else clampf(1.6 / d.m, .3, 1.6))
 		if f.y > 14:
 			air = true
@@ -675,7 +684,7 @@ func _process(dt: float) -> void:
 	if G.terrain.slabs.live.size() > 0 and fly == 0:
 		np += G.terrain.slabs.drift(np) * Vector3(1, 0, 1) * dt
 	gnd = G.terrain.walk(np.x, np.z, np.y)
-	var wat: float = G.terrain.pond(np.x, np.z)
+	var wat: float = G.terrain.pond(np.x, np.z, np.y)
 	if gnd < wat - .4 and fly == 0:   # they float, and go where it goes
 		gnd = wat - .4
 		if not ghost and not boss:
@@ -771,7 +780,7 @@ func _find() -> void:
 				tgt = pl
 				bd = pl.global_position.distance_to(global_position)
 		for c in G.creatures:
-			if c.team in [1, 3] and c.kind != "player" and not c.dead and c.global_position.distance_to(global_position) < bd * .8:
+			if c.team in [1, 3] and not c.kind in ["player", "trader"] and not c.dead and c.global_position.distance_to(global_position) < bd * .8:
 				tgt = c
 				bd = c.global_position.distance_to(global_position)
 		if has("charm"):
@@ -886,6 +895,18 @@ func _wild_ai(dt: float, sp: float) -> void:
 				want = Vector3(cos(a), 0, sin(a)) * sp * .14
 
 
+var wag_p := 0.0     # where a tail is in its swing
+var wag_t := 0.0
+var gasp := 0.0      # how long a fish has been out of the water
+
+
+## swings on from where it is, at whatever pace
+func _wag(pace: float) -> float:
+	wag_p = fposmod(wag_p + clampf(t - wag_t, 0.0, .1) * pace, TAU)
+	wag_t = t
+	return wag_p
+
+
 func _swim(dt: float) -> void:
 	var pl: Vector3 = G.net.near_folk(global_position).global_position
 	var away := global_position - pl
@@ -897,18 +918,32 @@ func _swim(dt: float) -> void:
 	if scared > t:
 		v = away.normalized() * d.sp * 2.4
 	var q = global_position + v.normalized() * 2.0
-	if G.terrain.h(q.x, q.z) > -1.1:
+	var wat: float = G.terrain.pond(global_position.x, global_position.z, global_position.y)
+	var gnd: float = G.terrain.under(global_position.x, global_position.z, global_position.y)
+	if wat < gnd + .25:      # left high and dry: it flops about until water comes, or it does not
+		gasp += dt
+		vel.x = lerpf(vel.x, 0.0, minf(1, dt * 3))
+		vel.z = lerpf(vel.z, 0.0, minf(1, dt * 3))
+		vel.y -= 18 * dt
+		if global_position.y <= gnd + .12 and vel.y < 0:
+			global_position.y = gnd + .12
+			vel = Vector3(randf_range(-1.2, 1.2), randf_range(1.6, 3.2), randf_range(-1.2, 1.2))
+		if gasp > 9.0 and hp > 0 and not ghost:
+			die(1.0, "")
+		return
+	gasp = 0.0
+	if G.terrain.pond(q.x, q.z) < G.terrain.h(q.x, q.z) + 1.1:
 		phase += 1.3
 		v = Vector3.ZERO
 	vel = vel.lerp(v, minf(1, dt * 3))
 	if air:
 		vel.y -= 16 * dt
-		if global_position.y < -.3 and vel.y < 0:
+		if global_position.y < wat - .3 and vel.y < 0:
 			air = false
 			G.fx.burst(global_position, "water", 14, 5, .25, .6)
 			Sfx.at("splash", global_position, -10, 1.6)
 	else:
-		vel.y = (-.38 - global_position.y) * 4.0
+		vel.y = (maxf(wat - .38, gnd + .1) - global_position.y) * 4.0
 		if randf() < dt * .06:
 			air = true
 			vel.y = 6.0
@@ -918,8 +953,8 @@ func _swim(dt: float) -> void:
 	if Vector2(vel.x, vel.z).length() > .3:
 		rotation.y = lerp_angle(rotation.y, atan2(vel.x, vel.z), minf(1, dt * 5))
 	mdl.rotation.x = -clampf(vel.y * .2, -.9, .9) if air else 0.0
-	b("tail", 0, sin(t * (8 + vel.length() * 3)) * .6, 0)
-	b("body", 0, sin(t * (8 + vel.length() * 3) + 1.5) * .14, 0)
+	b("tail", 0, sin(_wag(8 + vel.length() * 3)) * .6, 0)
+	b("body", 0, sin(wag_p + 1.5) * .14, 0)
 	if hp < maxhp: _bar()
 
 
@@ -945,6 +980,10 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 			want = (global_position - close).normalized() * 5.0
 			if randf() < dt * 1.5:
 				Sfx.at("cluck", global_position, -6)
+		return
+	if kind == "wizard" and scared > t:
+		tgt = null
+		_run_off()
 		return
 	var mine: bool = G.life.partner == self and G.ui.open == "talk"
 	if kind == "wizard" and (mine or chat_t > t):   # it is rude to run off mid-sentence
@@ -1133,6 +1172,11 @@ func _duel(dm: float) -> void:
 
 
 ## off duty: potter about, look at people, comment on the weather
+func _run_off() -> void:
+	var w = (global_position - G.net.near_folk(global_position).global_position) * Vector3(1, 0, 1)
+	want = w.normalized().rotated(Vector3.UP, sin(t * 1.7 + phase) * .6) * d.sp * 1.5
+
+
 func _stroll(sp: float) -> void:
 	var pr = G.net.near_folk(global_position)
 	var pl: Vector3 = pr.global_position
@@ -1299,7 +1343,7 @@ func _feel(dt: float) -> void:
 	dt = minf(dt, .05)
 	pop = minf(1.0, pop + dt * 2.6)
 	var heft := 1.0 / clampf(sqrt(float(d.m)), .8, 5.0)
-	if kind == "wizard":
+	if kind in G.NPC:
 		heft *= .6
 	var turn := wrapf(rotation.y - ry0, -PI, PI) / maxf(dt, .001)
 	ry0 = rotation.y
@@ -1418,8 +1462,8 @@ func _puppet(dt: float) -> void:
 	pose_v = lerpf(pose_v, sp, minf(1, dt * 8))
 	if kind == "fish":
 		mdl.rotation.x = -clampf(vel.y * .2, -.9, .9) if air else 0.0
-		b("tail", 0, sin(t * (8 + sp * 3)) * .6, 0)
-		b("body", 0, sin(t * (8 + sp * 3) + 1.5) * .14, 0)
+		b("tail", 0, sin(_wag(8 + sp * 3)) * .6, 0)
+		b("body", 0, sin(wag_p + 1.5) * .14, 0)
 	elif not has("frozen") and not has("gold") and not has("shock") or has("dance"):
 		_anim(dt, pose_v)
 	_looks(dt)

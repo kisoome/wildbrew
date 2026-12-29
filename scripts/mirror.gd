@@ -1,21 +1,21 @@
 extends "res://scripts/pages.gd"
 ## The mirror: who you are, down to the colour of your laces.
 const KIN := preload("res://scripts/kin.gd")
-const TABS := ["Kind", "Hair", "Face", "Clothes", "Extras", "Body", "Outfits"]
-const FACE := [["Eyes", "eyes"], ["Brows", "brows"], ["Mouth", "mouth"], ["Beard", "beard"], ["Marks", "marks"], ["Glasses and masks", "mask"]]
+const TABS := ["Kind", "Hair", "Face", "Clothes", "Armor", "Extras", "Body", "Outfits"]
+const FACE := [["Eyes", "eyes"], ["One eye shut", "wink"], ["Brows", "brows"], ["Mouth", "mouth"], ["Beard", "beard"], ["Marks", "marks"], ["Glasses and masks", "mask"]]
 const WEAR := [["Hat", "hat"], ["Top", "top"], ["Trousers", "pants"], ["Belt", "belt"], ["Shoes", "shoes"], ["Hands", "gloves"], ["Cape", "cape"], ["Neck", "neck"], ["On your back", "back"]]
 const MORE_ := [["Ears", "ears"], ["Horns", "horns"], ["Tail", "tail"], ["Wings", "wings"], ["In your hand", "held"]]
-const PAGES := {"Hair": [["Hair", "hair"]], "Face": FACE, "Clothes": WEAR, "Extras": MORE_}
+const PAGES := {"Hair": [["Hair", "hair"]], "Face": FACE, "Clothes": WEAR, "Armor": [["Chest", "armour"], ["Hips", "guard"]], "Extras": MORE_}
 ## what the little pictures look at: middle, how much is seen, turned how far
 const VIEW := {"hair": [Vector3(0, .95, 0), .70, .45], "hat": [Vector3(0, 1.06, 0), .92, .45], "ears": [Vector3(0, .98, 0), .74, .35], "horns": [Vector3(0, 1.06, 0), .78, .35],
-	"eyes": [Vector3(.0, .925, 0), .30, .18], "brows": [Vector3(0, .955, 0), .32, .18], "mouth": [Vector3(0, .85, 0), .24, .10], "beard": [Vector3(0, .82, 0), .46, .35], "marks": [Vector3(0, .925, 0), .40, .30], "mask": [Vector3(0, .94, 0), .48, .40],
+	"eyes": [Vector3(.0, .925, 0), .30, .18], "wink": [Vector3(.0, .925, 0), .30, .0], "armour": [Vector3(0, .60, 0), .66, .35], "guard": [Vector3(0, .42, 0), .50, .40], "brows": [Vector3(0, .955, 0), .32, .18], "mouth": [Vector3(0, .85, 0), .24, .10], "beard": [Vector3(0, .82, 0), .46, .35], "marks": [Vector3(0, .925, 0), .40, .30], "mask": [Vector3(0, .94, 0), .48, .40],
 	"top": [Vector3(0, .53, 0), .74, .30], "pants": [Vector3(0, .27, 0), .56, .35], "belt": [Vector3(0, .43, 0), .42, .30], "shoes": [Vector3(0, .115, 0), .32, .60], "gloves": [Vector3(.285, .48, 0), .30, .45], "neck": [Vector3(0, .72, 0), .40, .25],
 	"cape": [Vector3(0, .50, 0), .95, PI + .5], "back": [Vector3(0, .58, 0), .98, PI + .4], "tail": [Vector3(0, .42, 0), .95, PI + .75], "wings": [Vector3(0, .66, 0), 1.25, PI + .3],
 	"kind": [Vector3(0, .84, 0), .84, .35], "all": [Vector3(0, .60, 0), 1.42, .35]}
 ## where the big figure is looked at: height, how near, turned how far
-const FOCUS := {"top": [.75, 2.4, .3], "pants": [.42, 2.2, .3], "belt": [.62, 1.8, .3], "shoes": [.24, 1.7, .5], "gloves": [.72, 2.4, .3], "neck": [.92, 1.8, .3], "cape": [.80, 3.0, PI + .4], "back": [.80, 3.0, PI + .4], "tail": [.62, 3.0, PI + .6], "wings": [.85, 3.4, PI + .3], "horns": [1.18, 2.1, .3], "hat": [1.18, 2.2, .3], "ears": [1.10, 2.0, .3]}
+const FOCUS := {"armour": [.78, 2.3, .3], "guard": [.52, 2.0, .3], "top": [.75, 2.4, .3], "pants": [.42, 2.2, .3], "belt": [.62, 1.8, .3], "shoes": [.24, 1.7, .5], "gloves": [.72, 2.4, .3], "neck": [.92, 1.8, .3], "cape": [.80, 3.0, PI + .4], "back": [.80, 3.0, PI + .4], "tail": [.62, 3.0, PI + .6], "wings": [.85, 3.4, PI + .3], "horns": [1.18, 2.1, .3], "hat": [1.18, 2.2, .3], "ears": [1.10, 2.0, .3]}
 const TILE := 104.0
-const CN := {"hairc": "Hair", "hairc2": "Second hair colour", "eye": "Eyes", "eye2": "Right eye", "browc": "Brows and beard", "markc": "Marks", "maskc": "Mask", "hornc": "Horns, fins and spikes", "wingc": "Wings", "wingc2": "Wing edges"}
+const CN := {"hairc": "Hair", "hairc2": "Second hair colour", "eye": "Eyes", "eye2": "Right eye", "browc": "Brows and beard", "markc": "Marks", "maskc": "Mask", "hornc": "Horns, fins and spikes", "tailc": "Tail fur", "wingc": "Wings", "wingc2": "Wing edges"}
 var tab := 0
 var opts: VBoxContainer
 var opts_sc: ScrollContainer
@@ -116,9 +116,7 @@ func _style() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(gap)
-	var ok_ := btn("  That's me  ", func():
-		if G.main.playing: close()
-		else: show_panel("title"), 18)
+	var ok_ := btn("  That's me  ", leave, 18)
 	ok_.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 14, 9))
 	bh.add_child(ok_)
 	rv.add_child(bh)
@@ -207,6 +205,11 @@ func _below() -> void:
 				for c in LOOK.SLOT[slot][2]:
 					if _shows(slot, c, l):
 						_shade(CN.get(c, "Colour" if not c.ends_with("2") else "Second colour"), c)
+				var S: Array = LOOK.SIDED.get(slot, [[], ""])
+				if l[slot] in S[0]:
+					var b := btn("Put it on the other side", func(): _set_look(S[1], 1 - int(LOOK.full(G.look)[S[1]] != 0)), 16)
+					b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+					under.add_child(b)
 
 
 func _grid(gap := 5) -> HFlowContainer:
@@ -336,8 +339,18 @@ func _shoot(t: Dictionary, i := 0) -> void:
 	w.position = t.at
 	t.who = w
 	t.cam.position = t.at + c * BIG + Vector3(0, 0, sz * BIG * .5 / tan(deg_to_rad(9)))
-	t.vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	t.pic.texture = t.vp.get_texture()
+	_click(t)
+
+
+## the picture is taken once everything has found its place, two frames on. Until then the old one stays up
+func _click(t: Dictionary) -> void:
+	t["n"] = t.get("n", 0) + 1
+	var n: int = t.n
+	for i in 2:
+		await get_tree().process_frame
+	if n == t.n and is_instance_valid(t.vp):
+		t.vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		t.pic.texture = t.vp.get_texture()
 
 
 ## a plain figure in your colours, with one thing on
@@ -347,10 +360,14 @@ func _plain(slot: String, i: int) -> Dictionary:
 	for k in ["skin", "eye", "eye2", "browc"] + (LOOK.SLOT[slot][2] if slot != "" else []):
 		if me.has(k):
 			l[k] = me[k]
+	for q in LOOK.SIDED:
+		l[LOOK.SIDED[q][1]] = me[LOOK.SIDED[q][1]]
 	if slot in ["gloves", "neck"]:
 		l.top = 14 if slot == "gloves" else 8
 	if slot == "brows" or slot == "beard":
 		l.browc = LOOK.colour(me, "browc")
+	if slot == "tail":
+		l.tailc = LOOK.colour(me, "tailc")
 	if slot == "mouth":
 		l.beard = 0
 	l[slot] = i
@@ -359,7 +376,7 @@ func _plain(slot: String, i: int) -> Dictionary:
 
 func _t_parts(slot: String) -> void:
 	var l: Dictionary = LOOK.full(G.look)
-	if l.race == 3 and slot in ["eyes", "brows", "mouth", "beard", "marks"]:
+	if l.race == 3 and slot in ["eyes", "wink", "brows", "mouth", "beard", "marks"]:
 		opts.add_child(_say("Skeletons have no face to put this on. It will be there again if you pick another kind."))
 		return
 	var f := _grid()
@@ -415,6 +432,8 @@ func _shows(slot: String, c: String, l: Dictionary) -> bool:
 		return true
 	if slot == "beard":
 		return false
+	if c == "tailc":
+		return LOOK._surfaces("back").s.has("tail%dh" % LOOK.worn(l, "tail"))
 	var n: String = slot + str(LOOK.worn(l, slot)) + ("b" if c.ends_with("2") else "")
 	return LOOK._surfaces(LOOK.SLOT[slot][0]).s.has(n)
 
@@ -450,7 +469,7 @@ func _shade(title: String, key: String) -> void:
 	cp.popup_closed.connect(func():
 		if mixing:
 			mixing = false
-			_restyle())
+			_restyle.call_deferred())      # (it is thrown away with its row: let it finish closing first)
 	f.add_child(cp)
 	for c in LOOK.MORE.get("eye" if key == "eye2" else "hairc" if key in ["browc", "hairc2"] else key, LOOK.MORE[""]):
 		var b := btn("", _tint.bind(key, c))

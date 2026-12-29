@@ -35,6 +35,7 @@ const SELLER := {
 	"hush": ["Hush", "The Night Stall", {"skin": 7, "hair": 0, "hairc": 8, "robe": 6, "cape": 10, "scarf": 6, "hat": 2, "hatc": 6, "eye": 6}, "shadow", ["You are awake. Good. So is everything else.", "I buy what you do not need. I sell what you should not have.", "Do not look at the rug for too long. It gets shy."]],
 }
 var sellers := {}        # id -> its people, beasts and carts
+var men := {}            # id -> the merchant in person, Mogwort ("mog") too. Not in here: dead
 var whale: Node3D
 var whale_b := {}
 var flocks := []
@@ -56,6 +57,13 @@ func begin() -> void:
 	gate_goal = 0.0
 	gate_k = 0.0
 	_show_lights()
+	men.clear()
+	for id in sellers:
+		sellers[id].cart = 160.0
+	G.world.stand = G.world.stand0
+	if not G.net.client:
+		for id in ["mog"] + sellers.keys():
+			hire(id)
 
 
 func count() -> int:
@@ -322,11 +330,9 @@ func _thing(m: String, s: float) -> Node3D:
 
 func _company() -> void:
 	for id in SELLER:
-		var m: Node3D = G.model("folk")
-		load("res://scripts/look.gd").apply(m, SELLER[id][2])
+		var m := Node3D.new()      # only where they ought to be: the person is a trader.gd, and may be somewhere else entirely
 		add_child(m)
-		m.scale = Vector3.ONE * 1.12
-		var e := {"id": id, "fig": m, "fb": _bones(m), "bits": [], "t": -1.0, "go": 0.0, "was": Vector3.ZERO, "on": true, "down": true}
+		var e := {"id": id, "fig": m, "wk": 0.0, "cart": 160.0, "bits": [], "t": -1.0, "go": 0.0, "was": Vector3.ZERO, "on": true, "down": true}
 		sellers[id] = e
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color("ffc070") if id != "hush" else Color("b08aff")
@@ -506,7 +512,7 @@ func _walkers(dt: float) -> void:
 			if near:
 				_face(e, P, e.fig.rotation.y, dt)
 		e.lamp.global_position = e.fig.global_position + Vector3(0, 2.4, 0)
-		_stride(e.fb, wk, 6.0)
+		e.wk = wk
 		_plod(e.pull, e.go, 4.2 if id == "joss" else 2.4)
 
 
@@ -555,7 +561,6 @@ func _flyer(dt: float) -> void:
 		s = G.terrain.at(b.global_position + Vector3(2.7, 0, .8))
 	e.fig.global_position = s
 	_face(e, P, 1.2, dt)
-	_stride(e.fb, 0.0, 5.0)
 	e.lamp.global_position = b.global_position + Vector3(0, 4.2, 0)
 
 
@@ -580,20 +585,77 @@ func _hush(dt: float) -> void:
 	e.fig.global_position = G.terrain.at(p + Vector3(0, 0, -1.5)) + Vector3(0, .12 + sin(G.now * 1.3) * .08, 0)
 	e.lamp.global_position = p + Vector3(-1.6, 1.8, -.8)
 	_face(e, G.player.global_position, 0.0, dt)
-	_stride(e.fb, 0.0, 5.0)
 
 
 ## whoever is selling within reach
 func seller(p: Vector3):
 	for id in sellers:
 		var e: Dictionary = sellers[id]
-		if e.fig.visible and e.down and e.fig.global_position.distance_to(p) < 4.2:
+		if here(id) and e.fig.visible and e.down and men[id].global_position.distance_to(p) < 4.2:
 			return id
 	return null
 
 
+func here(id: String) -> bool:
+	return men.has(id) and is_instance_valid(men[id]) and not men[id].dead and men[id].visible
+
+
 func where(id: String) -> Vector3:
+	return men[id].global_position if men.has(id) and is_instance_valid(men[id]) else sellers[id].fig.global_position if sellers.has(id) else G.world.stand.p
+
+
+## a merchant steps into the world
+func hire(id: String) -> void:
+	var c: Node3D = G.main.spawn("trader", _post(id), {"team": 1})
+	c.dress(id)
+	men[id] = c
+
+
+## behind the table, or wherever the timetable says
+func _post(id: String) -> Vector3:
+	if id == "mog":
+		var s: Dictionary = G.world.stand
+		return G.terrain.at(s.p + Basis(Vector3.UP, s.ry) * Vector3(0, 0, -1.05))
 	return sellers[id].fig.global_position
+
+
+func _people() -> void:
+	for id in men.keys():
+		if not is_instance_valid(men[id]) or men[id].dead:
+			men.erase(id)
+	var P: Vector3 = G.player.global_position
+	if men.has("mog"):
+		var at_ := _post("mog")
+		var d: Vector3 = P - at_
+		men.mog.due(at_, atan2(d.x, d.z) if d.length() < 9 else G.world.stand.ry, true, false, 0.0)
+	for id in sellers:
+		var e: Dictionary = sellers[id]
+		if men.has(id):
+			men[id].due(e.fig.global_position, e.fig.rotation.y, e.fig.visible or id != "hush", id == "pomme" and not e.down, e.wk)
+			if e.cart <= 0 and id in ["joss", "pomme"]:
+				e.bits[-1].visible = false
+		else:      # nobody to lead the camel
+			e.lamp.visible = false
+			for n in e.bits:
+				n.visible = false
+
+
+## the wagon and the balloon can be hit, too
+func knock_cart(p: Vector3, r: float, dmg: float) -> void:
+	for id in ["joss", "pomme"]:
+		var e: Dictionary = sellers[id]
+		var n: Node3D = e.bits[-1]
+		if not n.visible or e.cart <= 0 or id == "pomme" and not e.down:
+			continue
+		if (n.global_position + Vector3(0, 1.4, 0)).distance_to(p) < r + 2.0:
+			e.cart -= dmg
+			if e.cart <= 0:
+				n.visible = false
+				var c: Vector3 = n.global_position + Vector3(0, 1, 0)
+				G.world.scatter("p_beam", c, 14, 6.0, (c - p).normalized() * 5.0, 1.4)
+				G.world.scatter("p_twall", c + Vector3(0, 1, 0), 4, 5.0, (c - p).normalized() * 5.0, .8, Color(.9, .5, 1.1) if id == "joss" else Color(1.1, .7, .4))
+				G.fx.dust(c, 2.6)
+				Sfx.at("rubble", c, 3, 1.2)
 
 
 # ------------------------------------------------------------ the sky has people in it too
@@ -665,6 +727,7 @@ func _process(dt: float) -> void:
 	_walkers(dt)
 	_flyer(dt)
 	_hush(dt)
+	_people()
 	_sky_life(dt)
 	gate_k = move_toward(gate_k, gate_goal, dt * .45)
 	gate.visible = gate_k > .01

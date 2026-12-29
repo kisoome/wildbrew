@@ -148,54 +148,6 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 
 
 # ------------------------------------------------------------ a handful of lightning, and a run-up
-func _sparrow(_from: Vector3, _aim: Vector3) -> void:
-	_mood(Color(.10, .16, .34), .6, 1.6)
-	_tone(Color(.55, .66, 1.1), .6, 1.4)
-	var t := 0.0
-	var tk := 0.0
-	while t < .7:
-		await frame()
-		_hum("birds", "birds", 1, .9 + t * .35)
-		var dt := mine()
-		t += dt; tk -= dt
-		own.cast_k = "clutch"
-		own.cast_n = .56
-		own.cast_t = .35
-		if tk <= 0:
-			tk = .045
-			var h: Vector3 = own.hand_at.global_position if own.hand_at else own.hand()
-			for i in 3:
-				G.fx.arc(G.fx.fork(h, h + G.rv().normalized() * randf_range(1.2, 3.8), 4, .22), .065, BOLT, .15, 0.0, .1)
-			G.fx.arc(G.fx.fork(h, ground(h + G.disc(3.6)), 4, .22), .08, BOLT, .16, 0.0, .1)
-			G.fx.light(h, Color("a8c8ff"), 12, 6, .1)
-			_shake(.08)
-	var d: Vector3 = (own.aim_pos() - own.mid()).normalized()
-	var from: Vector3 = own.mid()
-	_snd("storm", 4, 1.4)
-	_ink(from, [[2, Color(.02, .04, .14), Color(.75, .90, 1), .08]])
-	_flash(Color(.8, .9, 1), .25)
-	own.cast_k = "thrust"
-	own.cast_n = .56
-	own.cast_t = .5
-	own.dash(d, S("storm", 420, .8, ["chain", "pierce"]), 1.0)
-	var last := from
-	for i in 10:
-		await G.wait(.034)
-		var q: Vector3 = own.mid()
-		G.fx.bolt(last, q, "storm", .22, .35, 3, .2)
-		G.fx.bolt(q, ground(q + G.disc(4)), "storm", .10, .2, 2, .2)
-		ter.daub(q, 1.6, 0, 1.0)
-		ter.crater(ground(q), 1.4, .35)
-		last = q
-	var e := last + d * 1.5
-	G.fx.boom(e, 6, "storm", "light")
-	G.fx.ring(e, 15, "storm", .6, .2)
-	_shake(.7)
-	for i in 6:
-		_root(ground(e), i * TAU / 6, 6, 4.5, .07)
-	wor.hurt(e, 6, 300, "storm", d * 12)
-
-
 # ------------------------------------------------------------ one punch, seriously
 func _punch(_from: Vector3, _aim: Vector3) -> void:
 	if not _keep_hold("punch"):

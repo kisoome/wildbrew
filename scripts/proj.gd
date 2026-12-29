@@ -29,7 +29,7 @@ var t := 0.0
 
 func _process(dt: float) -> void:
 	if not foe and hang < .5 and G.main.stopped():   # thrown in stopped time: it leaves your hand, slows, and waits
-		var near = mag.nearest(global_position, 3.4)
+		var near = mag.mark(global_position, 3.4)
 		hang = 1.0 if near != null else hang + dt
 		dt *= clampf(1.0 - hang * 2.0, .0, 1.0)
 	else:
@@ -44,6 +44,8 @@ func _process(dt: float) -> void:
 	if homing > 0:
 		if not is_instance_valid(target) or target.dead:
 			target = mag.nearest(global_position, 26.0, 1 if foe else 0)
+			if target == null and not foe and not s.has("npc"):
+				target = mag.mark(global_position, 7.0)
 		if target:
 			var want: Vector3 = (target.mid() - global_position).normalized() * vel.length()
 			vel = vel.lerp(want, minf(1, homing * dt)).normalized() * vel.length()
@@ -73,7 +75,7 @@ func _process(dt: float) -> void:
 				return
 	else:
 		for c in mag.crowd():
-			if c.team != 1 and not c.dead and not hits.has(c) and not (s.has("npc") and c.team != 0):
+			if G.prey(c) and not c.dead and not hits.has(c) and not (s.has("npc") and c.team != 0):
 				var q := Geometry3D.get_closest_point_to_segment(c.mid(), from, to)
 				if q.distance_to(c.mid()) < size * (2.2 if cut else 1.0) + c.rad + .1:
 					hits.append(c)

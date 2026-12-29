@@ -38,6 +38,26 @@ func go(c, M, what: String) -> void:
 			L.append(["wolf form", q, "wolf"])
 			q = LOOK.IDEAS["Orange-gi fighter"].duplicate()
 			L.append(["golden", q, "golden"])
+		elif w == "worn":      # armour over every kind of top; "from=8" for the second half
+			var A := {"hair": 29, "guard": 1, "belt": 0, "shoes": 0, "pants": 7}
+			var ts: Array = LOOK.TOPS.keys()
+			for i in range(int(C.opt("from", "0")), mini(ts.size(), int(C.opt("from", "0")) + 10)):
+				L.append(["%s %d" % [LOOK.TOPS[ts[i]], 1 + i % 3], base.merged(A.merged({"top": ts[i], "topc": "2a4ab0", "armour": 1 + i % 3, "guard": 1 + i % 2}, true), true), ""])
+			back = C.opt("back") != ""
+		elif w == "who":
+			for q in ["One-eyed swordsman", "Masked ninja", "Proud prince", "Bald general", "Ringed-eye wanderer"]:
+				L.append([q, LOOK.full(LOOK.IDEAS[q].merged({"v": 2})), ""])
+			L.append(["ninja, other side", LOOK.full(LOOK.IDEAS["Masked ninja"].merged({"v": 2, "hatside": 1})), ""])
+			L.append(["underwear", base.merged({"pants": 11, "top": 14, "shoes": 5, "hair": 29}, true), ""])
+			L.append(["prince, no shoulders, gold", LOOK.full(LOOK.IDEAS["Proud prince"].merged({"v": 2, "armour": 2, "guard": 0, "tailc": "b8283a"}, true)), "golden"])
+			L.append(["red fox tail", base.merged({"tail": 5, "tailc": "b8283a", "hair": 29}, true), ""])
+			back = C.opt("back") != ""
+			near = C.opt("near") != ""
+		elif w == "sides":
+			near = true
+			for q in [["marks", 3], ["marks", 17], ["marks", 14], ["mask", 5], ["mask", 9], ["mask", 7], ["mask", 13], ["hat", 23], ["hat", 10]]:
+				for k in 2:
+					L.append(["%s %d side %d" % [q[0], q[1], k], base.merged({"hair": 8 if q[0] == "hat" else 29, q[0]: q[1], LOOK.SIDED[q[0]][1]: k, "wink": 1 + k if q[0] == "marks" else 0}, true), ""])
 		elif w == "boots":
 			for t in [0, 3, 4, 6]:
 				for p in [7, 1, 8, 9, 6, 0]:

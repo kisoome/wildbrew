@@ -170,8 +170,8 @@ func _draw_compass() -> void:
 		return
 	for id in G.main.saga.sellers:
 		var e: Dictionary = G.main.saga.sellers[id]
-		if e.fig.visible and e.down and e.fig.global_position.distance_to(P) < 130:
-			_mark_on(e.fig.global_position, Color("8affb0"))
+		if G.main.saga.here(id) and e.fig.visible and e.down and e.fig.global_position.distance_to(P) < 130:
+			_mark_on(G.main.saga.where(id), Color("8affb0"))
 	for id in G.life.folk:
 		var c = G.life.folk[id]
 		if is_instance_valid(c) and G.life.ready(id) and c.global_position.distance_to(P) < 160:

@@ -45,7 +45,7 @@ func _hand_of(s := "R") -> Vector3:
 
 
 func _hot():
-	return mag.nearest(own.aim_pos(), 4.0) if ghost else G.main.hot
+	return mag.mark(own.aim_pos(), 4.0) if ghost else G.main.hot
 
 
 func _near_me() -> bool:

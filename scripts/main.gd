@@ -494,7 +494,7 @@ func _purge0(p: Vector3) -> void:
 func spawn(k: String, p: Vector3, o := {}) -> Node3D:
 	var c = load("res://scripts/creature.gd").make(k)
 	c.team = o.get("team", 0)
-	c.own_ = G.net.me if c.team == 1 and k != "wizard" else 0
+	c.own_ = G.net.me if c.team == 1 and not k in G.NPC else 0
 	c.elite = o.get("elite", false)
 	c.boss = o.get("boss", false)
 	c.guard = o.get("guard", null)
@@ -796,7 +796,7 @@ func offers() -> Array:
 # ------------------------------------------------------------ using things
 func _near_use() -> Array:
 	var p: Vector3 = G.player.global_position
-	if G.world.merchant.global_position.distance_to(p) < 4.2:
+	if saga.here("mog") and saga.where("mog").distance_to(p) < 4.2:
 		return ["shop", null, "E   Trade with Mogwort"]
 	if G.world.cauldron.global_position.distance_to(p) < 3.4:
 		return ["cauldron", null, "E   Brew"]
@@ -1128,7 +1128,7 @@ func _slow() -> void:
 	var wet := 0
 	for i in 8:
 		var q := p + Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * 24.0
-		if G.terrain.h(q.x, q.z) < -.3:
+		if G.terrain.pond(q.x, q.z) > G.terrain.h(q.x, q.z) + .3:
 			wet += 1
 	var shore := clampf(wet / 3.0, 0, 1) * clampf(1.0 - (p.y - 6.0) / 25.0, 0, 1)
 	var high := clampf((p.y - 70.0) / 50.0, 0, 1)

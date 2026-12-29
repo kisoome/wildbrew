@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 10
+const VER := 11
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
@@ -449,9 +449,12 @@ func shades(a) -> Array:
 			continue
 		var tm: int = c.team
 		if c.kind == "player" or tm in [1, 3]:
-			if not G.rules.ff or c.kind != "player" and c.own_ in [0, a.id]:
+			if c.kind in G.NPC:
+				tm = 1
+			elif not G.rules.ff or c.kind != "player" and c.own_ in [0, a.id]:
 				continue
-			tm = 3
+			else:
+				tm = 3
 		var s = sh_d.get(c)
 		if s == null:
 			s = load("res://scripts/shade.gd").new()
@@ -600,7 +603,7 @@ func _mend_land() -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
 func _me(a: Array) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if live and pals.has(id) and a.size() >= 21:
+	if live and pals.has(id) and a.size() >= 22:
 		pals[id].node.take(a)
 		if client:
 			if id == 1 and absf(wrapf(float(a[19]) - G.day_t, -.5, .5)) > .0015:
@@ -625,7 +628,7 @@ func _send_me() -> void:
 	var chat := 0
 	if client and G.ui.open == "talk" and G.life.partner != null and is_instance_valid(G.life.partner):
 		chat = G.life.partner.nid
-	var word := [p.global_position, p.vel, p.yaw, p.pitch, p.aim, p.hp, G.max_hp(), int(p.dead) + int(p.air) * 2 + int(G.ui.open != "") * 4 + int(p.ghost_t > .22) * 8 + int(G.ui.typing) * 16, beam, G.main.legends.hold.get("id", ""), on.call(p.states, G.now), on.call(p.buffs, G.now), on.call(p.sides, G.now), on.call(p.st, p.t), p.size, p.qs, p.glide, p.shield, G.power(), G.day_t, chat]
+	var word := [p.global_position, p.vel, p.yaw, p.pitch, p.aim, p.hp, G.max_hp(), int(p.dead) + int(p.air) * 2 + int(G.ui.open != "") * 4 + int(p.ghost_t > .22) * 8 + int(G.ui.typing) * 16 + int(p.wall_on) * 32, beam, G.main.legends.hold.get("id", ""), on.call(p.states, G.now), on.call(p.buffs, G.now), on.call(p.sides, G.now), on.call(p.st, p.t), p.size, p.qs, p.glide, p.shield, G.power(), G.day_t, chat, p.wn]
 	for id in pals:
 		_me.rpc_id(id, word)
 
@@ -847,6 +850,9 @@ func _on_born(a: Array) -> void:
 			c.set_meta("id", q.id)
 			c.dress_up(F[3])
 			G.life.folk[q.id] = c
+		elif q.k == "trader":
+			c.dress(q.id)
+			G.main.saga.men[q.id] = c
 		if q.b and client and not q.get("sl", false):
 			G.ui.boss(c)
 		if q.b and client and q.k == "dragon":

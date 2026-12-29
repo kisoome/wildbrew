@@ -13,7 +13,9 @@ varying vec2 lp;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	lp = VERTEX.xz;
-	w.y = max(land(w.xz), 0.03) + .07;
+	vec4 pool = textureLod(flowmap, wuv(w.xz), 0.);
+	float far = step(230., max(abs(w.x - pool_at.x), abs(w.z - pool_at.z)));      // out there the sea is flat
+	w.y = max(land(w.xz) + pool.a * step(.03, pool.a), mix(-99., .03, far)) + .07;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.)).xyz;
 }
 float ln(float d, float w) { return 1. - smoothstep(w, w + .008, abs(d)); }

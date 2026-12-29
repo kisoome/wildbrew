@@ -33,6 +33,26 @@ func nearest(p: Vector3, r: float, team := 0, skip := []):
 	return b
 
 
+## whoever you are pointing at: an enemy if there is one, otherwise anything alive, be it a deer or the mayor
+func mark(p: Vector3, r: float):
+	if not ghost:
+		var h = G.main.hot
+		if h != null and is_instance_valid(h) and not h.dead and h.mid().distance_to(p) < r + 2.0 and h.team != 1:
+			return h
+	var c = nearest(p, r)
+	if c != null:
+		return c
+	var bd := r
+	for q in crowd():
+		if q.dead or q.kind == "player" or not G.prey(q) or q.team == 3:
+			continue
+		var l: float = q.mid().distance_to(p)
+		if l < bd:
+			bd = l
+			c = q
+	return c
+
+
 ## the things that circle somebody invisible would give them away
 func _unseen(n: Node3D) -> void:
 	if not ghost:
@@ -46,7 +66,7 @@ func _unseen(n: Node3D) -> void:
 func foes(p: Vector3, r: float) -> Array:
 	var o := []
 	for c in crowd():
-		if c.team != 1 and not c.dead and c.mid().distance_to(p) < r + c.rad:
+		if G.prey(c) and not c.dead and c.mid().distance_to(p) < r + c.rad:
 			o.append(c)
 	return o
 
@@ -187,7 +207,7 @@ func knock_player(p: Vector3, r: float) -> void:
 ## what each element does to the land itself
 func ground(p: Vector3, r: float, el: String, k := 1.0) -> void:
 	var T = ter
-	var g: float = maxf(T.under(p.x, p.z, p.y), T.pond(p.x, p.z))
+	var g: float = maxf(T.under(p.x, p.z, p.y), T.pond(p.x, p.z, p.y))
 	if p.y - g > r * 1.1:
 		return
 	match el:
@@ -345,7 +365,7 @@ func cast(s0: Dictionary, from: Vector3, aim: Vector3, echo := false, by: Node3D
 	var s := resolve(s0)
 	var tw: Array = s.tw
 	if "homing" in tw:
-		var c = nearest(aim, 14.0)
+		var c = mark(aim, 14.0)
 		if c:
 			aim = c.mid()
 	var n := 2 if "twin" in tw and s.form not in ["beam", "dash", "orbit", "nova"] else 1
@@ -382,7 +402,7 @@ func _form(s: Dictionary, from: Vector3, aim: Vector3, k: float, by: Node3D = nu
 				var q := shoot(from, v, s, k, 1.3, .17)
 				q.soft = true
 				q.homing = maxf(q.homing, 3.5)
-				q.target = nearest(aim, 12)
+				q.target = mark(aim, 12)
 				if i % 2 == 0:
 					Sfx.at(D.EL[s.el].snd, from, -9, 1.5)
 				await G.wait(.045)
@@ -504,7 +524,7 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 		beam = {"n": n, "s": s, "id": s0.id, "snd": 0.0, "w": 0.0}
 		beams[who] = beam
 	var s2: Dictionary = beam.s
-	var c = nearest(aim, 5.0) if "homing" in s2.tw else null
+	var c = mark(aim, 5.0) if "homing" in s2.tw else null
 	if c:
 		aim = c.mid()
 	var d := aim - from
@@ -519,7 +539,7 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 		G.fx.burst(aim, s2.el, 6, 6, .26, .4)
 		beam.w += 1
 		for q in crowd():
-			if q.team != 1 and not q.dead:
+			if G.prey(q) and not q.dead:
 				var near := Geometry3D.get_closest_point_to_segment(q.mid(), from, aim)
 				if near.distance_to(q.mid()) < q.rad + .4 * s2.size:
 					strike(q, s2, 1.0, d.normalized() * 1.2, true)
@@ -646,7 +666,7 @@ func _rain(s: Dictionary, aim: Vector3, k: float) -> void:
 		var q := p + _disc(rr)
 		if s.el == "storm":
 			var g: Vector3 = ter.surf(q)
-			var c = nearest(q, 5.0)
+			var c = mark(q, 5.0)
 			if c:
 				g = c.global_position
 			G.fx.bolt(p + Vector3(G.to(rr * .5), 14, G.to(rr * .5)), g, "storm", .2, .25)
@@ -724,7 +744,7 @@ func _wave(s: Dictionary, p: Vector3, flat: Vector3, k: float) -> void:
 		root.global_position = g + Vector3(0, -.3 - maxf(0, t - 1.2) * 8.0, 0)
 		wood -= dt
 		for c in crowd():
-			if c.team != 1 and not c.dead and not hit.has(c):
+			if G.prey(c) and not c.dead and not hit.has(c):
 				var l: Vector3 = root.to_local(c.global_position)
 				if absf(l.x) < w + c.rad and absf(l.z) < 1.8 and l.y < 4:
 					hit.append(c)
@@ -813,7 +833,7 @@ func _process(dt: float) -> void:
 	zones = zones.filter(func(z): return z.end > G.now)
 	for w in walls:
 		for c in crowd():
-			if c.team != 1 and not c.dead:
+			if G.prey(c) and not c.dead:
 				var q := Geometry3D.get_closest_point_to_segment(c.global_position, w.a, w.b)
 				var d: Vector3 = c.global_position - q
 				d.y = 0
@@ -863,7 +883,7 @@ func _process(dt: float) -> void:
 	pets = pets.filter(func(q): return q.end > G.now)
 	for q in traps:
 		if G.now > q.t:
-			var c = nearest(q.p + Vector3(0, .5, 0), 2.6 * q.s.size)
+			var c = mark(q.p + Vector3(0, .5, 0), 2.6 * q.s.size)
 			if c:
 				q.end = 0
 				G.fx.pillar(q.p, 1.6 * q.s.size, 7, q.s.el, .5)
@@ -880,7 +900,7 @@ func _process(dt: float) -> void:
 		aim += Vector3(sin(w) * 1.2, sin(w * 1.3) * .8 + .6, cos(w) * 1.2)
 		q.v = q.v.lerp((aim - q.n.global_position).normalized() * 25, minf(1, dt * 5.5))
 		var np: Vector3 = q.n.global_position + q.v * dt
-		var g: float = maxf(ter.under(np.x, np.z, np.y), ter.pond(np.x, np.z)) + .3
+		var g: float = maxf(ter.under(np.x, np.z, np.y), ter.pond(np.x, np.z, np.y)) + .3
 		if np.y < g:
 			np.y = g
 			if randf() < dt * 9:

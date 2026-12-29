@@ -82,16 +82,21 @@ func _elephant(_f: Vector3, _a: Vector3) -> void:
 	_say("BOOM!", 1.6)
 	var a: Vector3 = H.n.global_position
 	var e := ter.ray(own.mid() + d * 2.0, d, 30.0, false) as Vector3
-	var c0 = mag.nearest(own.mid() + d * 13.0, 11.0)
+	var c0 = mag.mark(own.mid() + d * 13.0, 11.0)
 	if c0 and (c0.mid() - own.mid()).normalized().dot(d) > .8:
 		e = c0.mid()
 		d = (e - own.mid()).normalized()
 	t = 0.0
+	var seen := {}
+	var was = own.mid() + d * 1.5
 	while t < 1.0:
 		await frame()
 		t += tick() / .2
 		var u := minf(1.0, t)
 		var p := a.lerp(e, u * u)
+		if (p - was).dot(d) > 1.2 or u >= 1.0 and p.distance_to(was) > .1:      # whatever is in its way gets it, wherever it was meant for
+			_ram(seen, was, p, 3.4, 520, d, 46)
+			was = p
 		var k := w.slerp(d, smoothstep(0, .7, u)).normalized()
 		var o := _shoulder()
 		var q := p - k * 2.4
@@ -108,7 +113,8 @@ func _elephant(_f: Vector3, _a: Vector3) -> void:
 	wor.hurt(e, 7.5, 620, "earth", d * 34)
 	_fling(e, 16, 15, "earth")
 	for c in foes(e, 7.0):
-		mag.strike(c, S("earth", 520), 1, d * 46 + Vector3(0, 13, 0))
+		if not seen.has(c):
+			mag.strike(c, S("earth", 520), 1, d * 46 + Vector3(0, 13, 0))
 	await _balloon_hold(H, .22)
 	t = 0.0
 	while t < 1.0 and is_instance_valid(own):   # and back it comes, like it was never anything
@@ -118,6 +124,21 @@ func _elephant(_f: Vector3, _a: Vector3) -> void:
 		var p := e.lerp(_shoulder() + d * .4, u)
 		_balloon_set(H, p, d, lerpf(3.3, .25, u), 1.0 - u, _shoulder() + d * .2, p - d * 2.0 * (1.0 - u))
 	_balloon_gone(H)
+
+
+## a fist as wide as r going from a to b: houses, trees, people. Everybody once
+func _ram(seen: Dictionary, a: Vector3, b: Vector3, r: float, dmg: float, d: Vector3, v: float) -> void:
+	var L := a.distance_to(b)
+	var n := int(ceil(L / (r * .8)))
+	for i in n:
+		var q := a.lerp(b, (i + 1.0) / n)
+		if q.y - r < ter.h(q.x, q.z) + 7.0 or n < 3:
+			wor.hurt(q, r, dmg, "earth", d * v * .6)
+	for c in foes((a + b) * .5, L * .5 + r + 1.0):
+		if not seen.has(c) and Geometry3D.get_closest_point_to_segment(c.mid(), a, b).distance_to(c.mid()) < r + c.rad:
+			seen[c] = true
+			mag.strike(c, S("earth", dmg), 1, d * v + Vector3(0, 13, 0))
+			_hoop(c.mid(), d, .6, 6.0, .3, Color(1, .92, .85), 6.0, .14)
 
 
 # ------------------------------------------------------------ that same arm, once it has been blown up like a balloon
@@ -272,12 +293,17 @@ func _skyfist(_f: Vector3, aim: Vector3) -> void:
 	own.cast_t = .56
 	_snd("whoosh_big", 8, .35)
 	var a: Vector3 = H.n.global_position
+	var seen := {}
+	var was := a
 	t = 0.0
 	while t < 1.0 and is_instance_valid(own):
 		await frame()
 		t += tick() / .38
 		var u := minf(1.0, t)
 		var p := a.lerp(g + Vector3(0, Z * .45, 0), u * u)
+		if p.distance_to(was) > 5.0:
+			_ram(seen, was, p, Z * .8, 850, d, 30)
+			was = p
 		o = _shoulder()
 		_hang()
 		own.cast_k = "gearhit"      # and stay in it until the thing has landed
@@ -306,7 +332,8 @@ func _skyfist(_f: Vector3, aim: Vector3) -> void:
 		var h := i * TAU / 16
 		G.fx.puffs(ground(g + Vector3(cos(h), 0, sin(h)) * 17) + Vector3(0, 1.5, 0), 5.0, "earth", 5, 2.2, Color(.52, .45, .40), .5, .0)
 	for c in foes(g + Vector3(0, 2, 0), 23):
-		mag.strike(c, S("earth", 850, 1, [], "metal"), clampf(1.25 - c.global_position.distance_to(g) / 27, .3, 1), (c.global_position - g).normalized() * 34 + Vector3(0, 20, 0))
+		if not seen.has(c):
+			mag.strike(c, S("earth", 850, 1, [], "metal"), clampf(1.25 - c.global_position.distance_to(g) / 27, .3, 1), (c.global_position - g).normalized() * 34 + Vector3(0, 20, 0))
 	_hang()
 	if "hover_t" in own and not ghost:
 		own.hover_t = .5
@@ -336,6 +363,7 @@ func _gatling(_f: Vector3, _a: Vector3) -> void:
 	_tuck(true)
 	var t := 0.0
 	var hk := 0.0
+	var beat := 0
 	var d := Vector3.FORWARD
 	while t < 2.6 and not own.dead:
 		await frame()
@@ -372,8 +400,9 @@ func _gatling(_f: Vector3, _a: Vector3) -> void:
 			for c in foes(q, 6.0):
 				if (c.mid() - o).normalized().dot(d) > .75:
 					mag.strike(c, S("metal", 40), 1, d * 3.0 + Vector3(0, 1.2, 0), true)
-			wor.hurt(o + d * 7, 2.6, 60, "metal", d * 9)
-			wor.hurt(o + d * 11, 2.6, 60, "metal", d * 9)
+			beat += 1
+			for i in 3:      # all the way out, not only where they end
+				wor.hurt(o + d * (2.4 + (i * 2 + beat % 2) * 2.0), 2.6, 60, "metal", d * 9)
 			wor.blunt = false
 	for i in on.size():
 		if i > 1:
@@ -411,6 +440,8 @@ func _gatling(_f: Vector3, _a: Vector3) -> void:
 		if t > .26 and not hit:
 			hit = true
 			var e := o2 + d * 14
+			for i in 3:
+				wor.hurt(o2 + d * (2.5 + i * 3.0), 2.4, 420, "metal", d * 30)
 			_hoop(e, d, .8, 9, .45, Color(1, .95, .85), 12.0, .13)
 			G.fx.boom(e, 5, "earth")
 			Sfx.at("boom_l", e, 5, 1.1)
@@ -823,9 +854,9 @@ func _room(_f: Vector3, aim: Vector3) -> void:
 		if not ghost:
 			free = true
 		var o := room_at
-		var c = mag.nearest(aim, 7.0)
+		var c = mag.mark(aim, 7.0)
 		if c == null or c.mid().distance_to(o) > R + 2:
-			c = mag.nearest(own.mid() + (aim - own.mid()).normalized() * 9.0, 9.0)
+			c = mag.mark(own.mid() + (aim - own.mid()).normalized() * 9.0, 9.0)
 		own.cast_k = "sweep"
 		own.cast_n = .46
 		own.cast_t = .46
@@ -1107,7 +1138,7 @@ func _treasury(_f: Vector3, _a: Vector3) -> void:
 			tk += .052
 			var q: Array = doors[(k * 5) % 14]
 			k += 1
-			var c = mag.nearest(g + _disc(5), 5.0) if k % 2 == 0 else null
+			var c = mag.mark(g + _disc(5), 5.0) if k % 2 == 0 else null
 			_ware(q[0].global_position, c.mid() if c else ground(g + _disc(4.5)), stock[k % 4], k)
 	for q in doors:
 		G.fx.tween_mat(q[0].material_override, "open", 1.0, .02, .3)
@@ -1301,7 +1332,7 @@ func _riverwyrm(_f: Vector3, _a: Vector3) -> void:
 		t += dt; tk -= dt
 		var p := n.global_position
 		var g: Vector3 = own.aim_pos()
-		var q = mag.nearest(g, 6.0)
+		var q = mag.mark(g, 6.0)
 		if q:
 			g = q.mid()
 		var w := (g - p).normalized()

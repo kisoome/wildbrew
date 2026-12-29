@@ -288,7 +288,7 @@ func _pets() -> void:
 	if not host():
 		return
 	for c in G.creatures:
-		if c.kind != "player" and c.team in [1, 3] and c.kind != "wizard":
+		if c.kind != "player" and c.team in [1, 3] and not c.kind in G.NPC:
 			c.life = .1
 
 

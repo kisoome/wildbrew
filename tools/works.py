@@ -86,6 +86,47 @@ def beast_tent():
     build("beast_tent", [c, b, w, f, e])
 
 
+def tent_bits():
+    """the same tent in loose pieces, so that it can come apart: one slice of cloth out of fourteen, the head, a horn"""
+    ha = 180 / 14.
+    def slice_(g, c):      # keep one slice, facing the front, and put its middle at the origin
+        n1, n2 = A(C(-90 + ha + 90), S(-90 + ha + 90), 0), A(C(-90 - ha - 90), S(-90 - ha - 90), 0)
+        o = A(0, c, 0)
+        g.add(lambda p: np.maximum((p + o) @ n1, (p + o) @ n2) - .012, A(-3, -3, -3), A(3, 3, 3), op="i", k=.02)
+        return g
+    def bit(name, col, col2, prof, y, z, trim, tris):
+        g = Group(col, col2, h=.05, tris=tris)
+        g.lathe((0, -y, -z), prof, folds=14, amp=.025, k=.04, wall=.17)
+        r = Group("#c8503c", "#8a3040", h=.05, tris=700)
+        for q in trim:
+            r.lathe((0, -y, -z), q, folds=14, amp=.025, k=.04)
+        if name == "p_twall":
+            r.ell((0, -6.25 - y, 1.72 - z), (.55, .5, .5), k=.05)
+        inner = [(q[0] - .28, q[1] + (-.4 if i == 0 else .4 if i == len(prof) - 1 else 0)) for i, q in enumerate(prof)]
+        r.lathe((0, -y, -z), inner, folds=14, amp=.025, op="s", k=.03)
+        for q in g.prims + r.prims:      # only this slice is worth working out
+            q.lo, q.hi = np.maximum(q.lo, A(-2, -2, -2)), np.minimum(q.hi, A(2, 2, 2))
+        build(name, [slice_(g, y)] + ([slice_(r, y)] if trim else []))
+        reset()
+    bit("p_twall", "#e8d3a4", "#c08a58", [(6.2, 0), (6.05, 1.9), (5.75, 2.15)], -6.1, 1.05, [[(6.3, 1.75), (6.34, 2.0), (5.75, 2.4)]], 700)
+    bit("p_tband", "#e8d3a4", "#c08a58", [(6.1, 1.75), (6.05, 1.9), (5.75, 2.15)], -6.0, 2.0, [[(6.3, 1.75), (6.34, 2.0), (5.75, 2.4)]], 300)
+    bit("p_troof", "#e8d3a4", "#cc9c66", [(5.75, 2.1), (4.3, 3.15), (3.2, 4.05)], -4.45, 3.1, [], 420)
+    bit("p_ttop", "#e8d3a4", "#cc9c66", [(3.25, 4.0), (1.3, 5.4), (.7, 6.0)], -2.0, 4.9, [[(3.42, 3.9), (3.38, 4.15), (2.75, 4.6)]], 420)
+    w = Group("#a06a3e", "#6a4028", h=.08, tris=3000)
+    w.ell((0, -.0, 0), (1.15, 1.7, 1.15), (-12, 0, 0), k=.3).ell((0, -1.5, -.5), (.75, 1.0, .65), (-12, 0, 0), k=.4).cap((0, .6, -1.9), (0, .6, -.2), .85, .9, k=.4)
+    e = Group("#ffe9a0", "#ffb03a", kind="glow", h=.06, tris=300)
+    for s in (1, -1):
+        w.ell((s * 1.25, .7, .1), (.75, .2, .35), (0, s * 25, 0), k=.1).ell((s * .3, -2.35, -.6), (.12, .12, .1), op="s", k=.05)
+        e.ell((s * .88, -.75, .35), (.16, .2, .2))
+    f = Group("#7a4a34", "#543024", h=.09, tris=1000)
+    for i in range(9):
+        f.ell((-0.9 + .225 * i, 1.1 - abs(i - 4) * .12, .75 + .25 * S(i * 70)), (.3, .8, .42), k=.12)
+    build("p_thead", [w, e, f])
+    reset()
+    h = Group("#e2c9a0", "#8a6040", h=.06, tris=900).tube([(-1.35, 0, -1.3), (.15, 0, -.9), (1.15, 0, .2), (.85, 0, 1.5)], [.44, .38, .28, .06], n=12, k=.1)
+    build("p_thorn", [h, Group("#ffe9a0", "#ffb03a", kind="glow", h=.06, tris=160).ell((.9, 0, -.3), (.26, .26, .34))])
+
+
 def leviathan():
     """what is left of a dragon the size of a hill"""
     b = Group("#efe4c8", "#b09a86", h=.13, tris=6000)
@@ -272,7 +313,7 @@ def balloon():
 
 
 FUN = {f"crag_{i}": (lambda i=i: crag(i)) for i in range(3)}
-FUN.update(colossus=colossus, beast_tent=beast_tent, leviathan=leviathan, moon_gate=moon_gate, seal_door=seal_door, mush_house=mush_house, wagon=wagon, odds=odds, balloon=balloon)
+FUN.update(colossus=colossus, beast_tent=beast_tent, tent_bits=tent_bits, leviathan=leviathan, moon_gate=moon_gate, seal_door=seal_door, mush_house=mush_house, wagon=wagon, odds=odds, balloon=balloon)
 FARS = {"crag_0": 200, "crag_1": 200, "crag_2": 200}
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

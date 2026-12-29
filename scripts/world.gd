@@ -11,6 +11,7 @@ const TREE := {
 	"mush_house": [500, 1.0, 1.9, 320, 0], "wagon": [160, 1.0, 1.4, 200, 0], "stall_0": [70, 1.0, .8, 190, 0], "stall_1": [70, 1.0, .8, 190, 0], "rug": [10, 1.0, 0.0, 90, 0], "pots": [14, 1.0, .5, 120, 0], "banner": [24, 1.0, .1, 190, 0], "brazier": [60, 1.0, .5, 200, 0], "toro": [120, 1.0, .5, 190, 0],
 	"wind_gate": [320, 1.0, 0.0, 380, 0], "orrery": [500, 1.0, 1.0, 380, 0], "fountain": [500, 1.0, 2.9, 260, 0], "owl": [300, 1.0, .8, 260, 0], "knight": [900, 1.0, 1.7, 420, 0], "balloon": [140, 1.0, .8, 520, 0],
 	"crag_0": [520, 1.0, 1.9, 190, 1], "crag_1": [560, 1.0, 2.0, 210, 1], "crag_2": [480, 1.0, 2.3, 190, 1],
+	"stall": [150, 1.0, 0.0, 220, 0],
 	"redrock_0": [420, 1.0, 2.6, 190, 1], "redrock_1": [420, 1.0, 3.2, 190, 1], "redrock_arch": [600, 1.0, 0.0, 230, 1], "tree_ancient": [900, 1.35, 1.6, 260, 1],
 	"fence": [15, 1.0, .0, 110, 0], "tomb": [40, 1.0, .4, 110, 0], "lantern": [30, 1.0, .12, 130, 0], "tent": [30, 1.1, .0, 170, 0], "campfire": [40, 1.0, .5, 90, 0], "barrel": [16, 1.0, .4, 100, 0], "crate": [16, 1.0, .5, 100, 0], "sign": [18, 1.0, .1, 110, 0],
 	"statue": [200, 1.2, .8, 220, 0], "pillar": [180, 1.1, .6, 240, 0], "pillar_b": [140, 1.1, .6, 200, 0], "menhir": [220, 1.4, .8, 240, 0], "obelisk": [240, 1.4, .8, 300, 0], "totem": [70, 1.1, .4, 180, 0], "boat": [40, 1.2, .0, 170, 0], "haybale": [24, 1.0, .7, 120, 0], "well": [120, 1.0, .95, 160, 0],
@@ -22,6 +23,9 @@ const GROW := {
 	"tidecoral": [2, 1.8, ""], "cloudpuff": [3, 1.6, ""], "goldleaf": [3, 1.4, ""], "wanderingeye": [1, 1.9, ""], "oldamber": [2, 1.6, "rock"], "jestercap": [1, 1.9, ""], "phoenixplume": [1, 2.0, "nest"], "oddegg": [2, 1.4, "nest"], "heartwood": [2, 1.7, ""], "emberleaf": [3, 1.6, ""], "cactusfruit": [3, 1.4, ""], "desertrose": [2, 1.7, ""], "paradisebloom": [2, 1.9, ""], "oldbone": [2, 1.6, ""],
 }
 const FAR := 256.0
+## things with room to walk through: they are hit wherever they really are, not at the middle of the hole
+const WIDE := ["stall", "moon_gate", "wind_gate", "dragon_rib", "redrock_arch"]
+var wide := []
 var kinds := []
 var props := []
 var grid := {}
@@ -49,7 +53,8 @@ var loose_t := 0.0
 var lava_r := 27.0
 var LAVA_Y := 140.0
 var LAVA_P := Vector2.ZERO
-var merchant: Node3D
+var stand := {}          # Mogwort's table, wherever it is now
+var stand0 := {}         # and where it has always been
 var cauldron: Node3D
 var beacon: Node3D         # the lighthouse lamp
 var door := {}             # the Last Door
@@ -128,6 +133,8 @@ func add_prop(k: String, p: Vector3, s := 1.0, ry := 0.0, live := false, id := -
 	props.append(e)
 	if live:
 		late[id] = e
+	if k in WIDE:
+		wide.append(e)
 	var c := _cell(p)
 	if not grid.has(c):
 		grid[c] = []
@@ -204,6 +211,8 @@ func _flush() -> void:
 		_build_mm(k, false)
 	for k in fmms:
 		_build_mm(k, true)
+	for e in wide:
+		_frame(e)
 
 
 func near(p: Vector3, r: float) -> Array:
@@ -313,6 +322,35 @@ func swipe(cut: Vector4, p: Vector3, r: float, dmg: float, push := Vector3.ZERO,
 	edge = null
 
 
+## a line of light or a thrown blade, all the way from a to b: whatever stands on it is cut, not only what is at the end
+func rake(a: Vector3, b: Vector3, r: float, cut, dmg: float, push := Vector3.ZERO) -> void:
+	var L := a.distance_to(b)
+	var seen := {}
+	for i in int(L / 7.0) + 1:
+		var q := a.lerp(b, minf(1.0, (i + .5) * 7.0 / maxf(L, .1)))
+		for e in near(q, 4.0 + r):
+			if e.has("solid") or not e.on or e.k in WIDE or seen.has(e.id):
+				continue
+			seen[e.id] = true
+			_raked(e, a, b, r + maxf(e.r, .25 * e.s), cut, dmg, push)
+	for e in wide:
+		if e.on and Geometry3D.get_closest_point_to_segment(e.p + Vector3(0, 4, 0), a, b).distance_to(e.p) < 12.0 * e.s:
+			_raked(e, a, b, minf(G.prop_aabb(e.k).size.x, G.prop_aabb(e.k).size.z) * .5 * e.s + r, cut, dmg, push)
+	for h in B.list:
+		if h.alive > 0 and cut is Vector4 and Geometry3D.get_closest_point_to_segment(h.p + Vector3(0, 2, 0), a, b).distance_to(h.p + Vector3(0, 2, 0)) < h.r + r:
+			storey(h, cut)
+
+
+func _raked(e: Dictionary, a: Vector3, b: Vector3, r: float, cut, dmg: float, push: Vector3) -> void:
+	var tall: float = maxf(.4, G.prop_aabb(e.k).end.y * e.s)
+	var c := Geometry3D.get_closest_points_between_segments(a, b, e.p, e.p + Vector3(0, tall, 0))
+	if c[0].distance_to(c[1]) > r:
+		return
+	e.hp -= dmg
+	if e.hp <= 0:
+		fell(e, push.normalized() if push != Vector3.ZERO else (b - a).normalized(), cut)
+
+
 ## a house in two, once per stroke
 func storey(b: Dictionary, cut: Vector4) -> void:
 	if b.alive > 0 and G.now - b.get("cut_at", -9.0) > .7:
@@ -344,10 +382,18 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 	elif el in ["water", "ice"]:
 		fire.douse(p, r + 1.0)
 	halves.hurt(p, r, dmg, push)
-	for e in near(p, r):
-		if e.has("solid") or absf(e.p.y - p.y) > r + 7.0 * e.s:
+	var l := near(p, r).filter(func(e): return e.k not in WIDE)
+	for e in wide:
+		if e.on and e.p.distance_to(p) < r + 12.0 * e.s:
+			l.append(e)
+	for e in l:
+		if e.has("solid") or absf(e.p.y - p.y) > r + 7.0 * e.s and e.k not in WIDE:
 			continue
 		var d: float = Vector2(e.p.x - p.x, e.p.z - p.z).length()
+		if e.k in WIDE and d > r * .6:
+			d = _gap(e, p)
+			if d > r + .3:
+				continue
 		var wood: bool = fire.woody(e.k)
 		if el in ["fire", "storm"] and wood:
 			fire.ignite(e)
@@ -358,6 +404,8 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 			e.hp = 1.0
 		elif e.hp <= 0:
 			fell(e, (e.p - p + push).normalized(), edge if edge != null or el != "metal" or blunt else _slant(e.p, G.prop_aabb(e.k).end.y * e.s))
+	if G.main and G.main.saga:
+		G.main.saga.knock_cart(p, r, dmg)
 	for c in chests:
 		if not told and c.on and c.p.distance_to(p) < r and dmg > 25:
 			open_chest(c)
@@ -439,6 +487,44 @@ func vanish(e: Dictionary) -> void:
 func vanish_(e: Dictionary) -> void:
 	e.on = false
 	upd(e)
+	if e.k in WIDE:
+		_frame(e)
+
+
+## the true shape of a gate or an arch, for walking under and for being hit
+func _frame(e: Dictionary) -> void:
+	if e.on and not e.has("body"):
+		var key = "frame_" + e.k
+		if not G.mats.has(key):
+			G.mats[key] = G.mesh(e.k).get_faces()
+		var f: PackedVector3Array = Transform3D(Basis.from_scale(Vector3.ONE * e.s), Vector3.ZERO) * G.mats[key]
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(f)
+		var b := StaticBody3D.new()
+		var c := CollisionShape3D.new()
+		c.shape = sh
+		b.add_child(c)
+		b.collision_layer = 1
+		b.collision_mask = 0
+		add_child(b)
+		b.global_transform = Transform3D(Basis(Vector3.UP, e.ry), e.p)
+		e["body"] = b
+	elif not e.on and e.has("body"):
+		e.body.queue_free()
+		e.erase("body")
+
+
+## how far the stone of it is from here
+func _gap(e: Dictionary, p: Vector3) -> float:
+	var x := Transform3D(Basis(Vector3.UP, e.ry).scaled(Vector3.ONE * e.s), e.p)
+	var q: Vector3 = x.affine_inverse() * p
+	var key = "frame_" + e.k
+	if not G.mats.has(key):
+		G.mats[key] = G.mesh(e.k).get_faces()
+	var best := 1e9
+	for v in G.mats[key]:
+		best = minf(best, v.distance_squared_to(q))
+	return sqrt(best) * e.s
 
 
 func fell(e: Dictionary, dir: Vector3, cut = null) -> void:
@@ -492,6 +578,13 @@ func fell_(e: Dictionary, dir: Vector3, cut = null) -> void:
 			n.queue_free())
 	elif fire.woody(e.k) or e.k == "cactus_b":
 		G.fx.burst(e.p + Vector3(0, .5, 0), "nature", 18, 4.0, .28, .9, 2)
+		if e.k in ["stall", "stall_0", "stall_1", "wagon"]:
+			var cloth: Color = {"stall": Color(1.3, .95, .5), "stall_0": Color(1.0, .5, .5), "stall_1": Color(.6, .8, 1.3)}.get(e.k, Color(.9, .5, 1.1))
+			scatter("p_beam", e.p + Vector3(0, 1, 0), 12, 5.0, dir * 4.0, 1.4, dark)
+			scatter("p_twall", e.p + Vector3(0, 2, 0), 3, 4.0, dir * 4.0, .8, cloth * dark)
+			scatter("p_shingle", e.p + Vector3(0, 1, 0), 6, 5.0, dir * 4.0, 1.2, cloth * dark)
+			G.fx.dust(e.p + Vector3(0, .6, 0), 2.0)
+			Sfx.at("rubble", e.p, 2, 1.3)
 		if e.k in ["barrel", "crate", "fence", "sign", "log", "stump", "boat"]:
 			scatter("p_beam", e.p + Vector3(0, .5, 0), 5, 4.0, dir * 3.0, .7, dark)
 			Sfx.at("bones", e.p, 2, .7)
@@ -536,6 +629,8 @@ func regrow_(e: Dictionary, show := true) -> void:
 	burning.erase(e)
 	e.hp = float(TREE[e.k][0]) * e.s
 	cust(e)
+	if e.k in WIDE:
+		_frame(e)
 	if not show:
 		upd(e)
 		return
@@ -553,7 +648,7 @@ func new_day() -> void:
 		return
 	var l := PackedInt32Array()
 	for e in props:
-		if (not e.on or e.get("ch", 0.0) > .1) and not e.has("gone") and G.net.gap(e.p) > 110:
+		if (not e.on or e.get("ch", 0.0) > .1) and not e.has("gone") and G.net.gap(e.p) > 110 and G.terrain.h(e.p.x, e.p.z) > e.p.y - 1.2:      # (nothing grows back in mid-air)
 			regrow_(e, false)
 			l.append(e.id)
 	if l.size() > 0:
@@ -637,7 +732,7 @@ func _foot(it: Dictionary) -> void:
 		return
 	it.h = 0.0
 	var y: float = G.terrain.h(it.p.x, it.p.z)
-	it.p.y = maxf(y, G.terrain.pond(it.p.x, it.p.z)) if y < it.y0 - .3 else y
+	it.p.y = maxf(y, G.terrain.pond(it.p.x, it.p.z, it.p.y)) if y < it.y0 - .3 else y
 
 
 ## what it stood on is gone: down it goes
@@ -936,7 +1031,7 @@ func _items(dt: float) -> void:
 			it["ck"] = it.get("ck", randf() * .2) - dt
 			if it.ck < 0:
 				it.ck = .2
-				var y: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y + .3), G.terrain.pond(it.p.x, it.p.z))
+				var y: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y + .3), G.terrain.pond(it.p.x, it.p.z, it.p.y))
 				if it.p.y > y + .12:
 					it.v.y = -.01
 				elif it.p.y < y:
@@ -945,7 +1040,7 @@ func _items(dt: float) -> void:
 			it.v.y -= 20.0 * dt
 			it.p += it.v * dt
 			it.n.rotate_y(dt * 5.0)
-			var g: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y), G.terrain.pond(it.p.x, it.p.z))
+			var g: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y), G.terrain.pond(it.p.x, it.p.z, it.p.y))
 			if it.p.y < g and it.v.y < 0:
 				it.p.y = g
 				it.v = Vector3.ZERO if it.v.y > -4 else Vector3(it.v.x * .5, -it.v.y * .4, it.v.z * .5)
@@ -994,11 +1089,6 @@ func _process(dt: float) -> void:
 		for q in falls:
 			if q.distance_to(G.player.global_position) < 130:
 				G.fx.puffs(q + Vector3(G.to(4), .3, G.to(3)), 2.2, "water", 1, 1.6, Color(.86, .95, 1.0), 1.4, .05)
-	if merchant:
-		var d: Vector3 = G.player.global_position - merchant.global_position
-		if d.length() < 9:
-			merchant.rotation.y = lerp_angle(merchant.rotation.y, atan2(d.x, d.z), dt * 3)
-		merchant.scale = Vector3(1.25, 1.25 + sin(G.now * 2.4) * .03, 1.25)
 
 
 ## the lava p is standing in, if any: [x, z, 1, surface height]. The way out is away from x, z

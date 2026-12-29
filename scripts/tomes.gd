@@ -291,7 +291,7 @@ func _plainmagic(_f: Vector3, aim: Vector3) -> void:
 	_zol(o + d * 1.0, b, .42, 150, hit)
 	for i in 4:
 		await G.wait(.045)
-		var c = mag.nearest(own.aim_pos() + _disc(4), 7.0)
+		var c = mag.mark(own.aim_pos() + _disc(4), 7.0)
 		_zol(l[i], c.mid() if c else ground(own.aim_pos() + _disc(2.5)), .16, 52)
 		Sfx.at("ray", l[i], -5, 2.1 + i * .1)
 
@@ -424,7 +424,7 @@ func _lightrain(_f: Vector3, aim: Vector3) -> void:
 		var a := i * 2.4
 		var s := top + (side * cos(a) + up * sin(a)) * randf_range(.4, 4.0)
 		var g: Vector3 = own.aim_pos()
-		var t = mag.nearest(g + _disc(8), 6.0)
+		var t = mag.mark(g + _disc(8), 6.0)
 		var e: Vector3 = t.mid() if t else ground(g + _disc(8.5))
 		_dart(s, s + d * 7 + (side * cos(a) + up * sin(a) + Vector3.UP * .6) * randf_range(7, 15), e, .62, "light", .34, c, _raindrop)
 		if i % 3 == 0:
@@ -482,7 +482,7 @@ func _flowers(_f: Vector3, _a: Vector3) -> void:
 
 ## if she can picture it cut, it is cut
 func _oneline(from: Vector3, aim: Vector3) -> void:
-	var t = mag.nearest(aim, 5.0)
+	var t = mag.mark(aim, 5.0)
 	var p: Vector3 = t.mid() if t else aim
 	var d := (p - from).normalized()
 	var side := _right(d)
@@ -530,7 +530,7 @@ func _spears(_f: Vector3, _aim: Vector3) -> void:
 		var n: Node3D = l[i]
 		if not is_instance_valid(n) or own.dead:
 			continue
-		var c = mag.nearest(own.aim_pos(), 6.0)
+		var c = mag.mark(own.aim_pos(), 6.0)
 		var e: Vector3 = c.mid() if c else own.aim_pos()
 		var a := n.global_position
 		n.set_meta("go", true)
@@ -722,7 +722,7 @@ func _hailstone(_f: Vector3, _a: Vector3) -> void:
 			m.queue_free()
 			continue
 		var a: Vector3 = m.global_position
-		var c = mag.nearest(own.aim_pos(), 5.0)
+		var c = mag.mark(own.aim_pos(), 5.0)
 		var e: Vector3 = c.mid() if c else own.aim_pos() + G.rv(1.1)
 		var h := Node3D.new()
 		add_child(h)
@@ -746,23 +746,67 @@ func _stoned(p: Vector3) -> void:
 # ------------------------------------------------------------ the loud school
 ## hair up, gold, and nobody in the room has any doubts left
 func _golden(_f: Vector3, _a: Vector3) -> void:
-	own.states["charge"] = G.now + 1.4
+	if not _keep_hold("golden"):
+		return
+	var H := hold
 	_snd("whoosh_big", 4, .5)
 	_mood(Color(.30, .24, .06), .6, 2.0)
-	for i in 9:
+	# it builds for as long as you hold it in, and never sooner than this
+	var i := 0
+	var t := 0.0
+	var tick_ := 0.0
+	var nearly := 1.0
+	var stones := []
+	while t < .9 or _held(H):
 		if own.dead:
+			for q in stones:
+				q[0].queue_free()
 			return
+		await frame()
+		var dt := mine()
+		t += dt; tick_ -= dt; nearly -= dt
+		var u := 1.0 - exp(-t / 3.0)      # how angry
+		own.states["charge"] = G.now + .3
 		own.cast_k = "power"
 		own.cast_n = .56
 		own.cast_t = .4
-		_shake(.10 + i * .05)
-		G.fx.ring(pp(), 3 + i * .6, "light", .35)
-		G.fx.bolt(own.mid() + G.rv(.6), own.mid() + G.rv(2.2), "light", .06, .12, 2, .3)
-		for k in 2:
-			wor.scatter("p_stone0", ground(pp() + _disc(5)) + Vector3(0, .2, 0), 1, 2, Vector3(0, 7, 0), .3, Color("c8b890"))
-		if i % 3 == 0:
-			_hoop(own.mid(), Vector3.UP, .6, 4.5, .4, Color("ffe23a"), 0.0, .16)
-		await G.wait(.10)
+		_hum("charge", "charge", lerpf(-9.0, 2.0, u), lerpf(.55, 1.25, u) * (1.0 + .02 * sin(t * 22)))
+		if nearly <= 0:      # it comes and goes, before it stays
+			nearly = lerpf(.95, .28, u) * randf_range(.7, 1.2)
+			own.states["nearly"] = G.now + .10 + .10 * u
+			G.fx.light(own.mid(), Color(1, .88, .4), 10 + 8 * u, 5, .2)
+			Sfx.at("storm", own.mid(), -9, 1.5)
+		if tick_ <= 0:
+			tick_ = .10
+			_shake(minf(.10 + i * .05, .22 + .16 * u))
+			G.fx.ring(pp(), 3 + minf(i, 9) * .6 + 5 * u, "light", .35)
+			for k in 1 + int(u * 3):
+				G.fx.bolt(own.mid() + G.rv(.6), own.mid() + G.rv(2.2 + 2 * u), "light", .06, .12, 2, .3)
+			for k in 2:
+				wor.scatter("p_stone0", ground(pp() + _disc(5 + 4 * u)) + Vector3(0, .2, 0), 1, 2, Vector3(0, 7, 0), .3, Color("c8b890"))
+			if i % 3 == 0:
+				_hoop(own.mid(), Vector3.UP, .6, 4.5 + 4 * u, .4, Color("ffe23a"), 0.0, .16)
+			if i % 4 == 3 and stones.size() < 26:      # the ground comes loose and hangs there
+				var m := MeshInstance3D.new()
+				m.mesh = G.mesh("rock_%d" % (stones.size() % 2))
+				add_child(m)
+				m.global_position = ground(pp() + _disc(3.0 + 6 * u)) - Vector3(0, .3, 0)
+				m.scale = Vector3.ONE * randf_range(.12, .30 + .25 * u)
+				stones.append([m, randf_range(1.0, 3.4), randf() * TAU])
+				G.fx.dust(m.global_position + Vector3(0, .4, 0), .5)
+			i += 1
+		for q in stones:
+			var m: Node3D = q[0]
+			var g: float = ter.h(m.global_position.x, m.global_position.z) + q[1] + .15 * sin(t * 2.0 + q[2])
+			m.global_position.y = lerpf(m.global_position.y, g, 1.0 - exp(-dt * 1.4))
+			m.rotation += Vector3(.4, .7, .2) * dt
+	for q in stones:      # and is thrown when you let it out
+		var m: Node3D = q[0]
+		var d: Vector3 = (m.global_position - own.mid()).normalized()
+		var tw := m.create_tween()
+		tw.tween_property(m, "global_position", m.global_position + d * 16 + Vector3(0, 3, 0), .5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.parallel().tween_property(m, "scale", Vector3.ONE * .01, .5)
+		tw.tween_callback(m.queue_free)
 	own.states["golden"] = G.now + 30.0
 	own.states["fly"] = G.now + 30.0
 	_ink(own.mid(), [[1, Color(1, .98, .75), Color(.25, .12, .0), .07], [2, Color(.30, .14, .0), Color(1, .88, .25), .08]])

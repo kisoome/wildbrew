@@ -32,6 +32,14 @@ var rules_set := false
 var test := false
 var shot := false
 var mats := {}
+const NPC := ["wizard", "trader"]
+
+
+## can a spell of yours touch this one? Everybody but you and yours, and that includes people who only wanted to sell you a frog
+func prey(c) -> bool:
+	return c.team != 1 or c.kind in NPC
+
+
 var scenes := {}
 var icons := {}
 
@@ -358,12 +366,13 @@ func kind_mat(kind: String) -> Material:
 		"shiny": m = shader_mat("toon", {"spec_amt": 2.2, "spec_pow": 24.0, "rim": .7})
 		"glow": m = shader_mat("toon", {"emit": 1.7, "pulse": .22, "rim": 0.0})
 		"crystal": m = shader_mat("crystal")
+		"lens": m = shader_mat("lens")
 		"jelly": m = shader_mat("crystal", {"jelly": 1.0, "emit": .22, "spec_amt": 1.6})
 		"goo": m = shader_mat("toon", {"spec_amt": 1.6, "spec_pow": 16.0, "rim": 1.0, "emit": .12})
 		"leaf": m = shader_mat("leaf")
 		"leafcore", "paint": m = shader_mat("toon", {"rim": 0.0})
 		_: m = shader_mat("toon")
-	if kind not in ["leaf", "leafcore", "glow", "paint"]:
+	if kind not in ["leaf", "leafcore", "glow", "paint", "lens"]:
 		m.next_pass = outline()
 	mats[kind] = m
 	return m

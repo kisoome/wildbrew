@@ -86,12 +86,13 @@ func dens(p: Vector3) -> float:
 	var fz := clampf(p.z + T.H, 0.0, T.N - 1.001)
 	var ix := int(fx)
 	var iz := int(fz)
-	var iy := floori(p.y)
 	fx -= ix; fz -= iz
-	var fy := p.y - iy
 	var r := lerpf(lerpf(rock(ix, iz), rock(ix + 1, iz), fx), lerpf(rock(ix, iz + 1), rock(ix + 1, iz + 1), fx), fz)
-	if p.y > r:
+	if p.y > r + 6.0:
 		return p.y - r
+	var py := minf(p.y, r - .02)      # where the ground used to be there may be nothing left: that line is no floor
+	var iy := floori(py)
+	var fy := py - iy
 	var a := lerpf(lerpf(cv(ix, iy, iz), cv(ix + 1, iy, iz), fx), lerpf(cv(ix, iy, iz + 1), cv(ix + 1, iy, iz + 1), fx), fz)
 	var b := lerpf(lerpf(cv(ix, iy + 1, iz), cv(ix + 1, iy + 1, iz), fx), lerpf(cv(ix, iy + 1, iz + 1), cv(ix + 1, iy + 1, iz + 1), fx), fz)
 	return maxf(p.y - r, -lerpf(a, b, fy))

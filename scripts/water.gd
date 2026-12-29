@@ -17,11 +17,13 @@ var first: RID
 var deep: RID
 var pipes: RID
 var flow: RID
+var over: RID
 var back: RID
 var org := Vector2i.ZERO
 var todo := []               # pours and pushes for the next frame
 var acc := 0.0
 var asked := false
+var ask_t := 0
 var ask_at := Vector2i.ZERO
 var got := PackedByteArray()
 var got_at := Vector2i.ZERO
@@ -60,12 +62,13 @@ func setup(t) -> void:
 	deep = _tex(N, RenderingDevice.DATA_FORMAT_R32_SFLOAT, U)
 	pipes = _tex(N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
 	flow = _tex(N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
+	over = _tex(N, RenderingDevice.DATA_FORMAT_R8_UNORM, U)
 	back = _tex(NEAR, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
 	var g := Texture2DRD.new()
 	g.texture_rd_rid = flow
 	T.keep.append(g)
 	RenderingServer.global_shader_parameter_set("lavamap" if hot else "flowmap", g)
-	for q in [deep, pipes, flow]:
+	for q in [deep, pipes, flow, over]:
 		rd.texture_clear(q, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	sh = rd.shader_create_from_spirv(load("res://shaders/flow.glsl").get_spirv())
 	pipe = rd.compute_pipeline_create(sh)
@@ -78,16 +81,16 @@ func link() -> void:
 	if rd == null:
 		return
 	var us := []
-	for i in 8:
+	for i in 10:
 		var u := RDUniform.new()
 		u.binding = i
-		if i < 3 or i > 5:
+		if i < 3 or i > 5 and i < 9:
 			u.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 			u.add_id(smp)
-			u.add_id([bed, T.ptex, first, null, null, null, other.deep, other.first if hot else first][i])
+			u.add_id([bed, T.ptex, first, null, null, null, other.deep, other.first if hot else first, T.htex][i])
 		else:
 			u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
-			u.add_id([deep, pipes, flow][i - 3])
+			u.add_id(over if i == 9 else [deep, pipes, flow][i - 3])
 		us.append(u)
 	uset = rd.uniform_set_create(us, sh, 0)
 	reset()
@@ -104,7 +107,7 @@ func _tex(size: int, fmt: int, usage: int) -> RID:
 
 func _exit_tree() -> void:
 	if rd:
-		for r in [uset, pipe, sh, smp, RID() if hot else bed, first, deep, pipes, flow, back]:
+		for r in [uset, pipe, sh, smp, RID() if hot else bed, first, deep, pipes, flow, over, back]:
 			if r.is_valid() and (r != uset or rd.uniform_set_is_valid(r)):   # it goes when the first of the textures in it does
 				rd.free_rid(r)
 
@@ -219,8 +222,11 @@ func _process(dt: float) -> void:
 			_run(cl, org, Vector2i(WIN, WIN), 2, st)
 			_run(cl, org, Vector2i(WIN, WIN), 5, st)
 		rd.compute_list_end()
+	if asked and Time.get_ticks_msec() - ask_t > 1500:      # an answer that got lost must not freeze the water for good
+		asked = false
 	if not asked:
 		asked = true
+		ask_t = Time.get_ticks_msec()
 		ask_at = Vector2i(clampi(c.x - NEAR / 2, 0, N - NEAR), clampi(c.y - NEAR / 2, 0, N - NEAR))
 		rd.texture_copy(flow, back, Vector3(ask_at.x, ask_at.y, 0), Vector3.ZERO, Vector3(NEAR, NEAR, 1), 0, 0, 0, 0)
 		rd.texture_get_data_async(back, 0, _came)

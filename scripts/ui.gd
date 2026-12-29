@@ -390,6 +390,12 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if G.main.playing and not G.test and not G.shot else Input.MOUSE_MODE_VISIBLE
 
 
+## out of a window: back into the game, or to the title if there is no game yet
+func leave() -> void:
+	if G.main.playing: close()
+	else: show_panel("title")
+
+
 func show_panel(n: String) -> void:
 	if panel:
 		panel.queue_free()
@@ -428,7 +434,7 @@ func frame(t: String, sz: Vector2, ax := .5, dim := true) -> VBoxContainer:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	if open not in ["title", "death"] and not (open == "friend" and not G.main.playing):
-		h.add_child(btn("Close", close, 15))
+		h.add_child(btn("Close", leave, 15))
 	v.add_child(h)
 	return v
 
@@ -1127,7 +1133,7 @@ func _sb_world(v: VBoxContainer) -> void:
 	var KK: Dictionary = load("res://scripts/creature.gd").K
 	var big := ["dragon"] + KK.keys().filter(func(k): return KK[k].has("big"))
 	for k in KK:
-		if k in ["woken", "wizard"]:
+		if k in ["woken", "wizard", "trader"]:
 			continue
 		var tame: bool = KK[k].has("wild") and k != "ram" or k == "chicken"
 		var n: int = 1 if k in big or k == "tortoise" else 2 if k in ["golem", "troll", "sentry", "snail"] else 4

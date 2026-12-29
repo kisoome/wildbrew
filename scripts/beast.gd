@@ -1406,7 +1406,7 @@ func _pose(p: float, go: float, w: float, sp: float) -> void:
 			for i in 4:
 				b("leaf%d" % i, sin(t * 1.6 + i * 1.6) * .10 - w * .2, 0, cos(t * 1.6 + i * 1.6) * .10)
 		"shark":
-			b("tail1", 0, sin(t * (7 + sp * .6)) * .32, 0); b("tail2", 0, sin(t * (7 + sp * .6) - 1.0) * .45, 0); b("body", 0, sin(t * (7 + sp * .6) + 1.2) * .10, 0)
+			b("tail1", 0, sin(_wag(7 + sp * .6)) * .32, 0); b("tail2", 0, sin(wag_p - 1.0) * .45, 0); b("body", 0, sin(wag_p + 1.2) * .10, 0)
 			b("jaw", .15 + (.75 if air else 0.0) - a * .7); b("head", -.35 if air else 0.0); b("finL", 0, 0, -.2 + wob * .1); b("finR", 0, 0, .2 - wob * .1)
 		"sprite":
 			spun += get_process_delta_time() * (1.6 + w * 9.0 + a * 6.0)

@@ -10,6 +10,8 @@ layout(set = 0, binding = 7) uniform sampler2D made;             // the land as 
 layout(set = 0, binding = 3, r32f) uniform image2D deep;
 layout(set = 0, binding = 4, rgba16f) uniform image2D pipe;      // right, left, down, up
 layout(set = 0, binding = 5, rgba16f) uniform image2D flow; // speed x, speed z, foam, depth
+layout(set = 0, binding = 8) uniform sampler2D land;             // the land as one sees it from above. Over a tunnel that is not its floor
+layout(set = 0, binding = 9, r8) uniform image2D over;           // is there open water on top of the roof of a tunnel?
 layout(push_constant, std430) uniform P {
 	ivec2 org; ivec2 size;
 	int mode; float dt; float time; float hot;      // hot: this is lava. Thick, slow, and it cools
@@ -28,9 +30,25 @@ bool spring(ivec2 c, out float top) {
 }
 bool in_(ivec2 c) { return all(greaterThanEqual(c, org)) && all(lessThan(c, org + size)); }
 
-float run(float old, ivec2 n, float b, float d) {
+// how thick the lid on a tunnel is, floor to grass. 0: open to the sky
+float lid(ivec2 c) { float l = texelFetch(land, c, 0).r - B(c); return l > 1.2 ? l : 0.; }
+// a pool above a tunnel hands itself on from column to column, a little weaker each time, so that it ends when the pool does
+float above(ivec2 c, float l) {
+	float y = B(c) + l + .05, o = 0.;
+	for (int i = 0; i < 4; i++) {
+		ivec2 n = c + ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1))[i];
+		if (!in_(n)) continue;
+		float d = D(n);
+		if (d < .05 || B(n) + d < y) continue;
+		o = max(o, lid(n) > 0. ? imageLoad(over, n).r - .0118 : 1.);
+	}
+	return max(o, 0.);
+}
+
+float run(float old, ivec2 n, float b, float d, bool shut) {
 	if (!in_(n) || ice(n)) return 0.;
 	float bn = B(n), dn = D(n);
+	if (shut && bn > b + 7. && lid(n) == 0.) return 0.;      // that is not the end of the tunnel, that is rock
 	float dh = clamp((b + d) - (bn + dn), -5., 5.);
 	float a = clamp(max(b + d, bn + dn) - max(b, bn), 0., 7.);     // how much of the pipe is under water
 	if (hot > .5) {   // a thin sheet of it sticks where it is, a thick one creeps
@@ -50,7 +68,8 @@ void main() {
 		float d = D(c), b = B(c);
 		if (ice(c)) { imageStore(pipe, c, vec4(0.)); return; }
 		vec4 f = imageLoad(pipe, c);
-		f = vec4(run(f.x, c + ivec2(1, 0), b, d), run(f.y, c - ivec2(1, 0), b, d), run(f.z, c + ivec2(0, 1), b, d), run(f.w, c - ivec2(0, 1), b, d));
+		bool shut = lid(c) > 0. && imageLoad(over, c).r < .01;
+		f = vec4(run(f.x, c + ivec2(1, 0), b, d, shut), run(f.y, c - ivec2(1, 0), b, d, shut), run(f.z, c + ivec2(0, 1), b, d, shut), run(f.w, c - ivec2(0, 1), b, d, shut));
 		float o = (f.x + f.y + f.z + f.w) * dt;
 		if (o > d) f *= d / max(o, 1e-6);     // nobody gives more than they have
 		imageStore(pipe, c, f);
@@ -81,14 +100,21 @@ void main() {
 		s = clamp(s, vec2(-16.), vec2(16.));
 		float foam = smoothstep(2.2, 10., length(s)) * smoothstep(.0, .12, d);
 		imageStore(deep, c, vec4(d, 0., 0., 0.));
+		float roof = lid(c), up = 0.;
+		if (roof > 0.) {        // under a roof it presses, but it does not come through the rock
+			float t_;
+			up = spring(c, t_) ? 1. : above(c, roof);
+			if (up < .01) d = min(d, roof - .4);
+		}
+		imageStore(over, c, vec4(up));
 		imageStore(flow, c, vec4(s, foam, d));
 	} else if (mode == 5) {    // deep water is thick: neighbours even out, so it swells instead of bristling
 		float d = imageLoad(flow, c).a, b = B(c);
-		if (d < .25 || ice(c)) return;
+		if (d < .25 || ice(c) || lid(c) > 0.) return;
 		float s = 0.;
 		for (int i = 0; i < 4; i++) {
 			ivec2 n = c + ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1))[i];
-			if (!in_(n) || ice(n)) continue;
+			if (!in_(n) || ice(n) || lid(n) > 0.) continue;
 			float dn = imageLoad(flow, n).a;
 			if (dn > .25) s += clamp((B(n) + dn) - (b + d), -1.5, 1.5) * smoothstep(.25, 1., min(d, dn));
 		}
@@ -109,6 +135,7 @@ void main() {
 		float d = mix(D(c), spring(c, top) ? max(0., top - texelFetch(made, c, 0).r) : 0., k);
 		imageStore(deep, c, vec4(d, 0., 0., 0.));
 		imageStore(pipe, c, imageLoad(pipe, c) * (1. - k));
+		imageStore(over, c, vec4(0.));
 		imageStore(flow, c, vec4(0., 0., 0., d));
 	}
 }

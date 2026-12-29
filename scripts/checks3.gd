@@ -2239,3 +2239,69 @@ func same() -> void:
 	var mine_ := [S.hue, str(G.net.pal.LOOK.tone(G.net.pal.my_look()).to_html(false)), _dye(S.n)]
 	print("SAME there ", a, " here ", mine_)
 	ok(a[0] != "" and a[2] != "" and a == mine_, "dragon and giant are the same colours on both screens")
+
+
+# ------------------------------------------------------------ the reworked moves, done over there and watched from here
+func c_does(a) -> Dictionary:
+	var P = G.player
+	var A = G.magic.legs
+	fix()
+	P.states.clear()
+	G.bar[0] = D.leg_spell(a[0])
+	P.sel = 0
+	P.cds.clear()
+	P.st.clear()
+	P.mana = 9999
+	look(a[1])
+	await M.get_tree().physics_frame
+	P.aim = a[1]
+	P.try_cast(true)
+	var t := 0.0
+	var poses := {}
+	while t < float(a[2]):
+		if A.hold.has("id"):
+			A.hold["seen"] = Time.get_ticks_msec()
+		P.gas2 = a[0] == a[3] and (fmod(t, 1.0) < .1 if t < 2.2 else t < 4.6)
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+		if P.cast_t > 0:
+			poses[P.cast_k] = 1
+	P.gas2 = false
+	P.calm_t = 30.0
+	return {"poses": poses.keys(), "form": P.form, "ry": P.mdl.rotation.y}
+
+
+func moves() -> void:
+	await ask("rules", [{"mobs": false, "hurt": false, "ff": false, "hp": 1.0, "mana": true}])
+	M.clear_mobs()
+	put(spot)
+	await ask("be", [{"v": 2, "hat": 5, "cape": 1, "hair": 29, "top": 18, "pants": 7, "neck": 1, "belt": 1, "tail": 6}])
+	var sus: String = c.opt("sus", "")
+	for id in c.opt("spells", "spiral").split("+"):
+		await ask("put", [spot + Vector3(0, 0, -9)])
+		await G.wait(.7)
+		look(G.net.pal.mid())
+		var P = G.net.pal
+		var seen := {}
+		var got := []
+		var f := func() -> void:
+			got.append(await ask("does", [id, spot + Vector3(-26, 3, -9), 5.4 if id == sus else 2.8, sus]))
+		f.call()
+		var t := 0.0
+		while got.is_empty() and t < 12.0:
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+			if P.cast_t > 0:
+				seen[P.cast_k] = 1
+			for k in ["sus_bow", "sus_cut"]:
+				if P.has_state(k):
+					seen[k] = 1
+			if P.form != "":
+				seen["form " + P.form] = 1
+		await G.wait(1.6)
+		print("MOVES ", id, ": there ", got, "  seen here ", seen.keys())
+		ok(not got.is_empty() and not seen.is_empty(), id + ": the friend is seen doing it")
+	await G.wait(.5)
+	var r = G.net.pal.sk.get_node_or_null("TailRig")
+	ok(r != null, "the friend has a monkey tail")
+

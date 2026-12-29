@@ -77,7 +77,8 @@ func _hue() -> void:
 		for i in m.mesh.get_surface_count():
 			var a = m.get_active_material(i)
 			if a is ShaderMaterial and a.shader and a.shader.resource_path.ends_with("toon.gdshader"):
-				if m.get_surface_override_material(i) == null:
+				if not m.has_meta("own%d" % i):      # its own copy, always: everybody's clothes are made of the same stuff
+					m.set_meta("own%d" % i, true)
 					a = a.duplicate()
 					m.set_surface_override_material(i, a)
 				a.set_shader_parameter("dye", Vector4(c.r, c.g, c.b, 1.0))

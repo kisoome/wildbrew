@@ -6,88 +6,245 @@ const CURSE := [Color(1.6, .5, .5), Color("ff2a3a"), Color("7a0418")]
 
 
 ## the ball of wind you hold in one hand
+## the ball of wind you hold in one hand: streams racing round every which way inside something like glass
 func _spiral_n(c := WIND) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
-	_ball(_plain(c[0]), Vector3.ZERO, n).scale = Vector3.ONE * .50
-	for i in 3:
-		var s := _shell(c, .50 + i * .06, Vector2(4 + i, 2), Vector2(2.2 - i * 1.7, .5 * i))
-		s.reparent(n)
-		s.position = Vector3.ZERO
-		s.rotation = Vector3(i * 1.1, 0, i * .8)
-		s.scale = Vector3.ONE * (.80 + i * .10)
-	_glow(c[2], 1.3, 1.8, n).scale = Vector3.ONE * 1.9
+	var cols := {"hot": Color.WHITE, "mid": Color(.42, .82, 1.0), "deep": Color(.07, .38, .98)}
+	cols["body"] = .86
+	_ball(G.shader_mat("rasen", cols), Vector3.ZERO, n)
+	var o := cols.duplicate()      # and a few that got away
+	o.merge({"body": 0.0, "core": 0.0, "thick": .42, "rows": 2.2, "speed": .8, "amt": .65}, true)
+	_ball(G.shader_mat("rasen", o), Vector3.ZERO, n).scale = Vector3.ONE * 1.13
+	_glow(c[2], .42, 1.6, n).scale = Vector3.ONE * 1.9
 	return n
+
+
+## just past the fingers of that hand, whatever the arm is doing
+func _grip(r: float, s := "R") -> Vector3:
+	var h := _hand_of(s)
+	var e: Vector3 = (own.sk.global_transform * own.sk.get_bone_global_pose(own.sk.find_bone("fore" + s))).origin
+	return h + (h - e).normalized() * (r * .85 + .05 * own.size)
+
+
+## charge it standing, then run with it at whatever you look at, for as long as you hold on. Letting go sets it off, and so does
+## running into somebody. How full it was, and who it was; or nothing, if there is nobody left to hold it
+func _run_with(id: String, secs: float, b: Node3D, R: float, poses: Array, each: Callable) -> Dictionary:
+	if not _keep_hold(id):
+		b.queue_free()
+		return {}
+	var H := hold
+	var t := 0.0
+	var got = null
+	var told := false
+	while not own.dead and got == null and (_held(H) or t < .22):
+		await frame()
+		var dt := mine()
+		t += dt
+		var u := clampf(t / secs, 0, 1)
+		var go: bool = u >= 1.0
+		own.cast_k = poses[1 if go else 0]
+		own.cast_n = .56
+		own.cast_t = .3
+		b.global_position = _grip(R * own.size) if go or poses[0] != "swirl" else (_hand_of("R") + _hand_of("L")) * .5 + own.facing() * .12
+		b.scale = Vector3.ONE * R * own.size * lerpf(.12, 1.0, u * u * (3 - 2 * u))
+		if go and not told:
+			told = true
+			_full(b.global_position, Color("a8e4ff"))
+			_snd("whoosh_big", 1, 1.4)
+		if go and not ghost:
+			own.rush_t = own.t + .1
+			var v: Vector3 = own.vel.normalized() if own.vel.length() > 2 else own.facing()
+			for c in foes(own.mid() + v * .9 * own.size, .9 * own.size):
+				if c.kind != "chicken":
+					got = c
+					break
+		each.call(u, dt, go)
+	if _held(H):
+		hold = {}
+	own.rush_t = -9.0
+	if own.dead:
+		b.queue_free()
+		return {}
+	if got:
+		var to: Vector3 = got.mid() - own.mid()
+		own.strike_y = atan2(to.x, to.z)
+		own.strike_t = own.t + .9
+	own.cast_k = "thrust"      # and there you stand, arm out
+	own.cast_n = .7
+	own.cast_t = .7
+	if not ghost:
+		own.vel = Vector3.ZERO
+		own.push_t = own.t + .45
+		own.hover_y = own.global_position.y
+		own.hover_t = .45
+		own.ghost_t = maxf(own.ghost_t, .35)
+	return {"z": maxf(.3, clampf(t / secs, 0, 1)), "c": got}
 
 
 func _palm() -> Vector3:
 	return own.mid() + (own.facing() * .75 + _right(own.facing()) * .42 + Vector3(0, .02, 0)) * own.size
 
 
+## it comes undone: the same ball, all at once much too big, and then only the streams are left
+func _swell(n: Node3D, p: Vector3, a: float, b: float) -> void:
+	var t := 0.0
+	var p0 := n.global_position
+	while t < .42:
+		await frame()
+		var dt := tick()
+		t += dt
+		var u := t / .42
+		n.global_position = p0.lerp(p, minf(1.0, u * 3.0))
+		n.scale = Vector3.ONE * lerpf(a, b, 1.0 - pow(1.0 - u, 3.0))
+		n.rotation.y += dt * 14
+		for i in 3:
+			var m: ShaderMaterial = (n.get_child(i) as MeshInstance3D).material_override
+			if i == 0:
+				m.set_shader_parameter("body", .86 * pow(1.0 - minf(1.0, u * 1.5), 1.5))
+				m.set_shader_parameter("core", 1.0 - minf(1.0, u * 1.8))
+				m.set_shader_parameter("thick", 1.0 - .5 * u)
+			m.set_shader_parameter("amt", (1.0 if i == 0 else .65) * (1.0 - smoothstep(.55, 1.0, u)))
+	n.queue_free()
+
+
 func _spiral(_f: Vector3, _a: Vector3) -> void:
+	var R := .40
 	var n := _spiral_n()
 	_snd("wind", 0, 1.5)
+	var K := {"k": 0.0}
+	var each := func(u: float, dt: float, go: bool) -> void:
+		n.rotation.y += dt * 5
+		_hum("swirl", "swirl", 1.0 + float(go) * 2.0, .8 + u * .6)
+		K.k -= dt
+		if K.k <= 0:
+			K.k = .05
+			_glints(n, 1.0 + .6 * u, 1, Color(1.2, 1.6, 1.8), .2, .008)
+			G.fx.light(n.global_position, Color("7ad0ff"), 8, 3.4 * u, .12)
+			if go and own.vel.length() > .5:      # the air it leaves behind
+				_hoop(n.global_position, -own.vel.normalized(), .30 * own.size, .75 * own.size, .28, Color("a8e4ff"), 1.0, .07)
+				G.fx.streaks(n.global_position, "water", 2, 5, .22, .2, -own.vel.normalized())
+	var q: Dictionary = await _run_with("spiral", .75, n, R, ["swirl", "ninja"], each)
+	if q.is_empty():
+		return
+	var z: float = q.z
+	var c = q.c
+	var d: Vector3 = (c.mid() - own.mid()).normalized() if c else (own.aim_pos() - own.mid()).normalized()
+	var p: Vector3 = n.global_position
 	var t := 0.0
-	while t < .55 and not own.dead:
+	var tk := 0.0
+	while t < .38 and not own.dead:   # it grinds before it lets go, in your hand
 		await frame()
-		_hum("swirl", "swirl", 1, .8 + t * .9)
 		var dt := mine()
-		t += dt
-		own.cast_k = "swirl"
-		own.cast_n = .56
-		own.cast_t = .35
-		n.global_position = (_hand_of("R") + _hand_of("L")) * .5 + own.facing() * .12
-		n.rotation.y += dt * 24
-		n.scale = Vector3.ONE * (.05 + t * .62)
-		if randf() < .5:
-			_glints(n, 1.7, 2, Color(1.0, 1.5, 1.8), .2, .010)
-	var d: Vector3 = (own.aim_pos() - own.mid()).normalized()
-	own.vel = d * 40 + Vector3(0, 2, 0)
-	own.air = true
-	own.push_t = own.t + .42
-	own.ghost_t = maxf(own.ghost_t, .35)
-	_snd("whoosh_big", 3, 1.4)
-	var got = null
-	t = 0.0
-	while t < .55 and got == null and not own.dead:   # run it into somebody
-		await frame()
-		_hum("swirl", "swirl", 3, 1.4)
-		t += mine()
-		own.cast_k = "thrust"
-		own.cast_t = .4
-		n.global_position = own.mid() + d * 1.15 * own.size
-		n.rotation.y += mine() * 30
-		n.scale = Vector3.ONE * .42 * own.size
-		for c in foes(n.global_position, 1.9):
-			got = c
-			break
-		if t > .12 and n.global_position.distance_to(ter.surf(n.global_position)) < .5 or wor.push_out(n.global_position, .3).distance_to(n.global_position) > .4:
-			break
-	own.vel *= .12
-	var p := n.global_position
-	for i in 7:   # it grinds before it lets go
-		n.global_position = p + G.rv(.05)
-		n.scale = Vector3.ONE * (.5 + i * .13)
-		n.rotation.y += 1.1
-		G.fx.streaks(p, "wind", 8, 15, .4, .25)
-		_shake(.15 + i * .04, p)
-		_hum("swirl", "swirl", 4, 1.5 + i * .1)
-		for c in foes(p, 2.4):
-			mag.strike(c, S("wind", 30), 1, Vector3.ZERO, true)
-			if not ghost:
-				c.put("stag", .3)
-		await G.wait(.05)
-	n.queue_free()
-	_hoop(p, d, .6, 8.0, .5, Color("a8e4ff"), 14.0, .16)
-	_hoop(p, d, .4, 5.0, .4, Color.WHITE, 22.0, .12)
-	G.fx.boom(p, 4.5, "wind", "water")
+		t += dt; tk -= dt
+		own.cast_t = maxf(own.cast_t, .3)
+		p = _grip(R * own.size * lerpf(1.0, 1.9, t / .38) * z)
+		n.global_position = p + G.rv(.03)
+		n.scale = Vector3.ONE * R * own.size * z * lerpf(1.0, 1.9, t / .38)
+		n.rotation.y += dt * 20
+		_hum("swirl", "swirl", 4, 1.5 + t * 2)
+		if tk <= 0:
+			tk = .05
+			G.fx.streaks(p, "wind", 8, 15, .4, .25)
+			_shake(.15 + t * .6, p)
+			for e in foes(p, 1.0 + 1.6 * z):
+				mag.strike(e, S("wind", 30 * z), 1, Vector3.ZERO, true)
+				if not ghost:
+					e.put("stag", .3)
+	_hoop(p, d, .6, 8.0 * z, .5, Color("a8e4ff"), 14.0, .12)
+	_hoop(p, d, .4, 5.0 * z, .4, Color.WHITE, 22.0, .09)
+	_swell(n, p + d * .8, R * own.size * z * 1.9, 4.2 * z)
+	G.fx.streaks(p, "water", int(26 * z), 24, .6, .4)
+	G.fx.light(p, Color("7ad0ff"), 24 * z, 8, .35)
+	_flash(Color(.7, .9, 1), .16 * z)
 	Sfx.at("boom_m", p, 6, 1.1)
-	_shake(.6, p)
-	ter.crater(p + d * 1.2, 4.0, 1.6)
-	wor.hurt(p + d * 2, 4.5, 420, "wind", d * 24)
-	for c in foes(p, 4.2):
-		mag.strike(c, S("wind", 290), 1, d * 44 + Vector3(0, 10, 0))
-		_twirl(c, d)
+	_shake(.6 * z, p)
+	ter.crater(p + d * 1.2, 4.0 * z, 1.6 * z)
+	wor.hurt(p + d * 2 * z, 4.5 * z, 420 * z, "wind", d * 24)
+	for e in foes(p + d, 1.2 + 3.4 * z):
+		mag.strike(e, S("wind", 290 * z), 1, (d * 44 + Vector3(0, 10, 0)) * z)
+		_twirl(e, d)
+
+
+## a hand full of lightning, dragged along the ground until it meets somebody
+func _sparrow(_f: Vector3, _a: Vector3) -> void:
+	var b := Node3D.new()
+	add_child(b)
+	_ball(_plain(Color(1.7, 1.9, 2.0)), Vector3.ZERO, b).scale = Vector3.ONE * .62
+	_glow(Color("6ab0ff"), 1.7, 1.7, b).scale = Vector3.ONE * 3.0
+	_glow(Color("3a6aff"), .7, 2.4, b).scale = Vector3.ONE * 6.5
+	_mood(Color(.10, .16, .34), .5, 1.6)
+	var K := {"k": 0.0, "g": Vector3.INF, "far": 9.0}
+	var each := func(u: float, dt: float, go: bool) -> void:
+		_hum("birds", "birds", 1.0 + float(go), .9 + u * .3)
+		if go:
+			_mood(Color(.10, .16, .34), .35, .4)
+		var h: Vector3 = b.global_position
+		var g: Vector3 = own.global_position + (h - own.global_position).slide(own.wn) if own.wn.y < .9 else ground(h)
+		if go and own.air:
+			K.g = Vector3.INF
+		elif go:      # a burning line where the hand has been, and little sparks jumping out of it
+			var L: float = 99.0 if K.g == Vector3.INF else g.distance_to(K.g)
+			if L > .45:
+				var up: Vector3 = own.wn
+				if L < 6.0:
+					var l: PackedVector3Array = G.fx.crook(K.g + up * .06, g + up * .06, .10)
+					G.fx.arc([[l, 1.0, 0.0, 1.0]], .10, BOLT, 1.5, 0.0, .05)
+					K.far += L
+				G.fx.arc(G.fx.fork(g, g + (G.rv(1.0).slide(up) * 1.2 + up * randf_range(.3, 1.1)) * randf_range(.5, 1.1), 2, .3), .035, BOLT, .3, 0.0, .2)
+				if up.y > .9:
+					ter.daub(g, .9, 0, 1.0)
+					if K.far > 1.6:
+						K.far = 0.0
+						ter.crater(g, .95, .22)
+				K.g = g
+		K.k -= dt
+		if K.k <= 0:
+			K.k = .045
+			for i in 3:
+				G.fx.arc(G.fx.fork(h, h + G.rv().normalized() * randf_range(.6, 1.2 + 1.6 * u), 3, .26), .05, BOLT, .14, 0.0, .12)
+			G.fx.arc(G.fx.fork(h, g + _disc(.5 if go else 2.6), 3, .22), .05, BOLT, .15, 0.0, .1)
+			G.fx.light(h, Color("a8c8ff"), 11, 5, .1)
+			_shake(.05)
+	var q: Dictionary = await _run_with("sparrow", .8, b, .20, ["clutch", "sparks"], each)
+	if q.is_empty():
+		return
+	var z: float = q.z
+	var c = q.c
+	var d: Vector3 = (c.mid() - own.mid()).normalized() if c else (own.aim_pos() - own.mid()).normalized()
+	await G.wait(.07)      # the arm goes out
+	var p := _grip(.2)
+	_snd("storm", 7, 1.35)
+	_snd("boom_m", 1, 1.5)
+	_ink(p, [[2, Color(.02, .04, .14), Color(.75, .90, 1), .06]])
+	_flash(Color(.8, .9, 1), .25)
+	_shake(.7 * z, p)
+	_hoop(p, d, .3, 6.0 * z, .35, Color("9ac8ff"), 10.0, .10)
+	var dirs := []
+	for i in 7:
+		dirs.append(i * TAU / 7 + G.to(.3))
+	if p.y - ground(p).y < 4.0:
+		_roots(ground(p), dirs, 6, 3.4 * z, .07)
+	for w in 7:   # it cracks outwards from the hand, over and over
+		p = _grip(.2)
+		b.global_position = p
+		b.scale = Vector3.ONE * .20 * own.size * (2.2 - w * .25)
+		own.cast_t = maxf(own.cast_t, .25)
+		var ps := []
+		for i in (9 if w < 4 else 5):
+			ps.append_array(G.fx.fork(p, p + (G.rv(1.0) + d * .7).normalized() * randf_range(3.0, 9.5) * z, 4, .24))
+		G.fx.arc(ps, .13 if w < 2 else .08, BOLT, .20, 0.0, .15)
+		G.fx.light(p, Color("a8c8ff"), 26 * z, 9, .12)
+		if w == 0:
+			ter.crater(p + d * 1.4, 3.2 * z, 1.3 * z)
+			wor.hurt(p + d * 1.6, 5.0 * z, 340 * z, "arcane", d * 14)      # (thunder would set the grass on fire)
+			for e in foes(p + d, 1.4 + 3.4 * z):
+				mag.strike(e, S("storm", 480 * z, .8, ["chain", "pierce"], "arcane"), 1, d * 12 + Vector3(0, 6, 0))
+		else:
+			for e in foes(p + d, 1.4 + 3.0 * z):
+				mag.strike(e, S("storm", 45 * z, .8, [], "arcane"), 1, d * 2, true)
+		await G.wait(.055)
+	b.queue_free()
 
 
 func _twirl(c, d: Vector3) -> void:
@@ -109,8 +266,8 @@ func _windstar(_f: Vector3, _a: Vector3) -> void:
 		m.rotation.y = -a + .5
 		m.scale = Vector3(1.5, .5, 1.5)
 		bl.append(m)
-	var disc: MeshInstance3D = G.fx.mi(G.fx.lathe("saw", func(u): return .55 + u * .62, .05, 48, 4), G.fx.swirl_mat(WIND, {"rep": Vector2(4, 1), "scroll": Vector2(3.4, 0), "twist": 1.8, "cut": .46, "fade_a": .1, "fade_b": .5, "power": 2.2}), Vector3.ZERO, n)
-	disc.scale = Vector3(2.6, 1, 2.6)
+	var disc: MeshInstance3D = _ball(G.shader_mat("rasen", {"hot": Color.WHITE, "mid": Color(.55, .86, 1.0), "deep": Color(.12, .45, 1.0), "flat_": true, "body": .10, "core": 0.0, "rows": 9.0, "thick": 1.5, "speed": 1.2}), Vector3.ZERO, n)
+	disc.scale = Vector3(2.7, .05, 2.7)
 	var at_ := func() -> Vector3: return _hand_of() + Vector3(0, .95, 0) * own.size
 	var each := func(u: float, dt: float) -> void:
 		n.rotation.y += dt * (10 + 26 * u)
@@ -216,6 +373,45 @@ func _breach(p: Vector3, d: Vector3, R: float, deep := 5.0) -> void:
 
 
 ## it hangs in front of your mouth while you keep breathing into it, and goes when you stop
+## drawn fire: [the node, its materials]. Nothing like a star
+func _blaze() -> Array:
+	var n := Node3D.new()
+	add_child(n)
+	var ms := []
+	for i in 2:
+		var mt: ShaderMaterial = G.shader_mat("blaze", {"veil": float(i), "seed": randf() * 5.0})
+		var m := _ball(mt, Vector3.ZERO, n)
+		m.scale = Vector3.ONE * [1.0, 1.24][i]
+		m.extra_cull_margin = 40
+		ms.append(mt)
+	return [n, ms]
+
+
+## the breath between your lips and the ball: leaves along a, arrives at c, thin here and thick there
+func _breath_tube(m: ImmediateMesh, a: Vector3, b: Vector3, c: Vector3, r0: float, r1: float) -> void:
+	m.clear_surfaces()
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := []
+	for i in 15:
+		var u := i / 14.0
+		var p := a.lerp(b, u).lerp(b.lerp(c, u), u)
+		var d := (b - a).lerp(c - b, u).normalized()
+		var x := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized()
+		rings.append([p, x, x.cross(d), lerpf(r0, r1, pow(u, 1.3)), u])
+	for i in 14:
+		for k in 12:
+			for q in [[i, k], [i, k + 1], [i + 1, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
+				var g: Array = rings[q[0]]
+				var h: float = q[1] * TAU / 12.0
+				var nn: Vector3 = (g[1] as Vector3) * cos(h) + (g[2] as Vector3) * sin(h)
+				m.surface_set_normal(nn)
+				m.surface_set_uv(Vector2(q[1] / 12.0, g[4]))
+				m.surface_set_color(Color(g[3], 0, 0))
+				m.surface_add_vertex((g[0] as Vector3) + nn * float(g[3]))
+	m.surface_end()
+
+
+## you keep breathing into it, and it swings after wherever you look like something heavy on a string
 func _greatball(_f: Vector3, _a: Vector3) -> void:
 	if not _keep_hold("greatball"):
 		return
@@ -229,36 +425,60 @@ func _greatball(_f: Vector3, _a: Vector3) -> void:
 	if own.dead:
 		return
 	_snd("fire", 7, .6)
-	var n: Node3D = _star([Color(1, .96, .70), Color(1, .62, .12), Color(.95, .22, .04)])[0]
+	var bz := _blaze()
+	var n: Node3D = bz[0]
 	n.set_meta("great", true)
+	var im := ImmediateMesh.new()
+	var bm: ShaderMaterial = G.shader_mat("breath", {})
+	var tube: MeshInstance3D = G.fx.mi(im, bm)
+	tube.global_transform = Transform3D.IDENTITY
+	tube.extra_cull_margin = 60
 	var t := 0.0
 	var tk := 0.0
 	var ck := 0.0
 	var R := .2
 	var d: Vector3 = own.facing()
+	var v := Vector3.ZERO
+	var p := Vector3.INF
+	var o := Vector3.ZERO
 	while not own.dead and t < 14.0 and (_held(H) or t < .28):
 		await frame()
-		var dt := mine()
+		var dt := minf(.05, mine())
 		t += dt; tk -= dt; ck -= dt
 		own.cast_k = "breathe"
 		own.cast_n = .8
 		own.cast_t = .4
-		var o: Vector3 = own.mid() + Vector3(0, .5, 0) * own.size
-		d = (own.aim_pos() - o).normalized()
+		d = (own.aim_pos() - own.mid()).normalized()
+		o = own.mid() + (Vector3(0, .5, 0) + d * .34) * own.size
 		R = lerpf(R, 2.7, 1.0 - exp(-dt * 1.8))
-		var p = o + d * (1.0 + R * 1.15) * own.size
+		var far: float = (1.6 + R * 1.25) * own.size
+		var want := o + d * far
+		if p == Vector3.INF:
+			p = want
+		v += ((want - p) * 21.0 - v * 5.4) * dt      # it follows. It does not hurry
+		p += v * dt
+		var off := p - o
+		if off.length() < R * 1.05 + .5:      # but never into your face
+			p = o + off.normalized() * (R * 1.05 + .5)
+		elif off.length() > far * 1.5:
+			p = o + off.normalized() * far * 1.5
 		p.y = maxf(p.y, ter.walk(p.x, p.z, p.y) + R * .8)
 		n.global_position = p
-		n.scale = Vector3.ONE * R * (1.0 + .05 * sin(t * 25))
+		n.scale = Vector3.ONE * R * (1.0 + .04 * sin(t * 25))
+		var drag := (-v * .055).limit_length(1.5) + (o - p).normalized() * .22
+		for m in bz[1]:
+			m.set_shader_parameter("tail", drag)
+		_breath_tube(im, o, o + d * o.distance_to(p) * .62, p + (o - p).normalized() * R * .35, .09 * own.size, R * .52)
+		bm.set_shader_parameter("len", o.distance_to(p))
 		var u := R / 2.7
 		_hum("breath", "fire_loop", lerpf(-4, 5, u), 1.25 - .35 * u)
-		_mood(Color(.42, .14, .02), .5 * u, .4)
+		_mood(Color(.42, .14, .02), .4 * u, .4)
 		_back_off(2.2 * u, .3, .5 * u)
 		if tk <= 0:
-			tk = .06
-			G.fx.streaks(o, "fire", 6, 16 + R * 6, .7, .22, d)
-			_lobe(p + G.rv(R * .6), R * randf_range(.3, .5), BURN, randf_range(.5, .8), Vector3(0, 3.5, 0), 0, .5)
-			G.fx.light(p, Color("ff9a3a"), 12 + R * 6, 6, .2)
+			tk = .07
+			G.fx.streaks(o, "fire", 3, 14 + R * 5, .5, .22, d)
+			G.fx.burst(p + G.rv(R), "fire", 3, 3.0, .24, .7)
+			G.fx.light(p, Color("ff9a3a"), 12 + R * 6, 4, .2)
 			_shake(.05 * u)
 		if ck <= 0:
 			ck = .25
@@ -266,8 +486,9 @@ func _greatball(_f: Vector3, _a: Vector3) -> void:
 				mag.strike(c, S("fire", 64), 1, d * 9 + Vector3(0, 4, 0), true)
 	if _held(H):
 		hold = {}
-	if own.dead:
+	if own.dead or p == Vector3.INF:
 		n.queue_free()
+		tube.queue_free()
 		return
 	own.cast_k = "breathe"
 	own.cast_n = .5
@@ -275,25 +496,36 @@ func _greatball(_f: Vector3, _a: Vector3) -> void:
 	_snd("whoosh_big", 6, .7)
 	_snd("fire", 5, .5)
 	var end := 4.2 + 1.3 * clampf(t / 2.0, 0, 1)
+	var r0 := R
+	d = (own.aim_pos() - p).normalized()
+	v = d * maxf(8.0, v.dot(d))
 	t = 0.0
 	while t < 2.8:
 		await frame()
 		var dt := tick()
 		t += dt; tk -= dt
 		R = lerpf(R, end, 1.0 - exp(-dt * 4.0))
-		var p := n.global_position + d * dt * 27
+		v = v.lerp(d * 27.0, 1.0 - exp(-dt * 6.0))
+		p = n.global_position + v * dt
+		if t < .34:      # the string lets go of your mouth and is swallowed
+			_breath_tube(im, o.lerp(p, t / .34), o.lerp(p, .5 + t), p - d * R * .3, .10, r0 * .42 * (1.0 - t / .34) + .05)
+			bm.set_shader_parameter("gone", t * 1.6)
+		elif is_instance_valid(tube):
+			tube.queue_free()
 		if _wall(p, d, R):
 			_breach(p, d, R)
 			break
 		p.y = maxf(p.y, ter.walk(p.x, p.z, p.y) + R * .55)   # over grass and pebbles it rolls
 		n.global_position = p
 		n.scale = Vector3.ONE * R * (1.0 + .04 * sin(t * 25))
+		for m in bz[1]:
+			m.set_shader_parameter("tail", -v * .042)
 		Sfx.hum("ball%d" % n.get_instance_id(), "fire_loop", 5, .75, p)
 		if tk <= 0:
 			tk = .06
 			var g := ground(p)
-			_lobe(p - d * R * .5 + G.rv(R * .4), R * randf_range(.4, .6), BURN, randf_range(.7, 1.0), Vector3(0, 3, 0) - d * 2, 0, .6)
-			G.fx.light(p, Color("ff9a3a"), 28, 8, .2)
+			G.fx.burst(p - d * R + G.rv(R * .5), "fire", 5, 4.0, .4, .8)
+			G.fx.light(p, Color("ff9a3a"), 28, 6, .2)
 			if p.y - g.y < R:
 				ter.daub(g, R * 1.1, 0, 1.0)
 				ter.crater(g, R * .8, .35, .1)
@@ -302,6 +534,8 @@ func _greatball(_f: Vector3, _a: Vector3) -> void:
 			wor.hurt(p, R + .5, 120, "fire", d * 8)
 			for c in foes(p, R + .6):
 				mag.strike(c, S("fire", 64), 1, d * 13 + Vector3(0, 5, 0), true)
+	if is_instance_valid(tube):
+		tube.queue_free()
 	_flash(Color(1, .8, .4), .2)
 	Sfx.at("boom_l", n.global_position, 5, 1.0)
 	var e := n.global_position
@@ -400,6 +634,8 @@ func _blacken(c, p: Vector3, r: float) -> void:
 
 
 ## half a giant, made of nothing but temper, with you inside
+## a guardian of light stands round you, sword in hand. It swings by itself at whoever comes close, and whenever you tell it to.
+## Keep telling it, and it draws a bow
 func _giantself(_f: Vector3, _a: Vector3) -> void:
 	var c: Color = own.LOOK.tone(own.my_look())      # it is made of you, so it is your colour
 	var hot := Color(lerpf(c.r, 1.0, .62), lerpf(c.g, 1.0, .62), lerpf(c.b, 1.0, .62)) * 1.6
@@ -421,14 +657,32 @@ func _giantself(_f: Vector3, _a: Vector3) -> void:
 		q.extra_cull_margin = 12
 		for i in q.mesh.get_surface_count():
 			q.set_surface_override_material(i, mat)
-	var k = load("res://scripts/king.gd").new(m)
+	var k = load("res://scripts/guardian.gd").new(m)
 	var fire := _flame_m([hot, c, c.darkened(.45)])   # it burns at the hem
-	var blade: MeshInstance3D = G.fx.mi(G.fx.sphere(), G.shader_mat("spirit", {"col": c.lightened(.2), "hot": hot * 1.1, "foot": -99.0}))
+	var lit: ShaderMaterial = G.shader_mat("spirit", {"col": c.lightened(.2), "hot": hot * 1.1, "foot": -99.0})
+	lit.render_priority = -1      # seen through its owner
+	var blade: MeshInstance3D = G.fx.mi(G.fx.sphere(), lit)
 	blade.extra_cull_margin = 8
+	var bow: MeshInstance3D = G.fx.mi(_bow_mesh(), lit)
+	bow.extra_cull_margin = 8
+	var line := ImmediateMesh.new()
+	var cord: MeshInstance3D = G.fx.mi(line, _plain(hot))
+	cord.global_transform = Transform3D.IDENTITY
+	cord.extra_cull_margin = 20
+	var arrow := _shaft(c, hot)
 	const Z := 1.55
 	var t := 0.0
 	var sw := 9.0       # since the last swing
+	var kind := 0
 	var hit := true
+	var down := 0.0     # how long you have been pressing
+	var was := false
+	var draw := 0.0     # how far the string is back
+	var held := 0.0
+	var told := false
+	var ry: float = own.yaw + PI
+	var bob := Vector3.ZERO
+	var bd := Vector3.UP
 	while is_instance_valid(own) and own.has_state("susanoo") and not own.dead:
 		await frame()
 		var dt := tick()
@@ -436,39 +690,240 @@ func _giantself(_f: Vector3, _a: Vector3) -> void:
 			break
 		t += dt; sw += dt
 		_back_off(8.5, .4, 0.0, 2.6)      # far enough to see past it
-		var f: Vector3 = own.facing()
-		var up := smoothstep(0, .6, t) * (1.0 - smoothstep(0, .5, .5 - minf(.5, float(own.states.get("susanoo", 0.0)) - G.now)))
-		mat.set_shader_parameter("amt", up * .82)
-		n.global_position = own.global_position - f * .6 + Vector3(0, -1.0 + up * .1, 0)
-		n.rotation.y = atan2(f.x, f.z)
-		n.scale = Vector3.ONE * Z * (.7 + .3 * up)
-		fire.global_position = own.global_position - Vector3(0, .3, 0)
-		fire.scale = Vector3(2.0, 1.1, 2.0) * maxf(.05, up)
-		var near = mag.nearest(own.mid() + f * 5.0, 6.5)
-		if sw > 1.15 and near != null and t > .7:
+		var ask := false
+		var pulling := false
+		if ghost:
+			pulling = own.has_state("sus_bow")
+			ask = own.has_state("sus_cut") and sw > .6
+		else:
+			var on: bool = own.gas2 or G.ui.open == "" and not G.ui.typing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			down = down + dt if on else 0.0
+			ask = on and not was and sw > .55      # one press, one swing
+			was = on
+			pulling = down > .30
+			if pulling:
+				own.states["sus_bow"] = G.now + .12
+				own.states["susanoo"] = maxf(own.states.get("susanoo", 0.0), G.now + .7)      # nobody leaves with an arrow on the string
+		if draw <= 0 and not pulling and not ask and not ghost and sw > 1.15 and t > .7 and mag.nearest(own.mid() + own.facing() * 5.0, 6.5) != null:
+			ask = true
+		if ask and draw <= 0 and t > .4:
 			sw = 0.0
 			hit = false
+			kind = (kind + 1) % 3
 			Sfx.at("whoosh_big", own.mid(), 5, .6)
-		k.pose(smoothstep(0, .30, sw) * (1.0 - smoothstep(.62, 1.0, sw)), smoothstep(.30, .46, sw) * (1.0 - smoothstep(.62, 1.0, sw)), dt)
+			if not ghost:
+				own.states["sus_cut"] = G.now + .15
+		if sw < .7 or draw > 0:      # you turn with it
+			own.cast_k = "drawn" if draw > 0 else "sweep"
+			own.cast_n = .7
+			own.cast_t = maxf(own.cast_t, .12 if draw > 0 else .7 - sw)
+		var busy := sw < .8 or draw > 0
+		var f: Vector3 = own.facing()
+		var want: float = own.yaw + PI if busy or own.face_y == INF else own.face_y
+		ry = lerp_angle(ry, want, 1.0 - exp(-dt * (14.0 if busy else 5.0)))
+		bob = bob.lerp(-own.vel.limit_length(20) * .045, 1.0 - exp(-dt * 5.0))      # it comes along a little late
+		var up := smoothstep(0, .6, t) * (1.0 - smoothstep(0, .5, .5 - minf(.5, float(own.states.get("susanoo", 0.0)) - G.now)))
+		mat.set_shader_parameter("amt", up * .82)
+		n.global_position = own.global_position - Vector3(sin(ry), 0, cos(ry)) * .6 + Vector3(0, -1.0 + up * .1 + sin(t * 1.5) * .11, 0) + bob
+		n.rotation.y = ry
+		n.scale = Vector3.ONE * Z * (.7 + .3 * up)
+		fire.global_position = own.global_position - Vector3(0, .3, 0)
+		fire.scale = Vector3(2.0, 1.1 + .08 * sin(t * 3.1), 2.0) * maxf(.05, up)
+		var inv := Basis(Vector3.UP, -ry)
+		var pt: float = asin(clampf((own.aim_pos() - own.mid()).normalized().y, -1, 1))
+		var r: Dictionary = k.rest_pose(inv * own.vel, Vector3(wrapf(own.yaw + PI - ry, -PI, PI), sin(pt), 0))
+		# ---- the bow
+		if pulling and sw > .5 and t > .5:
+			held += dt
+			draw = minf(1.0, draw + dt / 1.5)
+			_hum("bow", "charge", lerpf(-10, 1, draw), .55 + .5 * draw)
+		elif draw > 0:
+			if draw > .12:
+				_loose(arrow, k.left(), draw, c, hot)
+				arrow = _shaft(c, hot)
+			draw = 0.0
+			held = 0.0
+			told = false
+			sw = .55
+			kind = 1
+		var at_: Vector3 = k.left()
+		var d: Vector3 = (own.aim_pos() - at_).normalized()
+		if draw > 0:
+			var e := smoothstep(0, 1, draw)
+			k.put(k.bow_pose((inv * d).normalized(), e), dt, 13.0)
+			if draw >= 1.0 and not told:
+				told = true
+				_full(at_, c)
+			if randf() < .5:
+				_glints(arrow, 1.0 + 2.0 * draw, 2, Color(c.r + .6, c.g + .6, c.b + .6), .25, .02)
+				G.fx.light(at_, c, 10 + 8 * draw, 4, .12)
+			_shake(.05 * draw)
+		else:
+			k.put(k.swing_pose(kind, sw, r) if sw < 1.05 else r, dt, 26.0 if sw < .62 else 9.0)
+		var grow := smoothstep(0, .18, draw)
+		bow.visible = grow > .01
+		cord.visible = bow.visible
+		arrow.visible = bow.visible
+		if bow.visible:
+			at_ = k.left()
+			var side := d.cross(Vector3.UP.rotated(d, .75)).normalized()      # a little askew, or from behind you would never see it
+			var bb := Basis(side, side.cross(d), -d).orthonormalized()
+			bow.global_transform = Transform3D(bb * Basis.from_scale(Vector3.ONE * grow * 1.15), at_)
+			var nock: Vector3 = at_ - d * lerpf(.5, 3.3, draw)
+			var tip1: Vector3 = bow.global_transform * Vector3(0, 3.3, 1.15)
+			var tip2: Vector3 = bow.global_transform * Vector3(0, -3.3, 1.15)
+			line.clear_surfaces()
+			line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			for s in [tip1, tip2]:
+				for a in [side * .03, d * .03]:
+					for v in [s - a, s + a, nock - a, nock - a, s + a, nock + a]:
+						line.surface_add_vertex(v)
+			line.surface_end()
+			arrow.global_transform = Transform3D(bb * Basis.from_scale(Vector3(.6 + .5 * draw, .6 + .5 * draw, grow)), nock + d * 2.9)
+		# ---- the sword
 		var h: Vector3 = k.hand()
-		var bd := (f * lerpf(.15, 1.0, smoothstep(.30, .44, sw) * (1.0 - smoothstep(.62, 1.0, sw))) + Vector3(0, lerpf(1.0, -.25, smoothstep(.30, .46, sw) * (1.0 - smoothstep(.62, 1.0, sw))), 0)).normalized()
+		var cut_u := smoothstep(.10, .30, sw) * (1.0 - smoothstep(.62, 1.0, sw))
+		bd = bd.slerp(((Vector3(0, 1, 0) + f * .30 + Vector3(sin(t * .9) * .12, 0, 0)).normalized()).slerp((k.along() + Vector3(0, .12, 0)).normalized(), cut_u).normalized(), 1.0 - exp(-dt * 22.0)).normalized()
+		blade.visible = draw <= 0
 		blade.global_position = h + bd * 3.4
 		blade.look_at(h + bd * 9.0, Vector3.UP if absf(bd.y) < .98 else Vector3.RIGHT)
 		blade.scale = Vector3(.10, .42, 3.8) * maxf(.05, up)
-		if not hit and sw > .40:
+		if not hit and sw > .37:
 			hit = true
 			var p: Vector3 = own.mid() + f * 5.0
-			_cut(p, (_right(f) + Vector3(0, -.8, 0)).normalized(), 15, .22, .3, c)
+			var rt := _right(f)
+			_cut(p, (rt * .5 + Vector3(0, -1.0, 0)).normalized() if kind == 0 else (rt + Vector3(0, .10 if kind == 1 else -.16, 0)).normalized(), 15, .22, .3, c)
 			_shake(.35, p)
 			Sfx.at("slash", p, 6, .5)
 			var g := ground(p)
-			ter.carve([ground(g - f * 4), g, ground(g + f * 5)], .8, 1.8)
+			if kind == 0:
+				ter.carve([ground(g - f * 4), g, ground(g + f * 5)], .8, 1.8)
+			else:
+				ter.carve([ground(g + rt * 6 - f * 2), ground(g + f * 1.5), ground(g - rt * 6 - f * 2)], .6, .9)
 			wor.hurt(p, 4.5, 260, "metal", f * 14)
 			for q in foes(p, 6.0):
 				mag.strike(q, S("metal", 130, 1, [], "arcane"), 1, f * 18 + Vector3(0, 8, 0))
 	G.fx.puffs(n.global_position + Vector3(0, 3, 0), 3.0, "arcane", 14, .8, c.darkened(.4))
-	for q in [n, fire, blade]:
-		q.queue_free()
+	for q in [n, fire, blade, bow, cord, arrow]:
+		if is_instance_valid(q):
+			q.queue_free()
+
+
+## two limbs that curl away at the ends, one unit = a metre, grip in the middle, string side +z
+func _bow_mesh() -> Mesh:
+	if G.fx.meshes.has("bigbow"):
+		return G.fx.meshes["bigbow"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var N := 28
+	for i in N + 1:
+		var u := i / float(N) * 2.0 - 1.0
+		var a := absf(u)
+		var p := Vector3(0, u * 3.3, 1.15 * pow(a, 1.6) - .35 * sin(a * PI))
+		var r := lerpf(.17, .035, pow(a, 1.2)) + .10 * exp(-pow((a - .32) / .10, 2.0))
+		for j in 9:
+			var h := j * TAU / 8.0
+			var nn := Vector3(cos(h) * .7, 0, sin(h))
+			st.set_normal(nn.normalized())
+			st.set_uv(Vector2(j / 8.0, i / float(N)))
+			st.add_vertex(p + nn * r)
+	for i in N:
+		for j in 8:
+			var q := i * 9 + j
+			for z in [q, q + 1, q + 9, q + 1, q + 10, q + 9]:
+				st.add_index(z)
+	G.fx.meshes["bigbow"] = st.commit()
+	return G.fx.meshes["bigbow"]
+
+
+## an arrow the length of a cart. It points along -z
+func _shaft(c: Color, hot: Color) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	n.visible = false
+	var body := _ball(_plain(hot), Vector3.ZERO, n)
+	body.scale = Vector3(.055, .055, 2.9)
+	var tip := _ball(_plain(hot * 1.1), Vector3(0, 0, -2.7), n)
+	tip.scale = Vector3(.05, .24, .62)
+	var tip2 := _ball(_plain(hot * 1.1), Vector3(0, 0, -2.7), n)
+	tip2.scale = Vector3(.24, .05, .62)
+	for i in 3:
+		var w := _ball(_plain(c.lightened(.3)), Vector3(0, 0, 2.4), n)
+		w.scale = Vector3(.02, .30, .55)
+		w.rotation.z = i * PI / 3
+	_glow(c, 1.2, 1.7, n).scale = Vector3(.9, .9, 3.6)
+	return n
+
+
+## and there it goes
+func _loose(arrow: Node3D, o: Vector3, z: float, c: Color, hot: Color) -> void:
+	var d: Vector3 = (own.aim_pos() - o).normalized()
+	_snd("whoosh_big", 7, 1.2)
+	_snd("ray", 2, 1.4)
+	_snd("boom_s", 2, 1.5)
+	_shake(.3 + .5 * z)
+	_flash(c.lightened(.4), .15 * z)
+	_hoop(o + d * 2, d, .5, 6.0 * z + 1.0, .4, c.lightened(.3), 16.0, .10)
+	var tr = G.fx.trail(arrow, "arcane", .5 + .5 * z, 26, .30, true, [hot, c.lightened(.25), c])
+	arrow.visible = true
+	var p := o
+	var t := 0.0
+	var hit := []
+	var far := 0.0
+	var e := Vector3.INF
+	while t < 3.0 and e == Vector3.INF:
+		await frame()
+		var dt := minf(.05, tick())
+		t += dt
+		var q := p + d * dt * (120.0 + 130.0 * z)
+		var w = ter.ray(p, d, p.distance_to(q) + .5)
+		var stop := q
+		if w != null and w is Vector3 and (w as Vector3).distance_to(p) < p.distance_to(q) and ter.open(q) < .5:
+			stop = w
+			e = w
+		var L := p.distance_to(stop)
+		for u in range(0, int(L / 2.5) + 1):      # nothing it passes is spared
+			var s := p + d * minf(L, u * 2.5)
+			if far + u * 2.5 > 6.0 and e == Vector3.INF and wor.push_out(s, .3).distance_to(s) > .5:
+				e = s
+			for x in foes(s, 1.9):
+				if not hit.has(x):
+					hit.append(x)
+					mag.strike(x, S("arcane", 130 + 330 * z, 1, ["pierce"], "light"), 1, d * 30 + Vector3(0, 7, 0))
+			if e != Vector3.INF:
+				break
+		var hw := get_viewport().world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, stop, 1))
+		if hw and far > 4.0 and e == Vector3.INF:
+			e = hw.position
+		far += L
+		p = stop if e == Vector3.INF else e
+		arrow.global_position = p
+		arrow.global_basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT) * Basis.from_scale(Vector3(1.1, 1.1, 1.25))
+	if is_instance_valid(tr):
+		tr.dead = true
+	arrow.queue_free()
+	if e == Vector3.INF:
+		return
+	var R := 3.0 + 5.0 * z
+	_flash(c.lightened(.4), .12)
+	Sfx.at("boom_l", e, 5, 1.15)
+	_shake(.8 * z, e)
+	_hoop(e - d, -d, .6, R * 1.5, .5, c.lightened(.3), 8.0, .12)
+	var burst := _ball(G.shader_mat("spirit", {"col": c, "hot": hot, "foot": -99.0}), e)
+	burst.scale = Vector3.ONE * .5
+	var tw := burst.create_tween()
+	tw.tween_property(burst, "scale", Vector3.ONE * R, .22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_method(func(v): (burst.material_override as ShaderMaterial).set_shader_parameter("amt", v), 1.0, 0.0, .5)
+	tw.tween_callback(burst.queue_free)
+	G.fx.streaks(e, "arcane", 30, 26, .6, .5)
+	G.fx.dust(e, R * .6)
+	if ter.open(e + d * 2.0) < 0.0 and d.y > -.5:
+		ter.bore(e, e + d * (4.0 + 8.0 * z), R * .5, R * .35)
+	else:
+		ter.crater(e, R, R * .45)
+	wor.hurt(e, R, 200 + 420 * z, "arcane", d * 22)
+	for x in foes(e, R):
+		mag.strike(x, S("arcane", 90 + 260 * z, 1, [], "light"), clampf(1.2 - x.mid().distance_to(e) / (R * 1.4), .4, 1), (x.mid() - e).normalized() * 18 + Vector3(0, 9, 0))
 
 
 ## know pain. A moment of nothing, and then everything leaves
@@ -526,102 +981,159 @@ func _repulse(_f: Vector3, _a: Vector3) -> void:
 
 
 ## a small black ball goes up. The ground follows it
+## a black ball goes up and the country follows it, for as long as you hold on
 func _moonmake(_f: Vector3, aim: Vector3) -> void:
+	if not _keep_hold("moonmake"):
+		return
+	var H := hold
 	var g0 := ground(aim)
-	var top := g0 + Vector3(0, 25, 0)
-	_back_off(8.0, 6.5, 0.0, 3.0)
-	_mood(Color(.12, .08, .16), .8, 8)
+	_mood(Color(.12, .08, .16), .8, 1.2)
 	_snd("void", 4, .5)
-	own.cast_k = "pray"
-	own.cast_n = 1.2
-	own.cast_t = 1.2
 	var core := Node3D.new()
 	add_child(core)
 	core.global_position = own.mid() + Vector3(0, 1, 0)
-	_ball(_plain(Color(.02, .01, .04)), Vector3.ZERO, core).scale = Vector3.ONE * .5
-	_glow(Color("a06aff"), 1.0, 2.0, core).scale = Vector3.ONE * 1.3
+	var heart := _ball(_plain(Color(.02, .01, .04)), Vector3.ZERO, core)
+	heart.scale = Vector3.ONE * .5
+	var halo := _glow(Color("a06aff"), 1.0, 2.0, core)
+	halo.scale = Vector3.ONE * 1.3
+	var inside := _ball(G.shader_mat("toon", {"tint": Color("6e665e"), "rim": .15}), Vector3.ZERO, core)      # packed earth, under the stones
+	inside.scale = Vector3.ONE * .01
+	inside.extra_cull_margin = 200
+	const MANY := 2100
+	var mm := []
+	for i in 3:
+		var q := MultiMesh.new()
+		q.transform_format = MultiMesh.TRANSFORM_3D
+		q.mesh = G.mesh("rock_%d" % i)
+		q.instance_count = MANY / 3
+		q.visible_instance_count = 0
+		var mn := MultiMeshInstance3D.new()
+		mn.multimesh = q
+		mn.custom_aabb = AABB(Vector3.ONE * -260, Vector3.ONE * 520)
+		core.add_child(mn)
+		mm.append(q)
 	var t := 0.0
 	var a: Vector3 = core.global_position
-	while t < .8:
-		await frame()
-		t += tick()
-		core.global_position = a.lerp(top, smoothstep(0, 1, t / .8))
-	G.fx.dome(top, 10, Color("b08aff"), .5)
-	var fl: Dictionary = mag.field(top, 40, 70, 0, 14, 4.2)
-	var l := []      # lumps on their way, and lumps that have arrived
-	var R := 1.0
-	var tk := 0.0
+	var rise := 0.0
+	var fl: Dictionary = mag.field(a, 40, 70, 0, 14, 90.0)
+	var dirs := PackedVector3Array()      # where each stone sits, in directions
+	var turn_ := []                       # and which way up
+	var from := {}                        # the ones still on their way: where from, and since when
+	var R := .6
+	var due_ := 0.0
 	var dk := 0.0
-	t = 0.0
-	while t < 4.0:
+	var ck := 0.0
+	var at_k := 0
+	var top := g0 + Vector3(0, 20, 0)
+	while not own.dead and (_held(H) or t < 2.6):
 		await frame()
 		var dt := minf(.05, tick())
-		t += dt; tk -= dt; dk -= dt
-		R = lerpf(1.0, 8.0, smoothstep(0, 1, t / 3.8))
-		core.rotation.y += dt * .35
-		_shake(.22, g0)
-		if tk <= 0 and l.size() < 84:
-			tk = .045
-			var q := ground(g0 + _disc(17))
-			var m := MeshInstance3D.new()
-			m.mesh = G.mesh(["rock_0", "rock_1", "rock_2"][rng.randi() % 3])
-			core.add_child(m)
-			m.global_position = q
-			var z := rng.randf_range(1.2, 2.6)
-			m.scale = Vector3.ONE * z
-			l.append({"n": m, "a": m.position, "d": G.rv().normalized(), "t": 0.0, "w": G.rv(3.0)})
-			if l.size() % 4 == 0:
-				ter.crater(q, 4.0, .9, .3)
-				G.fx.dust(q, 2.2)
-				Sfx.at("rubble", q, 2, .6)
-		for q in l:
-			q.t = minf(1.0, q.t + dt * 1.2)
-			var u: float = q.t * q.t
-			q.n.position = (q.a as Vector3).lerp((q.d as Vector3) * R * .80, u)
-			if q.t < 1.0:
-				q.n.rotation += (q.w as Vector3) * dt
+		t += dt; dk -= dt; ck -= dt
+		own.cast_k = "pray"
+		own.cast_n = .8
+		own.cast_t = .4
+		rise = minf(1.0, rise + dt / .8)
+		R = .6 + maxf(0.0, t - .7) * 2.7 + maxf(0.0, t - 3.0) * maxf(0.0, t - 3.0) * .055      # slowly, then not slowly at all
+		top = g0 + Vector3(0, 17.0 + R * 1.45, 0)
+		core.global_position = a.lerp(top, smoothstep(0, 1, rise))
+		core.rotation.y += dt * .3 / (1.0 + R * .05)
+		fl.p = core.global_position
+		fl.r = 30.0 + R * 2.0
+		_back_off(7.0 + R * 1.35, .5, 0.0, 2.0 + R * .12)
+		_mood(Color(.12, .08, .16), .8, .5)
+		_hum("moon", "charge", minf(3.0, -8.0 + R * .5), maxf(.35, .9 - R * .012))
+		_shake(minf(.4, .14 + R * .006), g0)
+		inside.scale = Vector3.ONE * maxf(.01, R * .90 * smoothstep(1.2, 2.6, t))
+		heart.visible = t < 2.6
+		halo.scale = Vector3.ONE * (1.3 + R * 1.25)
+		(halo.material_override as ShaderMaterial).set_shader_parameter("amt", 1.0 - .85 * smoothstep(1.0, 3.2, t))
+		var w := 1.0 + R * .062                                  # how big the stones are
+		var need := mini(MANY, int(30.0 + 7.4 * R * R / (w * w)))
+		while rise > .5 and dirs.size() < need and from.size() < 160:
+			var i := dirs.size()
+			var y := 1.0 - 2.0 * fposmod(i * .7548776662 + .31, 1.0)      # spread evenly, however many there are
+			var h := TAU * fposmod(i * .5698402910, 1.0)
+			dirs.append(Vector3(sqrt(1.0 - y * y) * cos(h), y, sqrt(1.0 - y * y) * sin(h)))
+			turn_.append(Basis.from_euler(Vector3(i * 1.3, i * 2.1, i * .7)) * Basis.from_scale(Vector3.ONE * (.8 + .5 * fposmod(i * .618, 1.0))))
+			from[i] = [ground(g0 + _disc(14.0 + R * 1.1)), t]
+			mm[i % 3].visible_instance_count = i / 3 + 1
+			if from.size() > 60 and t < 1.6:
+				break
+		var inv := core.global_transform.affine_inverse()
+		for i in from.keys():
+			var u := clampf((t - float(from[i][1])) / .85, 0, 1)
+			var p1: Vector3 = dirs[i] * R * .95
+			var p := (inv * (from[i][0] as Vector3)).lerp(p1, u * u * (3 - 2 * u))
+			mm[i % 3].set_instance_transform(i / 3, Transform3D((turn_[i] as Basis).scaled(Vector3.ONE * w).rotated(Vector3.UP, (1.0 - u) * 5.0), p))
+			if u >= 1.0:
+				from.erase(i)
+		for k in mini(260, dirs.size()):      # the rest move out a few at a time
+			at_k = (at_k + 1) % dirs.size()
+			if not from.has(at_k):
+				mm[at_k % 3].set_instance_transform(at_k / 3, Transform3D((turn_[at_k] as Basis).scaled(Vector3.ONE * w), dirs[at_k] * R * .95))
+		if ck <= 0 and rise > .5:      # and the land it came from has gone
+			ck = .16
+			var q := ground(g0 + _disc(10.0 + R * .95))
+			ter.crater(q, 3.6 + R * .10, .9 + R * .035, .25)
+			G.fx.dust(q, 2.2 + R * .06)
+			Sfx.at("rubble", q, 2, .6)
+			wor.scatter("p_stone0", q + Vector3(0, 1, 0), 2, 4, Vector3(0, 16 + R * .3, 0), 1.0 + R * .03, Color("9a8a78"))
 		if dk <= 0:
 			dk = .25
-			wor.hit_builds(g0 + Vector3(0, 2, 0), 14, 120, Vector3(0, 12, 0))
-			wor.hurt(g0, 12, 120, "void", Vector3(0, 14, 0))
-			for c in foes(g0 + Vector3(0, 8, 0), 24):
+			wor.hit_builds(g0 + Vector3(0, 2, 0), 12 + R, 120, Vector3(0, 12, 0))
+			wor.hurt(g0, 10 + R, 120, "void", Vector3(0, 14, 0))
+			for c in foes(g0 + Vector3(0, 8, 0), 20 + R * 1.2):
 				mag.strike(c, S("void", 14), 1, (top - c.mid()).normalized() * 17, true)
 				if not ghost:
 					c.put("float", .5)
-			for i in 2:
-				_mote(core, G.rv().normalized() * (R + 9), "earth", .7, .3)
+			for i in 3:
+				_mote(core, G.rv().normalized() * (R + 9), "earth", .7, .3 + R * .02)
+	if _held(H):
+		hold = {}
 	fl.until = 0
+	for i in dirs.size():      # everybody in their places
+		mm[i % 3].set_instance_transform(i / 3, Transform3D((turn_[i] as Basis).scaled(Vector3.ONE * (1.0 + R * .062)), dirs[i] * R * .95))
+	inside.scale = Vector3.ONE * R * .92
 	_snd("rubble", 6, .4)
-	await G.wait(.35)
+	_snd("time", -2, .6)
+	own.cast_k = "palm"
+	own.cast_n = .7
+	own.cast_t = .7
+	halo.queue_free()
+	await G.wait(.3)
 	var v := 4.0
-	while core.global_position.y > ground(g0).y + R * .4:   # and then it is just a very big rock
+	var z := R / 8.0
+	while core.global_position.y > ground(g0).y + R * .35:   # and then it is just a very big rock
 		await frame()
 		var dt := minf(.05, tick())
-		v += dt * 60
+		v += dt * (46.0 + R)
 		core.global_position.y -= v * dt
+		core.rotation.x += dt * .25 / sqrt(z)
+		_back_off(7.0 + R * 1.2, 1.6, 0.0, 2.0)
 		for c in foes(core.global_position, R + 1):
 			mag.strike(c, S("earth", 120), 1, Vector3(0, -8, 0), true)
 	var p := ground(g0)
 	core.queue_free()
 	_ink(p, [[2, Color(.08, .04, .02), Color(1, .86, .6), .09]])
-	_snd("nuke", 0, .8)
+	_snd("nuke", minf(6.0, z), .8 / pow(z, .15))
 	_shake(1.0, p)
 	G.fx.ripple = .01
-	G.fx.boom(p + Vector3(0, 2, 0), 8, "earth")
-	G.fx.ring(p, 40, "earth", 1.1, .14)
-	ter.crater(p, 15, 7, .3)
-	wor.hurt(p, 18, 700, "earth")
-	wor.scatter("p_stone0", p + Vector3(0, 3, 0), 60, 26, Vector3(0, 14, 0), 1.7, Color("9a8a78"))
+	G.fx.boom(p + Vector3(0, 2, 0), 8 * pow(z, .8), "earth")
+	G.fx.ring(p, 40 * z, "earth", 1.1 + z * .15, .14)
+	ter.crater(p, 15 * z, 7 * pow(z, .8), .3)
+	wor.hurt(p, 18 * z, 700 * z, "earth")
+	for i in 3:
+		wor.scatter("p_stone0", p + Vector3(0, 3, 0) + _disc(R * .7), 26, 18 + 8 * i + R * .5, Vector3(0, 14 + R * .4, 0), 1.7 + R * .07, Color("9a8a78"))
 	for i in 14:
 		var h := i * TAU / 14
-		G.fx.puffs(ground(p + Vector3(cos(h), 0, sin(h)) * 14) + Vector3(0, 1.5, 0), 4.5, "earth", 6, 2.2, Color(.55, .48, .40), .5, .0)
-	for c in foes(p, 20):
-		mag.strike(c, S("earth", 620), clampf(1.2 - c.global_position.distance_to(p) / 26, .3, 1), (c.global_position - p).normalized() * 26 + Vector3(0, 16, 0))
+		G.fx.puffs(ground(p + Vector3(cos(h), 0, sin(h)) * 14 * z) + Vector3(0, 1.5 * z, 0), 4.5 * z, "earth", 6, 2.2 + z * .3, Color(.55, .48, .40), .5, .0)
+	for c in foes(p, 20 * z):
+		mag.strike(c, S("earth", 620 * maxf(1.0, pow(z, .7))), clampf(1.2 - c.global_position.distance_to(p) / (26 * z), .3, 1), (c.global_position - p).normalized() * 26 + Vector3(0, 16, 0))
 
 
 ## the desert puts its arms round you
 func _sandgrip(_f: Vector3, aim: Vector3) -> void:
-	var c = mag.nearest(aim, 8.0)
+	var c = mag.mark(aim, 8.0)
 	var p: Vector3 = c.global_position if c else ground(aim)
 	var col := [Color("e6bd76"), Color("d8ac62"), Color("c4934f")]
 	_snd("wind", 4, .6)
@@ -917,6 +1429,7 @@ func _blackflash(_f: Vector3, _a: Vector3) -> void:
 	own.cast_t = .34
 	var p: Vector3 = got.mid() if got else own.mid() + d * 1.8
 	own.vel *= .1
+	own.push_t = -9.0      # stand still behind it
 	if is_instance_valid(tr):
 		tr.dead = true
 	fist_.queue_free()
@@ -1021,7 +1534,7 @@ func _bloodline(_f: Vector3, _a: Vector3) -> void:
 	add_child(b)
 	_ball(_plain(Color(1.3, .06, .10)), Vector3.ZERO, b)
 	_glow(Color("ff1a2a"), 1.2, 1.8, b).scale = Vector3.ONE * 2.6
-	var at_ := func() -> Vector3: return own.mid() + (own.facing() * .55 + Vector3(0, .12, 0)) * own.size
+	var at_ := func() -> Vector3: return (_hand_of("R") + _hand_of("L")) * .5 + own.facing() * .10 * own.size      # between the palms
 	var each := func(u: float, _dt: float) -> void:
 		if randf() < .4:
 			_mote(b, G.rv().normalized() * 1.8, "blood", .3, .12)
@@ -1044,35 +1557,63 @@ func _bloodline(_f: Vector3, _a: Vector3) -> void:
 	var t := 0.0
 	var tk := 0.0
 	var last := Vector3.INF
+	var ld := Vector3.ZERO
 	while t < life and not own.dead:
 		await frame()
 		t += tick(); tk -= tick()
 		own.cast_k = "pierce"
 		own.cast_n = .56
 		own.cast_t = .4
-		var o: Vector3 = at_.call() + own.facing() * .3
+		var o: Vector3 = at_.call()
 		var d: Vector3 = (own.aim_pos() - o).normalized()
 		var e: Vector3 = ter.ray(o, d, 170.0, false)
 		var L := o.distance_to(e)
 		n.global_position = (o + e) * .5
 		n.look_at(e, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT)
-		var w := (.07 + z * .05) * (1.0 - smoothstep(life - .12, life, t))
+		var w := (.04 + z * .04) * (1.0 - smoothstep(life - .12, life, t))
 		m1.scale = Vector3(w, w, L)
-		m2.scale = Vector3(w * 2.4, w * 2.4, L)
+		m2.scale = Vector3(w * 2.0, w * 2.0, L)
 		if tk <= 0:
 			tk = .05
 			G.fx.burst(e, "blood", 9, 9, .22, .4)
 			G.fx.streaks(o, "blood", 3, 18, .2, .2, d)
-			if last != Vector3.INF and last.distance_to(e) < 14:   # drawn across a hillside, it leaves a line
-				ter.carve([ground(last), ground((last + e) * .5), ground(e)], .25, 1.4)
+			_draw_line(o, ld, d, last, e, 420, .25, 1.4, S("blood", 34 + 30 * z, 1, ["pierce"]))
 			last = e
-			var pl: Vector4 = wor.halves.plane(e, _right(d).cross(d))
-			wor.swipe(pl, e, 1.6, 420, d * 3, true)
-			for c in foes((o + e) * .5, L * .5 + 2):
-				if Geometry3D.get_closest_point_to_segment(c.mid(), o, e).distance_to(c.mid()) < .45 + c.rad:
-					mag.strike(c, S("blood", 34 + 30 * z, 1, ["pierce"]), 1, d * 6, true)
-					G.fx.burst(c.mid(), "blood", 10, 8, .24, .4)
+			ld = d
 	n.queue_free()
+
+
+## a thin beam from o that has moved from one direction to another since last time: everything in between is cut, all along it,
+## and it leaves a line on the ground however fast it is swept
+func _draw_line(o: Vector3, d0: Vector3, d1: Vector3, e0: Vector3, e1: Vector3, dmg: float, wide: float, deep: float, s: Dictionary) -> void:
+	var n := 1
+	if d0 != Vector3.ZERO:
+		n = clampi(int(ceil(maxf(d0.angle_to(d1) * 60.0, e0.distance_to(e1)) / 2.5)), 1, 26)
+	var turn := d1 - d0 if d0 != Vector3.ZERO else Vector3.ZERO
+	var nn := d1.cross(turn).normalized() if turn.length() > .004 else _right(d1).cross(d1)
+	var line := []
+	if e0 != Vector3.INF and ter.h(e0.x, e0.z) > e0.y - 1.0:
+		line.append(ground(e0))
+	var hit := {}
+	for i in n:
+		var d := d1 if i == n - 1 else d0.slerp(d1, (i + 1.0) / n)
+		var e: Vector3 = e1 if i == n - 1 else ter.ray(o, d, 170.0, false)
+		wor.rake(o, e, .15, wor.halves.plane(e, nn), dmg, d * 3)
+		for c in foes((o + e) * .5, o.distance_to(e) * .5 + 2):
+			if not hit.has(c) and Geometry3D.get_closest_point_to_segment(c.mid(), o, e).distance_to(c.mid()) < .45 + c.rad:
+				hit[c] = true
+				mag.strike(c, s, 1, d * 6, true)
+				G.fx.burst(c.mid(), s.el, 10, 8, .24, .4)
+		if ter.h(e.x, e.z) > e.y - 1.0:
+			var g := ground(e)
+			if line.size() > 0 and line[-1].distance_to(g) > 9.0:      # over an edge: the line goes on further away
+				if line.size() > 1:
+					ter.carve(line, wide, deep)
+				line = []
+			line.append(g)
+	if line.size() > 1:
+		ter.carve(line, wide, deep)
+	wor.swipe(wor.halves.plane(e1, nn), e1, 1.6, dmg, d1 * 3, true)
 
 
 ## a clap, and the two of you have changed places
@@ -1084,9 +1625,11 @@ func _clap(_f: Vector3, aim: Vector3) -> void:
 	_snd("zip", -6, .7)
 	var h: Vector3 = own.mid() + own.facing() * .6
 	_hoop(h, own.facing(), .1, 1.8, .22, Color(1, .95, .8), 0.0, .3)
-	var c = mag.nearest(aim, 7.0)
+	var c = _hot()      # exactly whoever you are looking at, if anybody
 	if c == null:
-		c = mag.nearest(own.mid() + (aim - own.mid()).normalized() * 16.0, 14.0)
+		c = mag.mark(aim, 7.0)
+	if c == null:
+		c = mag.mark(own.mid() + (aim - own.mid()).normalized() * 16.0, 14.0)
 	if c == null:
 		_toast("Nobody there to change places with", Color("ffd0a0"))
 		return

@@ -129,6 +129,8 @@ const ASK := {
 }
 var folk := {}           # id -> creature
 var back := {}           # id -> when they are on their feet again
+var gone := {}           # id -> where and when. Killed by one of you
+const FAR_OFF := 260.0
 var partner = null       # who you are talking to
 var wt := 1.0
 var pt := 0.0
@@ -142,6 +144,7 @@ func who(id: String) -> Array:
 func begin() -> void:
 	folk.clear()
 	back.clear()
+	gone.clear()
 	camp_up.clear()
 	if G.net.client:   # the host's villagers come over by themselves
 		return
@@ -166,6 +169,8 @@ func _place(id: String) -> void:
 			break
 		p = at + Vector3(sin(i + k), 0, cos(i + k)) * (5.0 + k * .7)
 	p = G.terrain.at(p)
+	if gone_wrong(p):
+		p = good_spot(p)
 	var c: Node3D = G.main.spawn("wizard", p, {"team": 1})
 	c.post = p
 	c.el = F[2]
@@ -173,6 +178,11 @@ func _place(id: String) -> void:
 	c.set_meta("id", id)
 	c.dress_up(F[3])
 	folk[id] = c
+
+
+## nobody should come back at the bottom of a hole
+func gone_wrong(p: Vector3) -> bool:
+	return G.terrain.dug_at(p) > .8 or p.y < .3 or G.terrain.normal(p.x, p.z).y < .8
 
 
 func _clear(p: Vector3) -> bool:
@@ -188,8 +198,111 @@ func folk_down(c) -> void:
 	if id == "":
 		return
 	folk.erase(id)
-	back[id] = G.now + 25.0
-	G.ui.toast(c.nm + " needs a sit-down", Color("ffc8a0"))
+	G.main.saga.men.erase(id)
+	if partner == c:
+		partner = null
+		if G.ui.open == "talk":
+			G.ui.close()
+	if c.by == -1:      # monsters only knock them over
+		back[id] = G.now + 25.0
+		G.ui.toast(c.nm + " needs a sit-down", Color("ffc8a0"))
+	else:               # one of you did it
+		gone[id] = {"p": c.anchor if c.kind == "trader" else c.post, "t": G.now}
+		G.ui.toast(c.nm + " is dead", Color("ff9a8a"))
+
+
+## somebody the story, or your shopping, cannot do without
+func dear(id: String) -> bool:
+	return ASK.has(id) or not FOLK.has(id)
+
+
+## level ground with nothing on it, under it or in it. The land may not look like it did
+func good_spot(p: Vector3, wide := 1.2) -> Vector3:
+	var T = G.terrain
+	for fresh in [true, false]:      # first where nobody has been digging
+		for k in 220:
+			var q: Vector3 = p + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * sqrt(float(k)) * 2.6
+			if absf(q.x) > 980 or absf(q.z) > 980:
+				continue
+			q.y = T.h(q.x, q.z)
+			if q.y < .7 or T.pond(q.x, q.z) > q.y - .1 or T.lava.level(q.x, q.z) > q.y - .5 or T.roofed(q):
+				continue
+			var flat := true
+			for i in 6:
+				var w: Vector3 = q + Vector3(sin(i * TAU / 6), 0, cos(i * TAU / 6)) * wide
+				if absf(T.h(w.x, w.z) - q.y) > .42 * wide:
+					flat = false
+			if not flat or fresh and T.dug_at(q) > .8:
+				continue
+			if k > 0 and (G.world.push_out(q, wide + .3).distance_to(q) > .05 or not _clear(q)):
+				continue
+			return q
+	return p
+
+
+## Mogwort's table is put up again, where there is something to put it on
+func put_up_stand() -> void:
+	var W = G.world
+	if W.stand.on and W.stand.k == "stall" and G.terrain.h(W.stand.p.x, W.stand.p.z) > W.stand.p.y - .6:
+		return
+	var q := good_spot(W.stand0.p, 2.0)
+	if W.stand.on:
+		W.vanish(W.stand)
+	if q.distance_to(W.stand0.p) < .5:
+		G.net.op(1, "regrow_id", [W.stand0.id, false])
+		W.stand = W.stand0
+	else:
+		var to: Vector3 = W.spots["village"] - q
+		W.stand = W.add_prop("stall", q, 1.1, atan2(to.x, to.z) if W.spots.has("village") else W.stand0.ry, true)
+
+
+func revive(id: String, show := false) -> void:
+	var at_: Vector3 = gone[id].p if gone.has(id) else Vector3.ZERO
+	gone.erase(id)
+	if FOLK.has(id):
+		_place(id)
+	else:
+		var S = G.main.saga
+		if id == "mog":
+			put_up_stand()
+		else:
+			S.sellers[id].cart = 160.0
+		S.hire(id)
+	if show:
+		var c = folk[id] if FOLK.has(id) else G.main.saga.men[id]
+		G.fx.puffs(c.global_position + Vector3(0, 1, 0), 1, "time", 10, .7)
+
+
+## Unmake the Hour: people come back with their houses. Monsters and animals do not
+func all_back() -> void:
+	if G.net.client:
+		return
+	var W = G.world
+	if not is_same(W.stand, W.stand0):
+		if W.stand.on:
+			W.vanish(W.stand)
+		W.stand["gone"] = true
+		W.stand = W.stand0
+	for id in back:
+		gone[id] = {"p": Vector3.ZERO, "t": 0.0}
+	back.clear()
+	for id in gone.keys():
+		revive(id, true)
+	for id in G.main.saga.sellers:
+		G.main.saga.sellers[id].cart = 160.0
+
+
+## once everybody is a long way off, the ones that matter turn out to be fine after all
+func _returns() -> void:
+	for id in gone.keys():
+		var q: Dictionary = gone[id]
+		if dear(id) and G.now - q.t > 45.0:
+			var at_: Vector3 = q.p if FOLK.has(id) or id == "mog" else G.main.saga.where(id)
+			if G.net.gap(at_) > FAR_OFF:
+				revive(id)
+	var W = G.world
+	if not gone.has("mog") and not W.stand.is_empty() and not W.stand.on and G.net.gap(W.stand.p) > FAR_OFF:
+		put_up_stand()
 
 
 # ------------------------------------------------------------ every moment
@@ -203,13 +316,14 @@ func tick(dt: float) -> void:
 	for id in back.keys():
 		if back[id] < G.now:
 			back.erase(id)
-			_place(id)
-			G.fx.puffs(folk[id].global_position + Vector3(0, 1, 0), 1, folk[id].el, 8, .6)
+			gone[id] = {"p": Vector3.ZERO, "t": 0.0}
+			revive(id, true)
 	pt -= dt
 	if pt < 0:
 		pt = .5
 		_places()
 		_camps()
+		_returns()
 	wt -= dt
 	if wt < 0:
 		wt = 1.1

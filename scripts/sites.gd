@@ -105,12 +105,8 @@ func _village() -> void:
 	var s := at(37, 27)
 	W.spots["stall"] = s
 	var ry := face(s, c)
-	W._static("stall", s, ry, 1.1)
-	var bs := Basis(Vector3.UP, ry)
-	W.merchant = W._static("toad", s + bs * Vector3(0, 0, -1.05), ry, 1.25)
-	for x in [-1.05, -.35, .35, 1.05]:
-		W.solid(s + bs * Vector3(x, 0, 0), .62, 1.6)
-	W.solid(W.merchant.position, .62, 1.6)
+	W.stand = W.add_prop("stall", s, 1.1, ry)
+	W.stand0 = W.stand
 	for a in [20, 88, 208, 292, 45, 130, 235]:
 		lamp(ring(c, a, 13 if a in [45, 130, 235] else 24) + Vector3(2.4, 0, 0))
 	for a in range(0, 360, 9):
@@ -378,11 +374,7 @@ func _far_places() -> void:
 	# ---- a rest for travellers, with a bull's head on the roof
 	var c := pad("stable")
 	var to := face(c, at(130, 60))
-	W.add_prop("beast_tent", c - Vector3(0, .25, 0), 1.55, to)
-	for a in range(0, 360, 15):
-		if absf(wrapf(a - 0, -180, 180)) > 22:
-			var q := c + Vector3(sin(to + a * D3), 0, cos(to + a * D3)) * 9.0
-			W.solid(q, 1.2, 4.0)
+	B.big_top(c - Vector3(0, .25, 0), to, 1.55)
 	P("rug", c + Vector3(0, 0, 0), 1.6, to)
 	light(c + Vector3(0, 4.5, 0), Color("ffb860"), 15)
 	for e in [-1, 1]:

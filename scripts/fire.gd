@@ -40,7 +40,7 @@ func setup() -> void:
 
 
 func woody(k: String) -> bool:
-	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree"] or k.begins_with("tree") and k != "tree_ash"
+	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree", "stall", "stall_0", "stall_1", "wagon"] or k.begins_with("tree") and k != "tree_ash"
 
 
 func _key(p: Vector3) -> Vector2i:
@@ -64,7 +64,7 @@ func _cell(p: Vector3, gen: int) -> bool:
 		return false
 	var T = G.terrain
 	p.y = T.h(p.x, p.z)
-	if p.y < .35 or T.grass(p.x, p.z) < .28 or T.frost(p.x, p.z) > .25 or T.scorch(p.x, p.z) > .45:
+	if T.pond(p.x, p.z, p.y) > p.y - .35 or T.grass(p.x, p.z) < .28 or T.frost(p.x, p.z) > .25 or T.scorch(p.x, p.z) > .45:
 		return false
 	cells[k] = {"p": p, "t": 0.0, "g": gen, "l": randf_range(3.2, 5.0), "ph": randf(), "lit": false}
 	G.net.note(2, "cell_in", [p, cells[k].l, cells[k].ph], true)
@@ -138,7 +138,7 @@ func ignite_build(b: Dictionary, p: Vector3, r: float) -> void:
 	var lit := PackedInt32Array()
 	for i in b.pc.size():
 		var q: Dictionary = b.pc[i]
-		if q.on and q.k in ["p_beam", "p_door", "p_window", "p_shingle"] and not b.burn.has(i) and q.x.origin.distance_to(p) < r + .6 + q.half.x * .5:
+		if q.on and q.k in G.world.B.WOODY and not b.burn.has(i) and q.x.origin.distance_to(p) < r + .6 + q.half.x * .5:
 			b.burn[i] = 0.0
 			lit.append(i)
 			n += 1
@@ -356,13 +356,13 @@ func _houses(d: float) -> void:
 			if real and t > .8 and randf() < d * 1.0 and b.burn.size() < 170:
 				var o: Array = nb[i].pick_random() if nb[i].size() > 0 else [i]
 				var j: int = o[0]
-				if b.pc[j].on and b.pc[j].k in ["p_beam", "p_door", "p_window", "p_shingle"]:
+				if b.pc[j].on and b.pc[j].k in G.world.B.WOODY:
 					if not b.burn.has(j) and b.pc[j].ch < .5:
 						b.burn[j] = 0.0
 						lit.append(j)
 				elif randf() < .5 and nb[j].size() > 0:  # licks past plaster and stone
 					var m: int = nb[j].pick_random()[0]
-					if b.pc[m].on and b.pc[m].k in ["p_beam", "p_door", "p_window", "p_shingle"] and not b.burn.has(m) and b.pc[m].ch < .5:
+					if b.pc[m].on and b.pc[m].k in G.world.B.WOODY and not b.burn.has(m) and b.pc[m].ch < .5:
 						b.burn[m] = 0.0
 						lit.append(m)
 			if not real and t > 11.0:
@@ -387,7 +387,7 @@ func _burn_feet() -> void:
 	for c in G.creatures.duplicate():
 		if G.net.client or c.kind == "player":
 			continue
-		if c.team != 1 and c.global_position.y < G.terrain.h(c.global_position.x, c.global_position.z) + 1.2 and cells.has(_key(c.global_position)):
+		if G.prey(c) and c.global_position.y < G.terrain.h(c.global_position.x, c.global_position.z) + 1.2 and cells.has(_key(c.global_position)):
 			if not "fire" in c.d.res:
 				c.put("burn", 3.0)
 	var p = G.player

@@ -1,7 +1,7 @@
 extends Node3D
 ## Houses, towers, bridges and ruins, all made of loose pieces that hold each other up.
 const DCAP := 800
-const WOODY := ["p_beam", "p_door", "p_window", "p_shingle"]
+const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn"]
 var list := []
 var debris := []
 var dmm := {}
@@ -11,7 +11,7 @@ var thinking := 0
 
 
 func setup() -> void:
-	for k in ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window"]:
+	for k in ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn"]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -402,6 +402,27 @@ func dome(p: Vector3, r: float, ry: float, col: Color) -> void:
 	_finish(b, 520.0)
 
 
+## the travellers' great tent: cloth all round, a carved beast on top
+func big_top(p: Vector3, ry: float, s: float) -> Dictionary:
+	var b := _new(p, "tent")
+	var R := Transform3D(Basis(Vector3.UP, ry), p)
+	for q in [["p_twall", 6.1, 1.05, Vector3(1.4, 1.1, .3)], ["p_troof", 4.45, 3.1, Vector3(1.2, .95, 1.2)], ["p_ttop", 2.0, 4.9, Vector3(.7, .95, 1.2)]]:
+		for i in 14:
+			if i == 0 and q[0] == "p_twall":      # the way in
+				_pc(b, "p_tband", R * Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 2.0, 6.0) * s), Vector3(1.4, .3, .3) * s)
+				continue
+			var B := Basis(Vector3.UP, TAU * i / 14.0)
+			_pc(b, q[0], R * Transform3D(B.scaled(Vector3.ONE * s), B * Vector3(0, q[2], q[1]) * s), q[3] * s)
+	for e in [-1, 1]:
+		_pc(b, "p_beam", R * Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(3.3 * s, 1.6 * s, 1.6 * s)), Vector3(e * 1.36, 1.35, 6.0) * s), Vector3(1.65, .16, .16) * s)
+	_pc(b, "p_beam", R * Transform3D(Basis.from_scale(Vector3(3.1, 1.5, 1.5) * s), Vector3(0, 2.75, 6.0) * s), Vector3(1.55, .16, .16) * s)
+	_pc(b, "p_thead", R * Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 7.4, .6) * s), Vector3(.9, 1.6, 1.4) * s)
+	for e in [0, 1]:
+		_pc(b, "p_thorn", R * Transform3D(Basis(Vector3.UP, PI * e).scaled(Vector3.ONE * s), Vector3(2.15 * (1 - 2 * e), 9.3, .3) * s), Vector3(1.3, 1.45, .3) * s)
+	_finish(b, 460.0)
+	return b
+
+
 func bridge(a: Vector3, c: Vector3, wood: bool) -> void:
 	var b := _new((a + c) * .5, "bridge", 60)
 	var d := c - a
@@ -506,7 +527,7 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		var out := []
 		for i in b.pc.size():
 			var q: Dictionary = b.pc[i]
-			if q.on and q.x.origin.distance_squared_to(p) < rr * rr:
+			if q.on and q.x.origin.distance_to(p) < rr + (q.half.x * .8 if b.kind == "tent" else 0.0):
 				out.append(i)
 		if out.is_empty():
 			continue
@@ -627,7 +648,7 @@ func loose(b: Dictionary) -> Array:
 	var out := []
 	# a storey that has lost most of its walls cannot carry what is above it
 	var cut_y := 1e9
-	if b.kind in ["house", "tower"]:
+	if b.kind in ["house", "tower", "tent"]:
 		var cnt := {}
 		for q in b.pc:
 			if q.on:
