@@ -2271,6 +2271,97 @@ func c_does(a) -> Dictionary:
 	return {"poses": poses.keys(), "form": P.form, "ry": P.mdl.rotation.y}
 
 
+## charge it, point it at them, let go, and say how it went
+func _fire(id: String, charge: float, wait: float, clicks: float, off := Vector3.ZERO) -> Dictionary:
+	var P = G.player
+	var A = G.magic.legs
+	var K = M.clash
+	fix()
+	P.states.clear(); P.cds.clear(); P.st.clear()
+	P.mana = 9999
+	P.hp = G.max_hp()
+	G.bar[0] = D.leg_spell(id)
+	P.sel = 0
+	K.bot = clicks
+	K.last = ""
+	var foe = G.net.pals.values()[0].shape
+	var aim := func() -> void:
+		var q: Vector3 = foe.mid() + off
+		look(q)
+		P.aim = q
+	aim.call()
+	await M.get_tree().physics_frame
+	aim.call()
+	P.try_cast(true)
+	var t := 0.0
+	var met := 0.0
+	var at0 := Vector3.INF
+	var x := 0.0
+	var res := "no clash"
+	var kb := 0
+	while t < wait:
+		if t < charge and A.hold.has("id"):
+			A.hold["seen"] = Time.get_ticks_msec()
+		elif t >= charge and A.hold.has("id"):
+			A._release()
+		await M.get_tree().process_frame
+		aim.call()
+		t += M.get_process_delta_time()
+		if K.on_me():
+			met += M.get_process_delta_time()
+			var b = K.bouts[0]
+			if at0 == Vector3.INF:
+				at0 = b.at
+			x = b.x
+			kb = K.bouts.size()
+		if K.last != "":
+			res = K.last
+	K.bot = 0.0
+	return {"res": res, "met": snappedf(met, .1), "x": snappedf(x, .01), "hp": snappedf(P.hp / G.max_hp(), .01), "left": K.shots.size() + K.bouts.size(), "n": kb, "gap": snappedf(P.global_position.distance_to(foe.global_position), .1)}
+
+
+func c_clash(a) -> Dictionary:
+	return await _fire(a[0], a[1], a[2], a[3], a[4])
+
+
+func clashes() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	G.god = false
+	var here := spot
+	var to := spot
+	for i in 40:      # somewhere with a clear view across
+		var o: Vector3 = G.terrain.at(spot + Vector3(G.to(60), 0, G.to(60)))
+		var a := randf() * TAU
+		var q: Vector3 = G.terrain.at(o + Vector3(cos(a), 0, sin(a)) * 42)
+		var m := o + Vector3(0, 1.2, 0)
+		if o.y > 1 and q.y > 1 and G.terrain.ray(m, (q + Vector3(0, 1.2, 0) - m).normalized(), 42.0).distance_to(q) < 3.0 and G.world.near(o.lerp(q, .5), 6).size() < 3:
+			here = o
+			to = q
+			break
+	for s in c.opt("pairs", "kame,1.6,6*kame,1.6,0").split("+"):
+		var l: PackedStringArray = s.split("*")
+		var A := l[0].split(",")
+		var B := l[1].split(",")
+		var off := Vector3(0, 14, 0) if l.size() > 2 else Vector3.ZERO
+		G.net.reset_land()
+		put(here)
+		await ask("put", [to])
+		await G.wait(1.3)
+		var got := []
+		var f := func() -> void:
+			got.append(await ask("clash", [B[0], float(B[1]), 14.0, float(B[2]), off]))
+		f.call()
+		var mine := await _fire(A[0], float(A[1]), 14.0, float(A[2]), off)
+		while got.is_empty():
+			await M.get_tree().process_frame
+		var r: Dictionary = got[0]
+		print("MOVES clash %s against %s: here %s, there %s" % [l[0], l[1], mine, r])
+		var opp := {"won": "lost", "lost": "won", "nobody": "nobody", "no clash": "no clash"}
+		ok(opp[mine.res] == r.res, "%s: both computers agree who won" % s)
+		ok(mine.left == 0 and r.left == 0, "%s: nothing is left over" % s)
+
+
 func moves() -> void:
 	await ask("rules", [{"mobs": false, "hurt": false, "ff": false, "hp": 1.0, "mana": true}])
 	M.clear_mobs()
@@ -2305,3 +2396,106 @@ func moves() -> void:
 	var r = G.net.pal.sk.get_node_or_null("TailRig")
 	ok(r != null, "the friend has a monkey tail")
 
+
+
+func c_faces(_a) -> Array:
+	return [G.net.pal.mdl.rotation.y if G.net.pal else 0.0, G.player.hp]
+
+
+## the wishes, and what changed next to them: the blue dome's cut, a shield that has to hold, looking round while shouting
+func wishes() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	G.god = false
+	for q in str(c.opt("of", "room,swallow,petals,creation,bladehill,golden")).split(","):
+		fix()
+		await ask("heal")
+		G.net.reset_land()
+		var far := 6.0 if q in ["room", "swallow"] else 12.0
+		put(spot)
+		await ask("put", [spot + Vector3(0, 0, -far)])
+		await G.wait(.6)
+		var R = G.net.rival
+		if q == "golden":
+			look(R.mid())
+			G.bar[0] = D.leg_spell("golden")
+			G.player.sel = 0
+			G.player.mana = 9999
+			await M.get_tree().physics_frame
+			G.player.try_cast(true)
+			var y0 := 0.0
+			var t := 0.0
+			var turned := 0.0
+			var p1 := 0.0
+			var on := false
+			while t < 1.7:
+				if G.magic.legs.hold.has("id"):
+					G.magic.legs.hold["seen"] = Time.get_ticks_msec()
+				await M.get_tree().process_frame
+				t += M.get_process_delta_time()
+				if t > .8 and not on:
+					on = true
+					y0 = G.player.mdl.rotation.y
+					p1 = (await ask("faces"))[0]
+				if on:
+					G.player.yaw += M.get_process_delta_time() * 2.0
+					turned += M.get_process_delta_time() * 2.0
+			var p2: float = (await ask("faces"))[0]
+			var mine := absf(angle_difference(y0, G.player.mdl.rotation.y))
+			print("MOVES golden: looked round by %.2f, body turned %.2f here and %.2f on the other screen, pose %s" % [turned, mine, absf(angle_difference(p1, p2)), G.player.cast_k])
+			ok(turned > 1.0 and mine < .15, "you can look round while charging and the body stays put")
+			ok(absf(angle_difference(p1, p2)) < .15, "the friend sees the same")
+			continue
+		if q == "petals":
+			var got := []
+			for up in 2:
+				fix()
+				await ask("heal")
+				if up:
+					await ask("cast", [D.leg_spell("petals"), G.player.mid()])
+				await ask("meter0")
+				await cast(D.leg_spell("crescent"), R.mid())
+				await G.wait(1.6)
+				got.append((await ask("lost0"))[0])
+			print("MOVES petals: a black crescent costs %.2f without and %.2f behind the petals" % got)
+			ok(got[0] > .1 and got[1] < .02, "the petals hold")
+			continue
+		if q == "room":
+			await cast(D.leg_spell("room"), R.mid())
+			await G.wait(1.4)
+		await ask("meter0")
+		var a: Vector3 = G.player.global_position
+		await cast(D.leg_spell(q), R.mid())
+		var secs := 2.0 if q in ["room", "swallow"] else 7.5
+		var t := 0.0
+		while t < secs:
+			if t < 3.0 and G.magic.legs.hold.has("id"):
+				G.magic.legs.hold["seen"] = Time.get_ticks_msec()
+			elif G.magic.legs.hold.has("id"):
+				G.magic.legs._release()
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+		var w: Array = await ask("lost0")
+		print("MOVES %s: takes %.2f of their health, I moved %.1f m" % [q, w[0], a.distance_to(G.player.global_position)])
+		ok(w[0] > .1, "%s hurts the other player" % q)
+
+
+func c_meter0(_a) -> void:
+	lost_ = 0.0
+	_lose()
+
+
+## adds up what they lose until somebody asks
+func _lose() -> void:
+	var was: float = G.player.hp + G.player.shield
+	stuck_ = 1.0
+	while stuck_ > 0:
+		await M.get_tree().process_frame
+		var h: float = G.player.hp + G.player.shield
+		lost_ += maxf(0.0, was - h) / G.max_hp()
+		was = h
+
+
+func c_lost0(_a) -> Array:
+	stuck_ = 0.0
+	return [lost_]

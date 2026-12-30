@@ -4,6 +4,7 @@ var playing := false
 var auto_in := Vector2.ZERO
 var hot = null
 var photo := false
+var clash              # what happens when two great beams meet
 var legends: Node3D
 var slow := 1.0
 var stop_until := -1.0
@@ -81,7 +82,7 @@ func _build() -> void:
 	G.terrain.setup()
 	_lap("terrain")
 	G.magic = _node("magic", "Magic")
-	legends = _node("crews", "Legends")
+	legends = _node("vows", "Legends")
 	G.magic.mag = G.magic
 	G.magic.legs = legends
 	legends.mag = G.magic
@@ -95,6 +96,7 @@ func _build() -> void:
 	base_paint = G.terrain.paint0.duplicate()
 	sky = _node("sky", "Weather")
 	sky.setup()
+	clash = _node("clash", "Clash")
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
 	saga = _node("saga", "Saga")

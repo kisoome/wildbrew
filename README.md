@@ -15,6 +15,7 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | WASD, mouse | Move, look |
 | Space / Shift | Jump / sprint |
 | Left mouse | Cast (hold for beams, bending and the biggest spells, then let go) |
+| Left mouse, fast | Push back, when your beam and somebody else's meet head-on |
 | Right mouse | Staff swing, restores mana |
 | 1 to 8, wheel | Pick a spell |
 | Q / R | Drink potion / next potion |

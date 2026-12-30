@@ -273,7 +273,8 @@ func heard(a: Array) -> void:   # from a friend's computer
 			if G.rules.ff and not G.player.dead and not G.player.warded(0.0, Vector3.ZERO) and a[1].distance_to(G.player.global_position) < 120:
 				G.player.global_position = a[1] + Vector3(0, .1, 0)
 				G.player.vel = Vector3.ZERO
-				G.player.ghost_t = maxf(G.player.ghost_t, .3)
+				if a.size() < 3:
+					G.player.ghost_t = maxf(G.player.ghost_t, .3)
 		"rise":
 			if bones != Vector3.INF:
 				rise()

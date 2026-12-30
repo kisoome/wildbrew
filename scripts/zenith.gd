@@ -117,6 +117,14 @@ func _hollow(_from: Vector3, _a: Vector3) -> void:
 	while gone < 170.0:   # not an explosion. A subtraction
 		await frame()
 		var dt := tick()
+		var mt := _met(b, b.scale.x, d, 1.3, vc, dt)
+		if mt == 1:
+			continue
+		if mt == 2:
+			b.queue_free()
+			return
+		if met_to != Vector3.INF:
+			d = (met_to - b.global_position).normalized()
 		var st := minf(3.0, 58.0 * dt)
 		gone += st
 		var R := minf(4.2, .8 + gone * .12)

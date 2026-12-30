@@ -4,7 +4,8 @@ extends Node3D
 ## Everything is worked out on spare threads and drawn as a mesh in place of the flat ground.
 const S := 16
 const FAR := 8.0             # solid, as far as anyone cares
-const LOW := -18.0
+const LOW := -46.0          # as deep as anything goes: below that nothing can be dug, and there is a floor
+const B0 := -3               # the lowest block, which holds it
 var T = null
 var bl := {}                 # block -> 4096 distances to the nearest hollow (negative: inside it), y runs fastest
 var top := {}                # hollow tile -> 256 heights: where the rock ended before it was bored
@@ -207,6 +208,8 @@ func _bore_block(old, o: Vector3, a: Vector3, ab: Vector3, r0: float, r1: float,
 				q.y += y
 				var r := lerpf(r0, r1, t)
 				var d := q.length() - r
+				if o.y + y < LOW + 5.0:      # the bottom of everything, a little uneven
+					d = maxf(d, LOW + 1.5 + nz.get_noise_2d((o.x + x) * 2.0, (o.z + z) * 2.0) * 1.2 - o.y - y)
 				if d < FAR:
 					if rough > 0 and d < 4.0 and d > -r * .6:
 						d += nz.get_noise_3d((o.x + x) * 1.6, (o.y + y) * 1.6, (o.z + z) * 1.6) * r * rough
@@ -334,7 +337,7 @@ func heal(rc: Rect2i, p: Vector3, rad: float, k: float) -> void:
 			if not top.has(t):
 				continue
 			tiles[t] = true
-			for by in range(-2, 21):
+			for by in range(B0, 21):
 				var key := _key(tx, by, tz)
 				if not bl.has(key):
 					continue
@@ -381,7 +384,7 @@ func _drop(t: int) -> void:
 	top.erase(t)
 	seen.erase(t)
 	bot.erase(t)
-	for by in range(-2, 21):
+	for by in range(B0, 21):
 		bl.erase(_key(t & 255, by, t >> 8))
 
 
@@ -407,7 +410,7 @@ func pack(k: int) -> Dictionary:
 			var t := ((k / 32) * 4 + z) << 8 | ((k % 32) * 4 + x)
 			if top.has(t):
 				var b := {}
-				for by in range(-2, 21):
+				for by in range(B0, 21):
 					var key := _key(t & 255, by, t >> 8)
 					if bl.has(key):
 						b[by] = bl[key]
@@ -429,7 +432,7 @@ func unpack(k: int, d) -> void:
 				_own(t)
 				top[t] = q[0]
 				for by in q[1]:
-					if by is int and by >= -2 and by < 21 and q[1][by] is PackedFloat32Array and q[1][by].size() == 4096:
+					if by is int and by >= B0 and by < 21 and q[1][by] is PackedFloat32Array and q[1][by].size() == 4096:
 						bl[_key(t & 255, by, t >> 8)] = q[1][by]
 				tiles[t] = true
 	_mark(tiles)
@@ -537,14 +540,14 @@ func _gather(t: int) -> Array:
 			lo = minf(lo, y)
 			hi = maxf(hi, y)
 	var bs := {}
-	for by in range(-2, 21):
+	for by in range(B0, 21):
 		for z in range(-1, 2):
 			for x in range(-1, 2):
 				var b = bl.get(_key(tx + x, by, tz + z)) if tx + x >= 0 and tz + z >= 0 else null
 				if b != null:
-					bs[(by + 2) * 9 + (z + 1) * 3 + x + 1] = b
+					bs[(by - B0) * 9 + (z + 1) * 3 + x + 1] = b
 					lo = minf(lo, by * 16.0)
-	return [tops, bs, maxi(floori(lo) - 2, -34), ceili(hi) + 3]
+	return [tops, bs, maxi(floori(lo) - 2, B0 * 16), ceili(hi) + 3]
 
 
 static func _mesh(inp: Array) -> Array:
@@ -574,7 +577,7 @@ static func _mesh(inp: Array) -> Array:
 				var wy := y0 + y
 				if wy >> 4 != by:
 					by = wy >> 4
-					b = bs.get((by + 2) * 9 + bk)
+					b = bs.get((by - B0) * 9 + bk)
 				var v := wy - h
 				if b != null:
 					var q: float = -b[col | (wy & 15)]

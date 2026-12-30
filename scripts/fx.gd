@@ -409,11 +409,15 @@ func decal(p: Vector3, r: float, pat: int, el: String, life := 1.0, grow := 0.0,
 
 ## ground ripple + standing ring of ribbon
 func ring(p: Vector3, r: float, el: String, life := .5, tall := .35) -> void:
-	decal(p, r, 1, el, life)
+	var g: Vector3 = G.terrain.surf(p)
+	if p.y - g.y > 5.0 + r * .15:      # up in the air there is no ground to run along
+		g = p
+	else:
+		decal(p, r, 1, el, life)
 	var f := func(t): return 1.0 + t * .10
 	var c: Array = pal(el)
 	var m: ShaderMaterial = G.shader_mat("gust", {"col": c[1], "hot": c[0]})
-	var n := mi(lathe("ring", f, 1.0, 56, 5), m, G.terrain.surf(p) + Vector3(0, -.2, 0))
+	var n := mi(lathe("ring", f, 1.0, 56, 5), m, g + Vector3(0, -.2, 0))
 	n.scale = Vector3(.2, r * tall, .2)
 	var tw := create_tween()
 	tw.tween_property(n, "scale", Vector3(r, r * tall * .35, r), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)

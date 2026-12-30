@@ -10,7 +10,7 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden"]   # hold, aim, let go
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 var rush_t := -9.0       # running by yourself until then
 var rush_v := 17.0
@@ -404,7 +404,7 @@ func hexed(n: float, push: Vector3) -> bool:
 	var d := Vector3(push.x, 0, push.z)
 	if d.length() > .3 and d.normalized().dot(f) > .25:   # that came from behind
 		return false
-	hexes = maxf(0.0, hexes - clampf(n / G.max_hp() / 1.4, .01, .45))
+	hexes = maxf(0.0, hexes - clampf(n / G.max_hp() / (2.6 if has_state("petals") else 1.4), .01, .45))
 	var side := Vector3(f.z, 0, -f.x)
 	var at_ := Vector2(clampf(-d.normalized().dot(side) + G.to(.25), -.8, .8), G.to(.35))
 	hex_hit(at_, hexes)
@@ -639,7 +639,7 @@ func spell():
 
 
 func try_cast(first: bool, tick := false) -> void:
-	if stuck() or gulp_t > 0 or not G.duel.casting() or kin.idle_hands():
+	if stuck() or gulp_t > 0 or not G.duel.casting() or kin.idle_hands() or G.main.clash.on_me():
 		return
 	var s = spell()
 	if s == null:
@@ -1099,7 +1099,7 @@ func _physics_process(dt: float) -> void:
 		coyote -= dt
 	np.x = clampf(np.x, -1015, 1015)
 	np.z = clampf(np.z, -1015, 1015)
-	if np.y < -18 or is_nan(np.x):
+	if np.y < G.terrain.caves.LOW - 2 or is_nan(np.x):
 		np = safe
 		vel = Vector3.ZERO
 	var lv = G.world.lava_at(np)
@@ -1599,6 +1599,8 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		var way := Quaternion(wn, Vector3.UP) * vel if wall_on and wn.y > -.95 else vel
 		if Vector2(way.x, way.z).length() > .6:
 			fc = atan2(way.x, way.z)
+	elif cast_t > 0 and cast_k == "power" and sp <= .6 and melee_t <= 0 and not steed.on() and face_y != INF:
+		pass      # drawing it all in: look round as much as you like, they stand as they stood
 	elif cast_t > 0 or melee_t > 0 or steed.on() or face_y == INF:
 		fc = yaw + PI
 		if cast_t > 0 and cast_k == "disc" and sp > .5:      # held up high: the body goes with the step, backwards ones too

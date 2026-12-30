@@ -69,11 +69,17 @@ func _nuke(_f: Vector3, _a: Vector3) -> void:
 	own.cast_k = "slam"
 	own.cast_n = .7
 	own.cast_t = .7
-	var goal: Vector3 = ground(own.aim_pos())
+	var goal: Vector3 = own.aim_pos()
+	var high := aloft(goal, 4.0 + R)      # at the sky, or at somebody up there
+	if not high:
+		goal = ground(goal)
 	var fl: Vector3 = goal - pp()
-	fl.y = 0
 	var least := 5.0 + 37.0 * z   # a small one may land close by, a full one had better not
-	if fl.length() < least:
+	if high:
+		if fl.length() < least:
+			goal = pp() + fl.normalized() * least
+	elif Vector2(fl.x, fl.z).length() < least:
+		fl.y = 0
 		goal = ground(pp() + (fl.normalized() if fl.length() > 1 else own.facing()) * least)
 	var v := 22.0
 	t = 0.0
@@ -81,6 +87,16 @@ func _nuke(_f: Vector3, _a: Vector3) -> void:
 		await frame()
 		var dt := tick()
 		t += dt; tk -= dt
+		var mt := _met(n, R, (goal - n.global_position).normalized(), 1.25 * (.6 + .6 * z), SUN, dt)
+		if mt == 1:
+			t -= dt
+			continue
+		if mt == 2:
+			for m in rings + [n]:
+				m.queue_free()
+			return
+		if met_to != Vector3.INF:
+			goal = met_to
 		v = minf(75.0, v + dt * 80)
 		var q := n.global_position.move_toward(goal, dt * v)
 		n.global_position = q
@@ -104,7 +120,7 @@ func _nuke(_f: Vector3, _a: Vector3) -> void:
 			break
 	for m in rings:
 		m.queue_free()
-	var p := ground(n.global_position)
+	var p := ground(n.global_position) if not aloft(n.global_position, R * 1.6) else n.global_position - Vector3(0, 2.4, 0)
 	var o0 := n.global_position
 	t = 0.0
 	_snd("void", 5, .6)
@@ -137,8 +153,11 @@ func _sunburst(p: Vector3, z := 1.0) -> void:
 	G.fx.ring(p, 80 * z, "fire", 2.2, .10)
 	G.fx.dome(p, 74 * z, Color(1, .7, .4), 1.6)
 	_hoop(p + Vector3(0, 3, 0), Vector3.UP, 10, 120 * z, 1.4, Color(1, .75, .45), 0.0, .2)
-	_inferno(p, 24 * z, SUN, 6.0)
+	var high := aloft(p, 12.0)
+	_inferno(p, 24 * z, SUN, 6.0, not high)
 	_fling(p + Vector3(0, 6, 0), 16, 46, "fire", .8, 3.0)
+	if high:
+		return
 	wor.scatter("p_stone0", p + Vector3(0, 3, 0), 60, 34, Vector3(0, 16, 0), 1.6, Color("a08070"))
 	for i in 12:
 		var a := i * TAU / 12
@@ -838,6 +857,7 @@ func _haaa(z: float) -> void:
 	var dug := 0
 	var e := Vector3.ZERO
 	var sky = G.main.sky
+	var beaten := false
 	var touch := false      # the moon is a long way off, but not too far
 	while t < life and not own.dead:
 		await frame()
@@ -866,6 +886,20 @@ func _haaa(z: float) -> void:
 			L = minf(L + dt * 190, 190)
 			e = ter.ray(o, d, L, false)
 		var at_end := not up_there and e.distance_to(o) < L - .5
+		if not up_there:
+			var cl: Dictionary = G.main.clash.meet(self, o, e, d, R, 1.0 * (.6 + .6 * z), [Color(1.6, 1.8, 1.9), Color(.30, .80, 1)])
+			if cl.has("lost"):
+				beaten = true
+				break
+			if cl.has("at"):      # something as strong is coming the other way: it holds until one of them gives in
+				life += dt
+				d = cl.d
+				e = cl.at
+				L = o.distance_to(e)
+				at_end = false
+			elif cl.has("to"):
+				d = cl.d
+				life = maxf(life, t + .9)
 		if at_end:
 			L = e.distance_to(o)
 		var ln := maxf(1.0, o.distance_to(e))
@@ -933,7 +967,7 @@ func _haaa(z: float) -> void:
 			wor.scatter("p_stone0", e, 2, 14, Vector3(0, 9, 0), .8, Color("a8a090"))
 	for q in ls + curls + [head, hh, core, halo]:
 		q.queue_free()
-	if touch:   # it has gone off up there, not down here
+	if touch or beaten:   # it has gone off up there, not down here
 		return
 	var k := 6.0 + z * 13.0
 	_flash(Color(.85, .96, 1), .2 + z * .3)

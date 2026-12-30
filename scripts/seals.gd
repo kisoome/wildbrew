@@ -348,7 +348,7 @@ func _needles(o: Vector3, R: float, z: float) -> void:
 					c.put("stag", .2)
 	for m in sh + [hz, g]:
 		m.queue_free()
-	G.fx.ring(ground(o), R * 2, "wind", .8, .14)
+	G.fx.ring(o, R * 2, "wind", .8, .14)
 	for c in foes(o, R * 1.2):
 		mag.strike(c, S("wind", 160 * z), 1, (c.mid() - o).normalized() * 24 + Vector3(0, 12, 0))
 
@@ -504,6 +504,18 @@ func _greatball(_f: Vector3, _a: Vector3) -> void:
 		await frame()
 		var dt := tick()
 		t += dt; tk -= dt
+		var mt := _met(n, R, d, .9 * (.7 + .5 * R / 5.5), [Color(1.9, 1.6, .8), Color("ff9a3a")], dt)
+		if mt == 1:
+			t = maxf(.35, t) - dt
+			continue
+		if mt == 2:
+			n.queue_free()
+			if is_instance_valid(tube):
+				tube.queue_free()
+			return
+		if met_to != Vector3.INF:
+			d = (met_to - n.global_position).normalized()
+			v = d * maxf(27.0, v.length())
 		R = lerpf(R, end, 1.0 - exp(-dt * 4.0))
 		v = v.lerp(d * 27.0, 1.0 - exp(-dt * 6.0))
 		p = n.global_position + v * dt
@@ -1272,9 +1284,10 @@ func _lapse(_f: Vector3, _aim: Vector3) -> void:
 			tk = .10
 			for i in 2:
 				_mote(b, G.rv().normalized() * randf_range(5, 12), "water", .45, .16)
-			ter.crater(ground(p), 5.0, .5, .04)
 			wor.hurt(p, 5.5, 130, "void", G.rv(4))
-			wor.scatter("p_stone0", ground(p + _disc(6)) + Vector3(0, .3, 0), 2, 3, Vector3(0, 9, 0), .6, Color("8a90a8"))
+			if not aloft(p, 12.0):
+				ter.crater(ground(p), 5.0, .5, .04)
+				wor.scatter("p_stone0", ground(p + _disc(6)) + Vector3(0, .3, 0), 2, 3, Vector3(0, 9, 0), .6, Color("8a90a8"))
 			for q in foes(p, 14):
 				var v: Vector3 = p - q.mid()
 				mag.strike(q, S("void", 25 if v.length() < 4.0 else 5), 1, v.normalized() * minf(24.0, 9 + v.length() * 2.0), true)
@@ -1636,7 +1649,7 @@ func _clap(_f: Vector3, aim: Vector3) -> void:
 	_swap(c)
 
 
-func _swap(c) -> void:
+func _swap(c, dmg := 20.0, el := "arcane", ax := Vector3.ZERO) -> void:
 	var a := pp()
 	var b: Vector3 = c.global_position
 	for q in [a, b]:
@@ -1646,7 +1659,10 @@ func _swap(c) -> void:
 		G.fx.dome(q + Vector3(0, .9, 0), 1.7, Color("ffe0a0"), .2)
 	if not ghost:
 		_put_at(c, a)
-		mag.strike(c, S("arcane", 20), 1, Vector3.ZERO)
+		if ax != Vector3.ZERO:
+			wor.edge = wor.halves.plane(a + Vector3(0, .9, 0), ax)
+		mag.strike(c, S(el, dmg, 1, [], "arcane" if el != "arcane" else ""), 1, Vector3.ZERO)      # in one go: a second blow right after it would be shrugged off
+		wor.edge = null
 		c.put("stag", .6)
 		own.global_position = b + Vector3(0, .1, 0)
 		own.vel = Vector3.ZERO
@@ -1659,7 +1675,7 @@ func _swap(c) -> void:
 func _put_at(c, p: Vector3) -> void:
 	if c.kind == "player":
 		if G.rules.ff:
-			G.net.tell_to(c.n.id, "kin", ["warp", p])
+			G.net.tell_to(c.n.id, "kin", ["warp", p, true])
 	else:
 		c.global_position = p + Vector3(0, .1, 0)
 		if "vel" in c:

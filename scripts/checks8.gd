@@ -22,6 +22,8 @@ func _grid(cols: int, rows: int, w: int, h: int) -> void:
 
 
 func _put(cols: int, w: int, h: int, cut := Rect2i()) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var im: Image = M.get_viewport().get_texture().get_image()
 	im.convert(Image.FORMAT_RGB8)
@@ -2290,3 +2292,152 @@ func _cost() -> void:
 				await _put(4, 480, 270)
 	_save("cost")
 
+
+## as deep as one can dig, again and again on one spot: does what holds you up agree with what you see?
+## fired up into the open sky, nothing may happen down on the grass
+func _skyward() -> void:
+	var P = G.player
+	var T = G.terrain
+	var A = G.magic.legs
+	G.sandbox = true
+	G.god = true
+	var ids := ["kame", "finalflash", "bigbang", "hollow", "promise", "drill", "everyone", "nuke", "greatball", "firefist", "windstar", "lapse", "reversal", "furnace", "cometstream", "plainmagic", "oneline", "breath"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("spell="):
+			ids = Array(a.get_slice("=", 1).split("+"))
+	var c: Vector3 = T.at(G.world.spots["stable"] + Vector3(-60, 0, 60))
+	for id in ids:
+		if D.leg_spell(id).is_empty():
+			print("rooms skyward no spell called ", id)
+			continue
+		P.global_position = T.at(c)
+		P.vel = Vector3.ZERO
+		P.states.clear()
+		await G.wait(.6)
+		var p0: Vector3 = P.global_position
+		var was: PackedFloat32Array = T.hs.duplicate()
+		var up := Vector3(-.6, .8, 0).normalized()
+		P.aim = p0 + up * 160.0
+		P.pitch = .92
+		P.yaw = PI / 2
+		A.cast(D.leg_spell(id), P.hand(), P.aim)
+		var low := {}
+		var t := 0.0
+		while t < 9.0:
+			if t < 2.6 and A.hold.has("id"):
+				A.hold["seen"] = Time.get_ticks_msec()
+			elif t >= 2.6 and A.hold.has("id"):
+				A._release()
+			P.aim = P.global_position + up * 160.0
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+			for root in [A, G.fx]:
+				for m in root.get_children():
+					if m is MeshInstance3D and m.visible:
+						var q: Vector3 = m.global_position
+						var far := Vector2(q.x - P.global_position.x, q.z - P.global_position.z).length()
+						if far > 14.0 and q.y - T.h(q.x, q.z) < 3.0 and m.global_basis.get_scale().length() > .6:
+							var n := ""
+							if m.material_override is ShaderMaterial and m.material_override.shader:
+								n = m.material_override.shader.resource_path.get_file().get_basename()
+							low[n] = maxf(low.get(n, 0.0), m.global_basis.get_scale().x)
+		var dug := 0
+		var farthest := 0.0
+		for i in was.size():
+			if absf(was[i] - T.hs[i]) > .05:
+				var d := Vector2(i % T.N - T.H - p0.x, i / T.N - T.H - p0.z).length()
+				if d > 14.0:
+					dug += 1
+					farthest = maxf(farthest, d)
+		print("rooms skyward %s: far-off ground changed %d m2 (to %.0f m), things low down %s, ended up at %.1f m high" % [id, dug, farthest, low, P.global_position.y - p0.y])
+		A.hold = {}
+
+
+func _pit() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	var c: Vector3 = T.at(G.world.spots["stable"] + Vector3(-60, 0, 60))
+	T.bore(c + Vector3(0, 6, 0), c + Vector3(0, -40, 0), 7, 7)
+	await G.wait(1.5)
+	var bad := 0
+	var n := 0
+	var worst := 0.0
+	for t in T.caves.node:      # is the floor you stand on the floor you see?
+		var m = T.caves.node[t]
+		var tm: TriangleMesh = m.mesh.generate_triangle_mesh()
+		for x in range(1, 16, 3):
+			for z in range(1, 16, 3):
+				var hit: Dictionary = tm.intersect_ray(Vector3(x + .3, 80, z + .3), Vector3(0, -1, 0))
+				if hit.is_empty():
+					continue
+				var y: float = T.under(m.position.x + x + .3, m.position.z + z + .3, 80.0)
+				n += 1
+				worst = maxf(worst, absf(y - hit.position.y))
+				bad += int(absf(y - hit.position.y) > .8)
+	print("rooms pit: ground there %.1f, deepest %.1f; you stand somewhere else than what you see in %d of %d places, worst %.2f m" % [c.y, T.at(c).y, bad, n, worst])
+	P.global_position = c + Vector3(0, 8, 0)
+	P.vel = Vector3.ZERO
+	for i in 14:
+		await G.wait(.3)
+		var f: Vector3 = P.global_position
+		print("rooms pit fall: at %.1f, speed %.1f, floor %.1f, water %.1f, air %s, floating %s, solid thing underfoot %s, x off %.1f" % [f.y, P.vel.y, T.walk(f.x, f.z, f.y), T.pond(f.x, f.z, f.y), P.air, P.hover_t > 0, P.is_on_floor(), f.x - c.x])
+
+
+
+
+## the seven wishes: their own view, and from the side. "spell=a+b"
+func _vows() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	G.ui.hud.visible = false
+	G.day_t = .36
+	G.look = {"v": 2, "hat": 5, "cape": 1, "held": 1, "hair": 29, "top": 8, "pants": 7, "topc": "f4f4f8", "pantsc": "3a4a80", "neck": 1}
+	P.restyle()
+	var A = G.magic.legs
+	var at := {"promise": [.5, 1.5, 3.3, 4.7, 5.8], "blackvow": [.45, 2.3, 2.86, 3.4, 5.2], "creation": [.6, 2.6, 3.0, 3.5, 5.6], "thornspear": [.3, .8, 1.3, 1.62, 1.8], "petals": [.15, .4, .9, 1.6, 3.0], "bladehill": [.3, 1.0, 1.6, 2.4, 4.0], "swallow": [.3, .5, .66, .72, .85]}
+	var ids := Array(str(C.opt("spell", "promise")).split("+"))
+	var vw: Vector2 = M.get_viewport().get_visible_rect().size
+	print("rooms vows on ", RenderingServer.get_video_adapter_name(), " ", vw)
+	_grid(5, 2 * ids.size(), 480, 270)
+	for id in ids:
+		for side in 2:
+			await C.view(M, Vector3(318, 0, -172), -.85, .02)
+			P.states.clear()
+			await G.wait(.8)
+			var d: Vector3 = P.facing()
+			P.aim = P.mid() + d * 55 + Vector3(0, -1, 0)
+			G.bar[0] = D.leg_spell(id)
+			P.sel = 0
+			P.cds.clear()
+			P.mana = 9999
+			P.try_cast(true)
+			var t := 0.0
+			var k := 0
+			while k < 5:
+				if A.hold.has("id"):
+					if t < (2.7 if id != "thornspear" else 1.5):
+						A.hold["seen"] = Time.get_ticks_msec()
+					else:
+						A._release()
+				if side:
+					var close: float = 3.0 if t < 2.75 or id in ["petals", "swallow"] else 17.0
+					var s := Vector3(-d.z, 0, d.x)
+					M.photo = true
+					P.cam.global_position = P.mid() + s * close + d * close * .55 + Vector3(0, .5 + close * .12, 0)
+					P.cam.look_at(P.mid() + Vector3(0, .35, 0) + d * (0.0 if close < 5 else 9.0))
+				await M.get_tree().process_frame
+				t += M.get_process_delta_time()
+				if t >= at[id][k]:
+					await _put(5, 480, 270)
+					k += 1
+					if side and id == "thornspear":
+						for q in A.get_children():
+							if q is Node3D and q.has_meta("L"):
+								print("rooms spear at ", (q.global_position - P.mid()).snapped(Vector3.ONE * .01), " up ", q.global_basis.y.snapped(Vector3.ONE * .01), " seen ", q.is_visible_in_tree(), " facing ", d.snapped(Vector3.ONE * .01), " hand ", (A._hand_of("R") - P.mid()).snapped(Vector3.ONE * .01), " aim ", (P.aim - P.mid()).snapped(Vector3.ONE * .1))
+							if k > 3: break
+			M.photo = false
+			await G.wait(2.0)
+	_save("vows_" + str(C.opt("spell", "promise")).replace("+", "_"))

@@ -128,8 +128,6 @@ func level(x: float, z: float) -> float:
 	var i: int = clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)
 	if hot:
 		return rest[i] if rest.has(i) and T.hs[i] < rest[i] - .05 else DRY
-	if rd == null:
-		return 0.0 if T.hs[i] < 0 else DRY
 	return 0.0 if T.h0[i] < 0 and T.hs[i] < 0 else DRY
 
 

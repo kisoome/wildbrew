@@ -490,7 +490,7 @@ func bore_(a: Vector3, b: Vector3, r0: float, r1: float, rough := .14) -> void:
 			var i := z * N + x
 			if hs[i] > y + .02:
 				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * clampf((hs[i] - y) * 1.5, 0, 1)))
-				hs[i] = maxf(y, -18.0)
+				hs[i] = maxf(y, minf(-18.0, hs[i]))
 	_touch(rc, true, true)
 
 
@@ -584,7 +584,7 @@ func _cut_rows(rc: Rect2i, z0: int, z1: int, a: Vector3, b: Vector3, fn: Vector2
 				g += (d - w) * steep * (1.0 + nz[4].get_noise_2d(run * 3.0, sd + 40.0) * .35)
 			if g < y:
 				ix.append(i)
-				vs.append(maxf(g, -18.0))
+				vs.append(maxf(g, minf(-18.0, y)))
 				ds.append(int(255 * clampf((y - g) * .8, 0, 1)))
 	return [ix, vs, ds]
 
@@ -648,6 +648,8 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 				continue
 			var i := z * N + x
 			var y := hs[i]
+			if y < p.y - r - 2.0:      # too far below to feel it
+				continue
 			if r >= BLAST and y > p.y:   # nothing that size leaves a mountain standing in the middle of it
 				var g := p.y + maxf(0.0, d - .8) * r * 1.5
 				if g < y:
@@ -662,7 +664,7 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 			y += depth * rim * exp(-pow((d - 1.12) / .22, 2.0))
 			if d < 1.25:
 				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(230 * smoothstep(1.3, 1.0, d + nz[3].get_noise_2d(wx * 3, wz * 3) * .3)))
-			hs[i] = maxf(y, -18.0)
+			hs[i] = maxf(y, minf(-18.0, hs[i]))      # a hole may go deeper than that, and stays so
 	_touch(rc, true, true)
 
 
@@ -723,7 +725,7 @@ func raise_(p: Vector3, r: float, amt: float, dirt := .7, pw := 2.0) -> void:
 				continue
 			var k := pow(1.0 - d * d, pw)
 			var i := z * N + x
-			hs[i] = clampf(hs[i] + amt * k * (1.0 + nz[3].get_noise_2d(x * 2, z * 2) * .35), -18.0, 300.0)
+			hs[i] = clampf(hs[i] + amt * k * (1.0 + nz[3].get_noise_2d(x * 2, z * 2) * .35), minf(-18.0, hs[i]), 300.0)
 			if dirt > 0:
 				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * dirt * smoothstep(0.0, .35, k)))
 	_touch(rc, true, true)
@@ -801,7 +803,7 @@ func carve_(pts: Array, w: float, depth: float) -> void:
 						near[z * N + x] = d
 	for i in near:
 		var d: float = near[i]
-		hs[i] = maxf(hs[i] - depth * smoothstep(1.0, .35, d) + depth * .10 * exp(-pow((d - 1.15) / .2, 2)), -18.0)
+		hs[i] = maxf(hs[i] - depth * smoothstep(1.0, .35, d) + depth * .10 * exp(-pow((d - 1.15) / .2, 2)), minf(-18.0, hs[i]))
 		paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * smoothstep(1.35, .8, d)))
 	_touch(box, true, true)
 
@@ -836,7 +838,7 @@ func daub_(p: Vector3, r: float, ch: int, amt: float) -> void:
 	for z in range(rc.position.y, rc.end.y + 1):
 		for x in range(rc.position.x, rc.end.x + 1):
 			var d := Vector2(x - H - p.x, z - H - p.z).length() / r
-			if d >= 1.0 or amt > 0 and hs[z * N + x] > p.y + r * 1.1 + 3.0:   # a fire at its foot does not blacken a whole mountain
+			if d >= 1.0 or amt > 0 and (hs[z * N + x] > p.y + r * 1.1 + 3.0 or hs[z * N + x] < p.y - r * 1.1 - 3.0):   # a fire at its foot does not blacken a whole mountain, nor one in the sky the meadow
 				continue
 			var i := (z * N + x) * 4 + ch
 			var k := minf(1.0, (1.0 - d) * 2.2)
@@ -946,7 +948,7 @@ func tile_out(k: int) -> PackedByteArray:
 	return out + all.compress(FileAccess.COMPRESSION_ZSTD)
 
 
-const MOST := 6000000    # more than any piece of land can weigh
+const MOST := 7000000    # more than any piece of land can weigh
 
 
 func tile_in(k: int, z_: PackedByteArray) -> void:

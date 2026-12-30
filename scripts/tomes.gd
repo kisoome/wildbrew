@@ -59,7 +59,7 @@ func _torrent(P: Dictionary) -> void:
 	var tube: Mesh = G.fx.lathe("kame", func(_u): return 1.0, 1.0, 36, 40)
 	var ls := []
 	for i in 2:
-		var m: MeshInstance3D = G.fx.mi(tube, G.shader_mat("beam", {"veil": float(i), "hot": Color(1, 1, 1), "mid": cols[1], "edge": cols[2]}))
+		var m: MeshInstance3D = G.fx.mi(tube, G.shader_mat("beam", {"veil": float(i), "hot": P.get("core", Color(1, 1, 1)), "mid": cols[1], "edge": cols[2]}))
 		m.extra_cull_margin = 200
 		ls.append(m)
 	var core := _ball(_plain(cols[0]))
@@ -77,6 +77,10 @@ func _torrent(P: Dictionary) -> void:
 	var gk := 0.0
 	var dug := 0
 	var e := Vector3.ZERO
+	var beaten := false
+	flowing = true
+	flow_d = d
+	flow_l = 0.0
 	while t < life and not own.dead:
 		await frame()
 		var dt := tick()
@@ -94,7 +98,22 @@ func _torrent(P: Dictionary) -> void:
 		var at_end: bool = e.distance_to(o) < L - .5
 		if at_end:
 			L = e.distance_to(o)
+		var cl: Dictionary = G.main.clash.meet(self, o, e, d, R, P.get("pw", 0.0), cols) if P.get("pw", 0.0) > 0 else {}
+		if cl.has("lost"):
+			beaten = true
+			break
+		if cl.has("at"):      # something as strong is coming the other way: it holds until one of them gives in
+			life += dt
+			d = cl.d
+			e = cl.at
+			L = o.distance_to(e)
+			at_end = false
+		elif cl.has("to"):
+			d = cl.d
+			life = maxf(life, t + .9)
 		var ln := maxf(1.0, o.distance_to(e))
+		flow_d = d
+		flow_l = ln
 		var b := Basis(Quaternion(Vector3.UP, d))
 		var w := R * minf(1.0, t * 9) * (1.0 if t < life - .25 else maxf(.02, (life - t) * 4)) * (1.0 + .04 * sin(t * 60))
 		for i in 2:
@@ -156,7 +175,9 @@ func _torrent(P: Dictionary) -> void:
 				mag.strike(q, S(el, P.dot * .8), 1, d * 9 + Vector3(0, 6, 0), true)
 	for q in ls + curls + [head, hh, core, halo]:
 		q.queue_free()
-	if P.get("end", 0.0) > 0 and not own.dead:
+	flowing = false
+	if P.get("end", 0.0) > 0 and not own.dead and not beaten:
+		P.hit = e
 		_orb(e, P.k, cols, el, P.end)
 
 
@@ -170,7 +191,7 @@ func _orb(p: Vector3, r: float, cols: Array, el: String, dmg: float) -> void:
 		G.fx.ripple = .01
 	for i in 2:
 		_hoop(p + Vector3(0, .6, 0), Vector3(G.to(.25), 1, G.to(.25)), r * .3, r * (2.6 + i), .7 + i * .25, cols[1], 0.0, .14)
-	G.fx.ring(ground(p), r * 2.0, el, .8, .14)
+	G.fx.ring(ground(p) if not aloft(p, r * 1.2) else p, r * 2.0, el, .8, .14)
 	G.fx.streaks(p, el, 26, r * 5.0, .5 + r * .04, .5)
 	ter.crater(p, r * .92, r * .42, .12)
 	ter.daub(p, r * 1.3, 0, 1.0)
@@ -292,11 +313,12 @@ func _plainmagic(_f: Vector3, aim: Vector3) -> void:
 	for i in 4:
 		await G.wait(.045)
 		var c = mag.mark(own.aim_pos() + _disc(4), 7.0)
-		_zol(l[i], c.mid() if c else ground(own.aim_pos() + _disc(2.5)), .16, 52)
+		_zol(l[i], c.mid() if c else (ground(own.aim_pos() + _disc(2.5)) if not aloft(own.aim_pos(), 6.0) else own.aim_pos() + G.rv(2.5)), .16, 52)
 		Sfx.at("ray", l[i], -5, 2.1 + i * .1)
 
 
 func _hexwall(_f: Vector3, _a: Vector3) -> void:
+	own.states.erase("petals")
 	own.states["hexes"] = G.now + 8.0
 	own.hexes = 1.0
 	own.hex_hits.clear()
@@ -306,7 +328,7 @@ func _hexwall(_f: Vector3, _a: Vector3) -> void:
 	_snd("ice", -4, 1.6)
 	_snd("light", -2, 1.2)
 	var t := 0.0
-	while is_instance_valid(own) and own.has_state("hexes") and not own.dead:
+	while is_instance_valid(own) and own.has_state("hexes") and not own.has_state("petals") and not own.dead:
 		await frame()
 		t += mine()
 		q.global_position = own.mid() + Vector3(0, .1, 0)
@@ -863,7 +885,7 @@ func _finalflash(_f: Vector3, _a: Vector3) -> void:
 		_ink(own.mid() + own.facing() * 2, [[1, Color(1, .98, .8), Color(.22, .12, .0), .07], [3, Color(1, .80, .1), Color(.18, .06, .0), .07]])
 	_mood(Color(.55, .42, .06), .6, 3)
 	_back_off(2.0 + z * 2.0, 1.2 + z * 2.0, 1.0, .6)
-	_torrent({"R": .7 + z * 1.9, "life": .8 + z * 1.9, "cols": GOLD, "el": "light", "dot": 70 + 80 * z, "end": 300 + 750 * z, "k": 6.0 + z * 12.0, "turn": 5.0, "pose": "together"})
+	_torrent({"R": .7 + z * 1.9, "life": .8 + z * 1.9, "cols": GOLD, "el": "light", "dot": 70 + 80 * z, "end": 300 + 750 * z, "k": 6.0 + z * 12.0, "turn": 5.0, "pose": "together", "pw": 1.1 * (.6 + .6 * z)})
 
 
 func _bigbang(_f: Vector3, _aim: Vector3) -> void:
@@ -899,6 +921,23 @@ func _bigbang(_f: Vector3, _aim: Vector3) -> void:
 		m.material_override = G.fx.orb_mat(KI, .6, .10, 2.4)
 	q.life = 2.6
 	q.on_end = func(p: Vector3, _c): _orb(p, 9.0, KI, "light", 430)
+	var held := false
+	while is_instance_valid(q) and (held or q.is_processing()):
+		await frame()
+		if not is_instance_valid(q):
+			break
+		var mt := _met(q, 1.2, d, .85, KI, tick())
+		if mt == 2:
+			q.queue_free()
+			break
+		if held and mt == 0:
+			q.set_process(true)
+			if met_to != Vector3.INF:
+				d = (met_to - q.global_position).normalized()
+				q.vel = d * 62
+		held = mt == 1
+		if held:
+			q.set_process(false)
 
 
 ## two fingers to the forehead, and a very long pause
@@ -1089,8 +1128,11 @@ func _everyone(_f: Vector3, _a: Vector3) -> void:
 	var R := b.scale.x
 	var goal: Vector3 = own.aim_pos()
 	var fl: Vector3 = goal - pp()
-	fl.y = 0
-	if fl.length() < 8 + z * 22:
+	if aloft(goal, R * 1.5):      # at the sky, or at somebody up there
+		if fl.length() < 8 + z * 22:
+			goal = pp() + fl.normalized() * (8 + z * 22)
+	elif Vector2(fl.x, fl.z).length() < 8 + z * 22:
+		fl.y = 0
 		goal = ground(pp() + (fl.normalized() if fl.length() > 1 else own.facing()) * (8 + z * 22))
 	var t := 0.0
 	var tk := 0.0
@@ -1098,6 +1140,15 @@ func _everyone(_f: Vector3, _a: Vector3) -> void:
 		await frame()
 		var dt := tick()
 		t += dt; tk -= dt
+		var mt := _met(b, R, (goal - b.global_position).normalized(), 1.2 * (.6 + .6 * z), [Color(1.5, 1.7, 1.9), Color("8ad8ff")], dt)
+		if mt == 1:
+			t -= dt
+			continue
+		if mt == 2:
+			b.queue_free()
+			return
+		if met_to != Vector3.INF:
+			goal = met_to
 		b.global_position = b.global_position.move_toward(goal, dt * minf(46.0, 9.0 + t * 26.0))
 		b.scale = Vector3.ONE * R * (1.0 + .02 * sin(t * 30))
 		sh.rotation.y += dt * 1.4

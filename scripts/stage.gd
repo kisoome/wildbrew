@@ -154,12 +154,44 @@ func _lobe(p: Vector3, r: float, cols: Array, life: float, up: Vector3, delay :=
 
 
 ## the kind of explosion that has weather: a heart, a ring of lobes, a stem and a cap
+var met_to := Vector3.INF
+var flowing := false     # is there a river of light going?
+var flow_d := Vector3.FORWARD     # and which way, and how far
+var flow_l := 0.0
+
+
+## a big thrown thing, and something as big coming the other way. 0: nothing there, 1: they are pushing, 2: it is gone
+## (and just after winning, met_to is where the other one stands)
+func _met(n: Node3D, R: float, d: Vector3, pw: float, cols: Array, dt: float) -> int:
+	var c: Dictionary = G.main.clash.meet(self, own.mid(), n.global_position + d * R * .9, d, R, pw, cols, R)
+	met_to = c.get("to", Vector3.INF)
+	if c.has("lost"):
+		var p := n.global_position
+		G.fx.dome(p, R * 3, cols[1], .4)
+		G.fx.streaks(p, "light", 20, 26, .5 + R * .05, .5)
+		for i in 2:
+			_hoop(p, d, R * .5, R * (2.4 + i), .5, cols[1], 0.0, .14)
+		return 2
+	if not c.has("at"):
+		return 0
+	own.cast_k = "blast"
+	own.cast_n = .56
+	own.cast_t = .4
+	n.global_position = n.global_position.lerp(c.at - c.line * R * .9, 1.0 - exp(-dt * 10))
+	return 1
+
+
+func aloft(p: Vector3, r: float) -> bool:
+	return p.y - ter.surf(p).y > r
+
+
 func _inferno(p: Vector3, r: float, cols: Array, life := 5.0, mushroom := true) -> void:
 	_lobe(p + Vector3(0, r * .25, 0), r * .72, cols, life * .8, Vector3(0, r * .5, 0))
+	var up := aloft(p, r * .8)      # nothing under it: then its skirt hangs in the air with the rest
 	for i in 7:
 		var a := i * TAU / 7 + G.to(.3)
 		var o := Vector3(cos(a), .0, sin(a))
-		_lobe(ter.surf(p + o * r * .45) + Vector3(0, r * .12, 0), r * randf_range(.30, .44), cols, life * randf_range(.55, .8), o * r * .55 + Vector3(0, r * randf_range(.05, .3), 0), .04 + i % 3 * .05, .42)
+		_lobe((ter.surf(p + o * r * .45) if not up else p + o * r * .45 - Vector3(0, r * .22, 0)) + Vector3(0, r * .12, 0), r * randf_range(.30, .44), cols, life * randf_range(.55, .8), o * r * .55 + Vector3(0, r * randf_range(.05, .3), 0), .04 + i % 3 * .05, .42)
 	if mushroom:
 		for i in 4:
 			_lobe(p + Vector3(G.to(.1) * r, r * (.35 + i * .30), G.to(.1) * r), r * (.40 - i * .03), cols, life * (.95 + i * .05), Vector3(0, r * .55, 0), .22 + i * .10, .60)

@@ -720,6 +720,17 @@ func _firefist(_f: Vector3, _a: Vector3) -> void:
 		var dt := tick()
 		t += dt; tk -= dt
 		var z := lerpf(1.0, 3.6, smoothstep(0, .35, t))
+		var mt := _met(n, z, d, .9, [Color(1.9, 1.6, .8), Color("ff8a1a")], dt) if t > .05 else 0
+		if mt == 2:
+			n.queue_free()
+			hot.queue_free()
+			return
+		if mt == 1:      # nose to nose with something: it stays where it is pushed
+			t -= dt
+			o = n.global_position - d * (2.0 + t * 44)
+		elif met_to != Vector3.INF:
+			d = (met_to - n.global_position).normalized()
+			o = n.global_position - d * (2.0 + t * 44)
 		var p := o + d * (2.0 + t * 44)
 		if t > .05 and _wall(p, d, z):
 			_breach(p, d, z)
@@ -865,16 +876,12 @@ func _room(_f: Vector3, aim: Vector3) -> void:
 			_cut(aim, (_right(own.facing()) + Vector3(0, .4, 0)).normalized(), 7, .10, .25, Color("5ad8ff"))
 			wor.swipe(wor.halves.plane(aim, Vector3.UP), aim, 3.0, 420, Vector3.ZERO, true)
 			return
-		_swap(c)
+		var p := pp() + Vector3(0, .9, 0)      # where they are about to stand
+		var ax := Vector3(G.to(1), G.to(.8), G.to(1)).normalized()
+		_swap(c, 150.0, "metal", ax.cross((p - c.mid()).normalized()).normalized())
 		_snd("slash", 4, 1.4)
 		await G.wait(.06)
-		if is_instance_valid(c):
-			var p: Vector3 = c.mid()
-			var ax := Vector3(G.to(1), G.to(.8), G.to(1)).normalized()
-			_cut(p, ax, 9, .14, .3, Color("5ad8ff"))
-			wor.edge = wor.halves.plane(p, ax.cross((p - own.mid()).normalized()))
-			mag.strike(c, S("metal", 150, 1, [], "arcane"), 1, Vector3(0, 5, 0))
-			wor.edge = null
+		_cut(p, ax, 9, .14, .3, Color("5ad8ff"))
 		return
 	var o := pp()
 	own.states["room"] = G.now + 14.0
@@ -1021,57 +1028,7 @@ func _crescent(_f: Vector3, _a: Vector3) -> void:
 	G.fx.boom(p, 4, "blood", "shadow")
 
 
-## hold it up, let the light gather, and bring it down on the whole horizon
-func _promise(_f: Vector3, _a: Vector3) -> void:
-	var b := Node3D.new()
-	add_child(b)
-	_ball(_plain(GOLD[0]), Vector3.ZERO, b).scale = Vector3.ONE * .4
-	_glow(GOLD[1], 1.3, 1.9, b).scale = Vector3.ONE * 2.2
-	var bl := _blade_of_light()
-	var mk := [0.0]
-	var at_ := func() -> Vector3: return own.mid() + Vector3(0, 1.35 * own.size, 0) + own.facing() * .15
-	var each := func(u: float, dt: float) -> void:
-		mk[0] -= dt
-		_mood(Color(.30, .26, .10), .6 * u, .4)
-		_tone(Color(1.05, .98, .72), .4 * u, .3)
-		_back_off(5.0 * u, .3)
-		_lay(bl, b.global_position, Vector3.UP, 3.0 + 34.0 * u * u, .12 + .40 * u)
-		if mk[0] <= 0:
-			mk[0] = .06
-			for i in 3:   # out of the grass, slowly at first
-				var p := ground(pp() + _disc(12))
-				G.fx.burst(p + Vector3(0, .3, 0), "light", 2, 1.2, .16, 1.6, -1, [Color(1.9, 1.8, 1.2), Color("ffe88a"), Color("ffc83a")])
-				_mote(b, p - b.global_position, "light", .8, .10)
-	var z: float = await _gather("promise", 2.2, "raise", b, at_, .30, GOLD[1], each)
-	if z < 0:
-		_unlay(bl)
-		return
-	b.queue_free()
-	own.cast_k = "cleft"
-	own.cast_n = .7
-	own.cast_t = .7
-	_snd("ray", 8, .75)
-	_snd("choir", 4, 1.0)
-	_snd("whoosh_big", 7, .6)
-	var o: Vector3 = own.mid() + Vector3(0, 1.0, 0)
-	var L := 12.0 + 26.0 * z
-	var t := 0.0
-	while t < 1.0:
-		await frame()
-		t += tick() / .20
-		var d: Vector3 = (own.aim_pos() - o).normalized()
-		var u := minf(1.0, t)
-		_lay(bl, o, Vector3.UP.slerp(d, u * u).normalized() if d.y < .98 else d, L, .16 + .45 * z)
-	_unlay(bl)
-	_flash(Color(1, .96, .75), .35)
-	if z > .5:
-		_ink(own.mid() + own.facing() * 3, [[1, Color(1, .99, .88), Color(.25, .16, .0), .08], [3, Color(1, .85, .3), Color(.22, .12, .0), .07]])
-	_back_off(5.0, 2.6, 1.0, 1.0)
-	_shake(1.0)
-	_mood(Color(.50, .42, .14), .6, 3)
-	_torrent({"R": 1.4 + z * 2.0, "life": 1.0 + z * 1.2, "cols": [Color(2.0, 1.95, 1.5), Color("ffe88a"), Color("ffb82a")], "el": "light", "dot": 80 + 90 * z, "end": 300 + 700 * z, "k": 6.0 + 11.0 * z, "turn": 3.0, "pose": "blast"})
-
-
+## a blade made of nothing but light
 func _blade_of_light() -> Array:
 	var tube: Mesh = G.fx.lathe("kame", func(_u): return 1.0, 1.0, 36, 40)
 	var l := []
@@ -1153,7 +1110,7 @@ func _ware(a: Vector3, e: Vector3, what: String, i: int) -> void:
 	h.add_child(m)
 	m.material_override = G.fx.gold_mat() if i % 3 == 0 else null
 	m.scale = Vector3.ONE * randf_range(1.0, 1.5)
-	m.rotation = Vector3(PI / 2, 0, randf() * TAU)   # point first
+	m.basis = Basis(Vector3.RIGHT, -PI / 2) * Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(m.scale)   # point first
 	_hoop(a, e - a, .2, 1.3, .22, Color("ffe07a"), 0.0, .2)
 	if i % 2 == 0:
 		Sfx.at("metal", a, -6, randf_range(1.5, 2.0))
@@ -1404,9 +1361,9 @@ func _cometstream(_f: Vector3, _a: Vector3) -> void:
 	_flash(Color(.7, .85, 1), .25)
 	_back_off(3.0, 3.0, 1.0, .5)
 	var life := 1.2 + z * 2.2
-	_torrent({"R": .8 + z * 1.2, "life": life, "cols": c, "el": "ice", "dot": 48 + 42 * z, "end": 120 + 240 * z, "k": 4.0 + 5.0 * z, "turn": 4.0, "coil": Color(.9, 1.1, 2.0), "far": 120.0})
+	_torrent({"R": .8 + z * 1.2, "life": life, "cols": c, "el": "ice", "dot": 48 + 42 * z, "end": 120 + 240 * z, "k": 4.0 + 5.0 * z, "turn": 4.0, "coil": Color(.9, 1.1, 2.0), "far": 120.0, "pw": .85 * (.6 + .6 * z)})
 	var t := 0.0
-	while t < life and not own.dead:
+	while flowing and not own.dead:
 		await frame()
 		t += tick()
 		var o: Vector3 = at_.call()
