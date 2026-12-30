@@ -11,7 +11,7 @@ var still_t              # land that can be looked at but not dug
 var still_w              # a world that does not break
 var own:
 	get:
-		return actor if ghost else G.player
+		return actor if actor != null else G.player
 var ter:
 	get:
 		return still_t if ghost else G.terrain
@@ -53,11 +53,13 @@ func _near_me() -> bool:
 
 
 func _toast(s: String, c := Color.WHITE) -> void:
-	if not ghost:
+	if not ghost and actor == null:
 		G.ui.toast(s, c)
 
 
 func _shout(s: String, c := Color.WHITE) -> void:
+	if actor != null and actor.fake:
+		return
 	if not ghost:
 		G.ui.shout(s, c)
 	elif own.global_position.distance_to(G.player.global_position) < 160.0:
@@ -79,7 +81,7 @@ func _shake(a: float, p := Vector3.INF) -> void:
 
 
 func _snd(n: String, v := 0.0, pitch := 1.0) -> void:
-	if ghost:
+	if actor != null:
 		Sfx.at(n, own.mid(), v + 3.0, pitch)
 	else:
 		Sfx.ui(n, v, pitch)
@@ -87,7 +89,7 @@ func _snd(n: String, v := 0.0, pitch := 1.0) -> void:
 
 ## a sound that goes on for as long as this is called
 func _hum(key: String, n: String, v := 0.0, pitch := 1.0) -> void:
-	Sfx.hum("%d_%s" % [get_instance_id(), key], n, v + (3.0 if ghost else 0.0), pitch, own.mid() if ghost else null)
+	Sfx.hum("%d_%s" % [get_instance_id(), key], n, v + (3.0 if ghost else 0.0), pitch, own.mid() if actor != null else null)
 
 
 func _quest(k: String, w: String) -> void:
@@ -97,5 +99,5 @@ func _quest(k: String, w: String) -> void:
 
 ## slow motion would slow your friend down too, so it only happens when you play alone
 func _slowmo(v: float) -> void:
-	if not ghost and (not G.net.live or v >= 1.0):
+	if not ghost and actor == null and (not G.net.live or v >= 1.0):
 		G.main.slow = v

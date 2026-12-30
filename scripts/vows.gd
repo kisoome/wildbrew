@@ -272,7 +272,7 @@ func _sheet(o: Vector3, a: Vector3, b: Vector3, r: float, c: Color, life := .34)
 
 
 ## up it goes in both hands, the light gathers on it, and it comes down. What the two swords have in common
-func _vow(id: String, kind: String, secs: float, cols: Array, each: Callable) -> Array:
+func _vow(id: String, kind: String, secs: float, cols: Array, each: Callable, thick: Vector2) -> Array:
 	var sw := _forge(kind)
 	sw.scale = Vector3.ONE * .01
 	var b := Node3D.new()
@@ -304,6 +304,12 @@ func _vow(id: String, kind: String, secs: float, cols: Array, each: Callable) ->
 	_snd("ray", 8, .75)
 	_snd("whoosh_big", 7, .6)
 	var L := 14.0 + 26.0 * z
+	var w0: float = (.05 + .42 * pow(smoothstep(.28, 1.0, z), 2.0)) * own.size
+	var R: float = (thick.x + thick.y * z) * own.kin.girth()      # as wide as the river by the time it is down: pointing away from you a thin one hides behind you
+	var w := w0
+	var mouth := _ball(_plain(cols[0]))      # looking down it from behind it is hollow, so there is always a light at this end
+	var halo := _glow(cols[1], 1.7, 1.9)
+	var m1 = (.14 + R * .12) * own.size
 	var t := 0.0
 	var d: Vector3 = Vector3.UP
 	var o := Vector3.ZERO
@@ -315,11 +321,20 @@ func _vow(id: String, kind: String, secs: float, cols: Array, each: Callable) ->
 		d = Vector3.UP.slerp(to, u * u * u).normalized() if to.y < .98 else to
 		_hold_it(sw, d, true, _flat_to(d))
 		o = sw.global_position
-		_lay(bl, o + d * .2, d, L, (.16 + .45 * z) * own.size)
-	_unlay(bl)
+		var g := smoothstep(.15, .95, u)
+		w = lerpf(w0, R, g)
+		var at := (o + d * .2).lerp(own.mid() + (d * 2.25 + Vector3(0, .02, 0)) * own.size, u * u * u)
+		_lay(bl, at, d, L, w)
+		mouth.global_position = at
+		mouth.scale = Vector3.ONE * lerpf(w * .5, m1, smoothstep(.6, 1.0, u))
+		halo.global_position = at
+		halo.scale = Vector3.ONE * m1 * 3.6 * g
+		for m in bl:
+			m.material_override.set_shader_parameter("noz", lerpf(1.0, 3.0 * own.size + R * 1.4, g))
+			m.material_override.set_shader_parameter("thin", lerpf(.5, .42, g))
 	_sheet(o, Vector3.UP, d, L * .8, Color(cols[1], .55))
 	flow_d = d
-	return [sw, z]
+	return [sw, z, [bl + [mouth, halo], L, w]]
 
 
 func _blade_of_dark() -> Array:
@@ -363,9 +378,10 @@ func _promise(_f: Vector3, _a: Vector3) -> void:
 		if mk[1] <= 0:
 			mk[1] = .55 - .25 * u
 			_hoop(ground(pp()) + Vector3(0, .25, 0), Vector3.UP, 1.0, 9 + 14 * u, .9, Color("ffe07a"), 0.0, .07)
-	var l: Array = await _vow("promise", "dawn", 2.2, DAWN, each)
+	var l: Array = await _vow("promise", "dawn", 2.2, DAWN, each, Vector2(1.4, 2.0))
 	if l.is_empty() or own.dead:
 		if not l.is_empty():
+			_unlay(l[2][0])
 			_let_go(l[0], DAWN)
 		return
 	var sw: Node3D = l[0]
@@ -394,7 +410,7 @@ func _promise(_f: Vector3, _a: Vector3) -> void:
 			var a := g + side * s * (1.6 + 2.2 * z)
 			_dart(a, a + side * s * 3.0 + Vector3(0, 5.5, 0) + flow_d * 4, a + side * s * 7.0 + flow_d * 9, .55, "light", .55, [Color(1.9, 1.85, 1.6), Color("fff0b8"), Color("ffc84a")])
 	_steer(sw, true, surf_)
-	var P := {"R": 1.4 + z * 2.0, "life": 1.0 + z * 1.2, "cols": DAWN, "el": "light", "dot": 80 + 90 * z, "end": 300 + 700 * z, "k": 6.0 + 11.0 * z, "turn": 3.0, "pose": "vowhold", "pw": 1.15 * (.6 + .6 * z),
+	var P := {"was": l[2], "R": 1.4 + z * 2.0, "life": 1.0 + z * 1.2, "cols": DAWN, "el": "light", "dot": 80 + 90 * z, "end": 300 + 700 * z, "k": 6.0 + 11.0 * z, "turn": 3.0, "pose": "vowhold", "pw": 1.15 * (.6 + .6 * z),
 		"from": func() -> Vector3: return own.mid() + (flow_d * 2.25 + Vector3(0, .02, 0)) * own.size}
 	await _torrent(P)
 	_let_go(sw, DAWN)
@@ -425,11 +441,12 @@ func _blackvow(_f: Vector3, _a: Vector3) -> void:
 			G.fx.bolt(o + Vector3(0, 1.0 + 3 * u, 0), own.mid() + G.rv(2.5 + 3 * u), "arcane", .05, .12, 2, .35)
 			wor.scatter("p_stone0", ground(pp() + _disc(6)) + Vector3(0, .2, 0), 1, 2, Vector3(0, 6, 0), .4, Color("3a2a34"))
 			G.fx.burst(ground(pp() + _disc(9)) + Vector3(0, .3, 0), "blood", 3, 2.4, .16, 1.4, -1, [Color(1.6, .2, .25), Color("d8102a"), Color("3a0420")])
-	var l: Array = await _vow("blackvow", "dusk", 1.7, GRUDGE, each)
+	var l: Array = await _vow("blackvow", "dusk", 1.7, GRUDGE, each, Vector2(1.2, 1.9))
 	for m in curls:
 		m.queue_free()
 	if l.is_empty() or own.dead:
 		if not l.is_empty():
+			_unlay(l[2][0])
 			_let_go(l[0], GRUDGE, "blood")
 		return
 	var sw: Node3D = l[0]
@@ -452,7 +469,7 @@ func _blackvow(_f: Vector3, _a: Vector3) -> void:
 		var p: Vector3 = sw.global_position + flow_d * x
 		G.fx.bolt(p + G.rv(1.5), p + flow_d * 12 + G.rv(3.5), "arcane", .10, .16, 3, .3)
 	_steer(sw, true, spit)
-	var P := {"R": 1.2 + z * 1.9, "life": .9 + z * 1.1, "cols": [Color(1.5, .16, .22), Color("e8142c"), Color("5a0a5a")], "core": Color(.02, .0, .02), "coil": Color(.10, .0, .05), "el": "shadow", "dot": 80 + 95 * z, "end": 280 + 700 * z, "k": 6.0 + 10.0 * z, "turn": 3.0, "pose": "vowhold", "pw": 1.12 * (.6 + .6 * z),
+	var P := {"was": l[2], "R": 1.2 + z * 1.9, "life": .9 + z * 1.1, "cols": [Color(1.5, .16, .22), Color("e8142c"), Color("5a0a5a")], "core": Color(.02, .0, .02), "coil": Color(.10, .0, .05), "el": "shadow", "dot": 80 + 95 * z, "end": 280 + 700 * z, "k": 6.0 + 10.0 * z, "turn": 3.0, "pose": "vowhold", "pw": 1.12 * (.6 + .6 * z),
 		"from": func() -> Vector3: return own.mid() + (flow_d * 2.25 + Vector3(0, .02, 0)) * own.size}
 	await _torrent(P)
 	_let_go(sw, GRUDGE, "blood")

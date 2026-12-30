@@ -309,6 +309,7 @@ def bodies():
     for s, n in SIDES:
         a.rock((.130 * s, .0, .705), (.062, .058, .044), 11 + s, bone="arm" + n, k=.004).rock((.258 * s, .012, .550), (.044, .042, .050), 14 + s, bone="fore" + n, k=.004).rock((.150 * s, .012, .650), (.044, .044, .040), 17 + s, bone="arm" + n, k=.004)
     G.append(a)
+    drum(G)
     return G
 
 
@@ -477,6 +478,16 @@ def faces():
     q = lambda x: .831 + x * x * 3.0
     m(8, [line([(-.055, q(.055)), (0, q(0)), (.055, q(.055))], [.0022, .0026, .0022])] + [line([(x, q(x) - .0095), (x, q(x) + .0095)], [.0021, .0021]) for x in np.linspace(-.048, .048, 7)], "#3a2430", h=.0020)
     m(9, [spot(0, .832, .0125, .0150)])
+    # 13: lips, and plenty of them
+    def on_face(x, z, out):
+        return (x, fy(x, z) - out, z)
+    a = Group("#c83a50", "#a82840", h=.0034, bone="head", kind="toon.mouth13")
+    a.tube([on_face(x, z, o) for x, z, o in ((-.047, .840, .000), (-.021, .8535, .006), (0, .8475, .0065), (.021, .8535, .006), (.047, .840, .000))], [.0030, .0105, .0090, .0105, .0030], n=22, k=.003)
+    G.append(a)
+    a = Group("#c83a50", "#a82840", h=.0034, bone="head", kind="toon.mouth13").tube([on_face(x, z, o) for x, z, o in ((-.044, .837, .000), (-.018, .8205, .007), (.018, .8205, .007), (.044, .837, .000))], [.0030, .0135, .0135, .0030], n=22, k=.003)
+    G.append(a)
+    G.append(Group("#4a1420", h=.0020, bone="head", kind="paint.mouth13x").tube([on_face(x, z, o) for x, z, o in ((-.050, .841, .002), (-.020, .8365, .0145), (0, .8350, .0150), (.020, .8365, .0145), (.050, .841, .002))], [.0016, .0024, .0026, .0024, .0016], n=20))
+    G.append(Group("#ffffff", h=.0018, bone="head", kind="paint.mouth13x").tube([on_face(x, z, .0205) for x, z in ((-.018, .8245), (-.010, .8225), (-.004, .8225))], [.0018, .0028, .0016], n=6))
     m(10, [line([(-.020, .829), (-.006, .838), (.012, .836), (.024, .827)], [.0022, .0050, .0046, .0022])])
     q = lambda x: .834 + x * x * 6.5
     m(11, [line([(-.066, q(.066)), (0, q(0)), (.066, q(.066))], [.0045, .0195, .0045])])
@@ -904,8 +915,72 @@ def straight(g, lock, a0, a1, n, z, r, wave=0.):
             g.tube([(x * .190, .045 + y * .190, .78), (x * .182 + w, .055 + y * .195, .62), (x * .165 - w, .060 + y * .205, z + .012 * (i % 2))], [r * .95, r * .86, r * .42], n=6, k=.018, bone="mane2" if y > .1 else "chest")
 
 
-DRAWERS = dict(body=bodies, face=faces, hair=hairs)
-CAP = dict(body=4200, face=2200, hair=3600)
+def flat_faces():
+    """every face there is, painted on something flat: a drum's (see drum())"""
+    global _f, _n
+    keep = _f, _n
+    _f = Group(SK, h=.01, bone="head").box((0, -.050, .93), (.40, .108, .40), .004)
+    _n = _f
+    G = [g for g in faces() if not g.kind.split(".")[1].rstrip("rlbxsh0123456789") in ("ears", "horns")]
+    _f, _n = keep
+    return G
+
+
+def drum(G):
+    """3: a drum lying on its side, which gets about. The skin is the face; arms, legs, ring and rope are whatever colour its own skin is"""
+    Z, R = .645, .280
+    a = Group(P1, P1D, h=.0105, bone="head", kind="toon.build1")
+    a.lathe((0, 0, Z), [(R * .90, -.212), (R * 1.0, -.122), (R * 1.035, .0), (R * 1.0, .122), (R * .90, .212)], e=(90, 0, 0))
+    G.append(a)
+    a = Group(P1D, h=.0085, bone="head", kind="toon.build1c")      # hoops round it, darker than the rest
+    for y in (-.112, .112):
+        a.torus((0, y, Z), R * 1.008, .0095, (90, 0, 0), sq=(1, 1, 1.5))
+    G.append(a)
+    a = Group(SK, h=.0085, bone="head", kind="toon.body3s")      # rims, tacked down
+    for y in (-.206, .206):
+        a.torus((0, y, Z), R * .915, .0200, (90, 0, 0), sq=(1, 1, 1.25))
+    a.lathe((0, 0, Z), [(R * .90, -.223), (R * .90, -.196)], e=(90, 0, 0)).lathe((0, 0, Z), [(R * .90, .196), (R * .90, .223)], e=(90, 0, 0))
+    G.append(a)
+    a = Group(SK, h=.0085, bone="head", kind="toon.loop1s")
+    t0 = [math.radians(q) for q in range(0, 361, 24)]      # a loop of rope on top
+    a.tube([(math.sin(q) * .062, .02, Z + R + .070 - math.cos(q) * .062) for q in t0], [.0165] * 5, n=60, k=.003)
+    a.ell((0, .02, Z + R + .006), (.034, .030, .022), k=.01)
+    G.append(a)
+    a = Group(SK, h=.0070, bone="head", kind="toon.loop1s")      # the twist in it
+    for i in range(22):
+        q = i * TAU / 22
+        a.ell((math.sin(q) * .062, .02, Z + R + .070 - math.cos(q) * .062), (.0215, .0215, .0100), (0, -math.degrees(q) + 62, 0), k=.002)
+    G.append(a)
+    a = Group("#1b1430", h=.0055, bone="head", kind="toon.body3x")
+    for i in range(22):
+        q = i * TAU / 22
+        for y in (-.206, .206):
+            a.ell((math.sin(q) * (R * .915 + .0195), y, Z + math.cos(q) * (R * .915 + .0195)), (.0078, .0078, .0078))
+    G.append(a)
+    a = Group("#e8602a", h=.0080, bone="head", kind="toon.build1b")      # the skin you hit
+    a.lathe((0, 0, Z), [(R * .775, -.2290), (R * .775, -.188)], e=(90, 0, 0)).lathe((0, 0, Z), [(R * .775, .188), (R * .775, .2290)], e=(90, 0, 0))
+    G.append(a)
+    a = Group(SK, h=.0090, kind="toon.arms3s")
+    for s, n in SIDES:
+        a.tube([(.100 * s, 0, .715), (.165 * s, .002, .632), (.215 * s, .005, .58)], [.030, .031, .030], n=5, bone="arm" + n, k=.02)
+        a.tube([(.215 * s, .005, .58), (.255 * s, 0, .535), (.300 * s, -.01, .478)], [.030, .030, .028], n=5, bone="fore" + n, k=.02)
+    G.append(a)
+    a = Group(SK, h=.0090, kind="toon.body3s")
+    for s, n in SIDES:
+        a.ell((.318 * s, -.014, .452), (.070, .068, .070), bone="hand" + n)
+    G.append(a)
+    a = Group(SK, h=.0090, kind="toon.legs3s")
+    for s, n in SIDES:
+        a.tube([(.090 * s, 0, .46), (.100 * s, 0, .22)], [.044, .038], n=3, bone="leg" + n).tube([(.100 * s, 0, .22), (.100 * s, 0, .08)], [.038, .036], n=3, bone="shin" + n, k=.02)
+    G.append(a)
+    a = Group(SK, h=.0090, kind="toon.feet3s")
+    for s, n in SIDES:
+        a.ell((.100 * s, -.022, .060), (.076, .094, .062), bone="foot" + n)
+    G.append(a)
+
+
+DRAWERS = dict(body=bodies, face=faces, face1=flat_faces, hair=hairs)
+CAP = dict(body=4200, face=2200, face1=2200, hair=3600)
 
 
 def lerp_(a, b, t):

@@ -74,7 +74,10 @@ void fragment() {
 	p = vec4(0.);
 	g = mix(g, texture(cmap, wuv(rp.xz)), moved);
 #endif
-	p.b = max(p.b * (1. - .9 * step(.02, hewn) * step(hewn, .5)), smoothstep(.25, .6, hewn));
+#ifdef SLAB
+	p.b *= 1. - .9 * step(.02, hewn) * step(hewn, .5);
+#endif
+	p.b = max(p.b, smoothstep(.25, .6, hewn));      // (in a cave it is on its way from 0 to 1 there: undoing the dirt drew pale lines)
 	vec3 cliff = texture(kmap, u).rgb;
 #ifdef SLAB
 	cliff = mix(cliff, texture(kmap, wuv(rp.xz)).rgb, moved);

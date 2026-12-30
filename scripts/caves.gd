@@ -88,15 +88,21 @@ func dens(p: Vector3) -> float:
 	var ix := int(fx)
 	var iz := int(fz)
 	fx -= ix; fz -= iz
-	var r := lerpf(lerpf(rock(ix, iz), rock(ix + 1, iz), fx), lerpf(rock(ix, iz + 1), rock(ix + 1, iz + 1), fx), fz)
-	if p.y > r + 6.0:
-		return p.y - r
-	var py := minf(p.y, r - .02)      # where the ground used to be there may be nothing left: that line is no floor
-	var iy := floori(py)
-	var fy := py - iy
-	var a := lerpf(lerpf(cv(ix, iy, iz), cv(ix + 1, iy, iz), fx), lerpf(cv(ix, iy, iz + 1), cv(ix + 1, iy, iz + 1), fx), fz)
-	var b := lerpf(lerpf(cv(ix, iy + 1, iz), cv(ix + 1, iy + 1, iz), fx), lerpf(cv(ix, iy + 1, iz + 1), cv(ix + 1, iy + 1, iz + 1), fx), fz)
-	return maxf(p.y - r, -lerpf(a, b, fy))
+	var r0 := rock(ix, iz)
+	var r1 := rock(ix + 1, iz)
+	var r2 := rock(ix, iz + 1)
+	var r3 := rock(ix + 1, iz + 1)
+	if p.y > maxf(maxf(r0, r1), maxf(r2, r3)) + 6.0:
+		return p.y - lerpf(lerpf(r0, r1, fx), lerpf(r2, r3, fx), fz)
+	# every corner knows for itself whether it is rock, exactly as the picture of it does. Mixing the heights
+	# and the hollows separately makes walls nobody can see wherever untouched ground meets the floor of a hole
+	var iy := floori(p.y)
+	var fy := p.y - iy
+	var a := lerpf(maxf(iy - r0, -cv(ix, iy, iz)), maxf(iy + 1 - r0, -cv(ix, iy + 1, iz)), fy)
+	var b := lerpf(maxf(iy - r1, -cv(ix + 1, iy, iz)), maxf(iy + 1 - r1, -cv(ix + 1, iy + 1, iz)), fy)
+	var c := lerpf(maxf(iy - r2, -cv(ix, iy, iz + 1)), maxf(iy + 1 - r2, -cv(ix, iy + 1, iz + 1)), fy)
+	var d := lerpf(maxf(iy - r3, -cv(ix + 1, iy, iz + 1)), maxf(iy + 1 - r3, -cv(ix + 1, iy + 1, iz + 1)), fy)
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
 
 
 ## the floor below someone whose feet are at y. If they are inside rock: the way up, however far

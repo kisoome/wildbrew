@@ -13,7 +13,7 @@ var bubbles := []
 
 ## heard the moment these are cast: the rest make their own noise as they go
 const FIRST := {
-	"fly": [["wings", 4, 1.0], ["wind", 0, .8]], "titan": [["earth", 5, .5], ["boom_m", 3, .7]], "clones": [["pop", 6, 1.0], ["pop", 2, .8]], "cheese": [["squish", 4, .6], ["wind", 0, .6]],
+	"fly": [["whoosh_big", 2, 1.2], ["wind", 0, .8]], "titan": [["earth", 5, .5], ["boom_m", 3, .7]], "clones": [["pop", 6, 1.0], ["pop", 2, .8]], "cheese": [["squish", 4, .6], ["wind", 0, .6]],
 	"phoenix": [["burst", 3, .9], ["fire", 5, .7], ["chirp", 2, .4]], "mist": [["shadow", 3, .8], ["squeak", 2, 1.5], ["wings", 0, 1.6]], "swords": [["shing", 5, .8], ["metal", 3, .5]],
 	"golem": [["rubble", 5, .6], ["earth", 3, .6]], "bouncy": [["stretch", 5, .7], ["squish", 3, .7]], "swapworld": [["chime", 2, .8], ["time", -2, 1.5]], "feather": [["wind", 2, 1.3], ["chime", -3, 1.4]],
 	"punch": [["suck", -2, .8]], "raise": [["shadow", 2, .6]],
@@ -302,26 +302,23 @@ func _fly(_f: Vector3, _a: Vector3) -> void:
 	own.air = true
 	G.fx.ring(pp(), 5, "wind", .6)
 	G.fx.puffs(pp(), 2, "wind", 10, .8, Color.WHITE)
-	var w := Node3D.new()
+	var w := Node3D.new()      # nothing on your back: only the air closing behind you
 	own.mdl.add_child(w)
-	w.position = Vector3(0, .66, -.16)
-	var ms := []
-	for s in [1, -1]:
-		for i in 3:
-			var m: MeshInstance3D = G.fx.mi(G.fx.crescent(), G.fx.swirl_mat([Color.WHITE, Color("c8fff0"), Color("6ad8d0")], {"rep": Vector2(.5, 1.4), "scroll": Vector2(.1, -.8), "cut": .20, "fade_a": .02, "fade_b": .12, "power": 1.8}), Vector3(s * .1, .1 - i * .06, 0), w)
-			m.scale = Vector3(1.0, 1, 1.25) * (1.15 - i * .24)
-			ms.append([m, s, i])
-	var tr: Node = G.fx.trail(w, "wind", .22, 24, .5)
+	w.position = Vector3(0, .45, -.10)
+	var tr = null
 	while own.has_state("fly") and not own.dead:
 		await frame()
-		var fl := sin(own.t * (5 if own.vel.y > 2 else 2.5))
-		for q in ms:
-			var s: float = q[1]
-			q[0].rotation = Vector3(-PI / 2 + .3, 0, s * (-1.35 - q[2] * .38 + fl * .22))
-			q[0].position.x = s * .72
-	tr.dead = true
+		var quick: bool = own.vel.length() > 17.0
+		if quick and tr == null:
+			tr = G.fx.trail(w, "wind", .045, 14, .26, false, [Color(1, 1, 1, .5), Color(.85, .98, .97, .4), Color(.75, .93, .93, .2)])
+		elif not quick and tr != null:
+			tr.dead = true
+			tr = null
+	if tr != null and is_instance_valid(tr):
+		tr.dead = true
 	w.queue_free()
-	_toast("Your wings fade", Color("b8f5dc"))
+	if not ghost:
+		_toast("The sky lets go of you", Color("b8f5dc"))
 
 
 func _aura(el: String, st: String, dur: float) -> void:
@@ -813,7 +810,27 @@ func _keep_hold(id: String) -> bool:
 
 ## is the button still down for this one?
 func _held(H: Dictionary) -> bool:
-	return is_same(hold, H)
+	if not is_same(hold, H):
+		return false
+	if DRAIN.has(H.id) and not ghost and actor == null and not G.rules.mana:
+		var f := Engine.get_process_frames()
+		if H.get("pf", 0) != f:      # what grows has to be fed, and it stops growing when there is nothing left to feed it
+			H["pf"] = f
+			var dt: float = get_process_delta_time() * G.ts
+			H["fed"] = H.get("fed", 0.0) + dt
+			if H.fed < DRAIN[H.id][1]:
+				own.mana -= DRAIN[H.id][0] * dt * (.5 if own.has_buff("arcane") else 1.0)
+				own.pay_t = own.t + .2
+				if own.mana <= 0:
+					own.mana = 0.0
+					hold = {}
+					G.ui.shake_mana()
+					return false
+	return true
+
+
+## mana a second, and for how many seconds, on top of what it costs to begin
+const DRAIN := {"sandstream": [6.0, 1e9], "ridetoad": [17.0, 5.0], "ridesnake": [16.0, 5.0], "rideslug": [16.0, 5.0], "moonmake": [13.0, 1e9], "nuke": [12.0, 2.6], "supernova": [13.0, 2.4], "everyone": [12.0, 3.0], "oneaday": [11.0, 3.0], "creation": [12.0, 2.8], "greatball": [11.0, 2.4], "cometstream": [11.0, 1.6], "windstar": [12.0, 1.6], "blackvow": [11.0, 2.6], "promise": [11.0, 2.6]}
 
 
 func _tidebind(from: Vector3, _aim: Vector3) -> void:
@@ -960,7 +977,7 @@ func _process(dt: float) -> void:
 	dt *= G.ts
 	if hold.has("id"):
 		hold.t += real if hold.id != "breath" else -real
-		if Time.get_ticks_msec() - hold.seen > 420 or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not G.test and not G.shot and not ghost:
+		if Time.get_ticks_msec() - hold.seen > 420 or not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT if hold.id in ["evening", "noon"] else MOUSE_BUTTON_LEFT) and not G.test and not G.shot and actor == null:
 			_release()
 		elif hold.id == "tidebind":
 			var h: Node3D = hold.h

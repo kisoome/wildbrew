@@ -10,8 +10,9 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear"]   # hold, aim, let go
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
+const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
 var rush_v := 17.0
 var wn := Vector3.UP     # what your feet are on, when that is a wall
@@ -33,6 +34,7 @@ var eye := Transform3D()   # your own view, wherever the camera has wandered off
 var mdl: Node3D
 var sk: Skeleton3D
 const KATA := preload("res://scripts/kata.gd")
+const WIELD := preload("res://scripts/wield.gd")
 var pose_u := 0.0      # how far along a pose that has two halves is
 var pose_low := 0.0
 var posed := false
@@ -42,6 +44,12 @@ var rest := {}
 var staff: Node3D
 var tip: Node3D
 var hand_at: BoneAttachment3D
+var swish: MeshInstance3D
+var hang := .5             # how close to the sides the arms can hang in these clothes
+var grip2 := 0.0      # how far down the handle the other hand goes; 0: it has better things to do
+var grip_k := 0.0
+var grip_off := .1
+var grip_e := Vector3(1, -.4, -.2)
 var sel := 0
 var psel := 0
 var gulp_t := 0.0        # in a duel a potion takes a moment to get down
@@ -90,6 +98,16 @@ var cast_k := "point"    # how this spell is thrown
 var cast_n := .38
 var flip_t := 0.0
 var flip_s := 1.0
+var soar_x := 0.0           # how far they lie forwards
+var soar := 0.0             # flying, and properly
+var arm_x := .3
+var arm_z := .5
+var jel := Vector4.ZERO      # made of slime: the chest goes after the feet, the head after the chest [chest, its speed, head, its speed]
+var jel_p := 0.0
+var jel_h := 0.0             # how far off the ground this hop is
+var jel_c := 0.0
+var jelly := false
+var jel_s := Vector3.ONE     # how big their head is meant to be
 var spring := Vector4.ZERO   # squash, its speed, lean sideways, lean forward
 var lean_v := Vector2.ZERO
 var hip_q := Quaternion.IDENTITY   # how the hips are held before any leaning is added
@@ -105,6 +123,9 @@ var build := Vector3.ONE * 1.12
 var kin
 var steed
 var gas2 := false
+var idle_was := ""
+var fake := false        # a shadow clone (extra.gd)
+var age_ := 0.0
 var calm_t := 0.0    # since the last blow or spell
 var strike_y := 0.0
 var strike_t := -9.0
@@ -113,6 +134,14 @@ var tail_go := 0.0
 var in_t := 0.0      # since the camera was last under a roof
 var in_r := 5.0      # and how far back it could go there
 var held_n := -1
+var stow := 1.0          # 0 in the hand, 1 put away
+var armed_t := -99.0     # when it was last wanted
+var sheath: Node3D       # stays where it is whether there is anything in it or not
+var idle_k := ""         # what they are up to
+var idle_c := 0.0
+var idle_at := 6.0       # and when they will be next
+var wy := Vector3.ZERO   # which way what is held points, if somebody says so (body space)
+var wx := Vector3.ZERO
 # what the creatures and a friend's spells need to know about you
 var mg                   # the magic you cast with
 var lg                   # and its legends
@@ -141,8 +170,8 @@ var hgt: float:
 	get:
 		return .85 * size
 ## the longest each thing can last on a wizard
-const CAP := {"frozen": 1.3, "root": 1.2, "float": 1.8, "bubble": 1.9, "gold": 1.4, "dance": 1.8, "poly": 4.0, "shrink": 7.0, "shock": .3, "stag": .25, "dazzle": 1.6, "burn": 3.0, "wet": 6.0, "chill": 3.0, "slow": 3.0, "curse": 5.0, "venom": 4.0, "bleed": 3.0, "heavy": 2.0, "sunder": 4.0, "mark": 1.0, "charm": .1}
-const HOLD := ["frozen", "root", "float", "bubble", "gold", "dance", "poly"]
+const CAP := {"frozen": 1.3, "root": 1.2, "float": 1.8, "bubble": 1.9, "gold": 1.4, "dance": 1.8, "poly": 4.0, "shrink": 7.0, "shock": .3, "stag": .25, "dazzle": 1.6, "redmoon": 4.4, "burn": 3.0, "wet": 6.0, "chill": 3.0, "slow": 3.0, "curse": 5.0, "venom": 4.0, "bleed": 3.0, "heavy": 2.0, "sunder": 4.0, "mark": 1.0, "charm": .1}
+const HOLD := ["frozen", "root", "float", "bubble", "gold", "dance", "poly", "redmoon"]
 
 
 func setup() -> void:
@@ -196,6 +225,9 @@ func restyle() -> void:
 	var l: Dictionary = LOOK.full(my_look())
 	race = l.race
 	LOOK.apply(mdl, l, form)
+	jelly = false
+	var gr: PackedFloat32Array = LOOK.girth(l)
+	hang = clampf(.52 - (maxf(maxf(gr[7], gr[8]), maxf(gr[23], gr[24])) - .105) * 5.0, .05, .52) if form != "wolf" else 0.0
 	build = LOOK.frame(l, form) * 1.12
 	mdl.scale = build * size
 	if held_n != l.held or staff == null:   # something else to wave about
@@ -212,6 +244,18 @@ func restyle() -> void:
 				var q = mi.get_surface_override_material(i).duplicate()
 				mi.set_surface_override_material(i, q)
 				smats.append(q)
+		if sheath:
+			sheath.queue_free()
+			sheath = null
+		if held_n in [1, 2]:
+			sheath = G.model("sheath%d" % held_n)
+			add_child(sheath)
+			sheath.top_level = true
+			for mi in sheath.find_children("*", "MeshInstance3D", true, false):
+				for i in mi.mesh.get_surface_count():
+					var q = mi.get_surface_override_material(i).duplicate()
+					mi.set_surface_override_material(i, q)
+					smats.append(q)
 		if old:
 			tip.reparent(staff, false)
 			staff.global_transform = old.global_transform
@@ -232,6 +276,8 @@ func mid() -> Vector3:
 
 
 func hand() -> Vector3:
+	if stow > .1 and hand_at and held_n != 8 and t > bare_t:      # it is on its way
+		return hand_at.global_position + (aim - hand_at.global_position).normalized() * LOOK.REACH[held_n] * size
 	return tip.global_position if tip and tip.is_inside_tree() else mid()
 
 
@@ -281,7 +327,9 @@ func has(s: String) -> bool:
 func stuck() -> bool:
 	if self == G.player and G.main.stop_held and G.main.stopped():
 		return true
-	return st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("dance") or has("poly") or has("shock"))
+	if kin.changing():
+		return true
+	return st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("dance") or has("poly") or has("shock") or has("redmoon"))
 
 
 ## something a creature would suffer from, in a dose a wizard can live with
@@ -303,6 +351,8 @@ func put(s: String, dur: float) -> void:
 			if w.has(s) and self == G.player:
 				G.ui.toast(w[s], Color("ffd8f8"))
 		free_t = maxf(free_t, t + dur + 2.5)
+		if s == "redmoon" and self == G.player:
+			G.main.legends.moonstruck(dur)
 		if s == "poly":
 			G.fx.puffs(mid(), .8, "arcane", 7, .6, Color("ffe0f8"))
 			Sfx.at("cluck", mid(), 3)
@@ -341,6 +391,7 @@ func struck(n: float, el: String, push: Vector3, el2: String, quiet: bool) -> vo
 		vel += Vector3(push.x, 0, push.z) * .3
 		return
 	foe_t = t
+	G.net.angered(G.net.who(-foe))
 	if n <= 0 and warded(0.0, push):
 		return
 	if n > 0:
@@ -538,6 +589,7 @@ func die() -> void:
 	hp = 0.0
 	streak_n = 0
 	mg.stop_beam()
+	Sfx.hush()
 	if not G.net.live:
 		G.main.slow = .28   # the world holds its breath
 		get_tree().create_timer(.7, false).timeout.connect(func(): G.main.slow = 1.0)
@@ -603,6 +655,16 @@ func _death(dt: float) -> void:
 	pitch = lerpf(pitch, -.62, minf(1, dt * .8))
 
 
+## let go of every spell that is still going
+func drop_all() -> void:
+	mg.stop_beam()
+	if lg:
+		lg.hold = {}
+		lg.volt["on"] = false
+	states.clear()
+	cast_t = 0.0
+
+
 func revive() -> void:
 	mend()
 	kin.anew()
@@ -634,8 +696,82 @@ func on_kill(over: bool) -> void:
 
 
 # ------------------------------------------------------------ casting
+var pay_t := -9.0         # something you are holding is eating your mana
+var whirl_t := 0.0        # once round, on the spot
+var gold_v := 0.0         # how fast the golden ones have got
+var fist_l := 0.0         # how long each button has been down, with all the locks open
+var fist_r := 0.0
+var fist_cd := 0.0
+var paws := [false, false]      # for tests: the two buttons
+var quick_s = null      # cast without being on a key
+
+
 func spell():
-	return G.bar[sel]
+	return quick_s if quick_s != null else G.bar[sel]
+
+
+## every lock open, and that is what you have in hand: then your hands and feet are the spell
+func gated() -> bool:
+	return has_state("gates") and not dead and spell() != null and spell().leg == "gates"
+
+
+func art(id: String, el := "wind") -> void:
+	var s := {"id": "A" + id, "leg": "k_" + id, "name": "", "el": el, "el2": "", "form": "", "tw": [], "mana": 0, "cd": 0, "dmg": 60, "rar": 3, "desc": "", "rec": [], "seed": 0, "pot": false, "size": 1.0, "pose": "point"}
+	gesture(s)
+	var sd := randi()
+	mg.rng.seed = sd
+	lg.rng.seed = sd
+	last_cast = t
+	G.net.cast(s, hand(), aim, sd)
+	mg.cast(s, hand(), aim)
+
+
+func _fists(dt: float) -> void:
+	fist_cd -= dt
+	if stuck() or steed.on() or kin.idle_hands() or not G.duel.casting() or G.main.clash.on_me():
+		return
+	var on: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var l: bool = on and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or paws[0]
+	var r: bool = on and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or paws[1]
+	var h: String = lg.hold.get("id", "")
+	if h in ["peacock", "evening", "noon"]:
+		if l if h == "peacock" else r:
+			lg.touch(h)
+			return
+		lg._release()
+	if l:
+		if fist_l == 0 and fist_cd <= 0:
+			art("gpunch")
+			fist_cd = .17
+		elif fist_l > .26 and fist_cd <= 0:
+			art("peacock", "fire")
+			fist_cd = .25
+		fist_l += dt
+	else:
+		fist_l = 0.0
+	if r and not l:
+		if fist_r == 0 and fist_cd <= 0:
+			art("gkick")
+			fist_cd = .34
+		elif fist_r > .42 and fist_cd <= 0:
+			art("noon" if air else "evening")
+			fist_cd = .5
+		fist_r += dt
+	else:
+		fist_r = 0.0
+
+
+## R: everything back as it was, wherever it is on the bar and even if it is not
+func unmake() -> void:
+	if not (G.sandbox or G.found.has("Lrewind")):
+		Sfx.ui("deny", -8)
+		G.ui.toast("You do not know how to unmake the hour yet", Color("b5fff2"))
+		return
+	if mg.beams.has(0) or lg.hold.has("id"):
+		return
+	quick_s = D.leg_spell("rewind")
+	try_cast(true)
+	quick_s = null
 
 
 func try_cast(first: bool, tick := false) -> void:
@@ -648,6 +784,8 @@ func try_cast(first: bool, tick := false) -> void:
 			G.ui.toast("Empty slot. Brew something in the cauldron (C)", Color("ffb0a0"))
 		return
 	var L = lg
+	if gated() and quick_s == null:      # (see _fists)
+		return
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
 	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "ward"] or s.leg in CHARGED
@@ -736,7 +874,7 @@ func _beams(s: Dictionary, tick: bool) -> void:
 
 
 func melee() -> void:
-	if has_state("susanoo"):      # it does that for you
+	if has_state("susanoo") or gated() or G.main.clash.on_me():      # it does that for you
 		return
 	if steed.on() and steed.k != "cloud":
 		steed.bite()
@@ -775,10 +913,6 @@ func melee() -> void:
 		G.world.hurt(p, 3.6, 200, "earth", f * 22)
 	else:
 		G.world.hurt(p, 1.0, 16, "", f * 3)
-		var m: MeshInstance3D = G.fx.mi(G.fx.crescent(), G.fx.swirl_mat(G.fx.pal("light"), {"cut": .25, "fade_a": .2, "fade_b": .2}), mid() + f * .5)
-		m.rotation = Vector3(.2, yaw, .5)
-		m.scale = Vector3.ONE * 1.5
-		G.fx.free_later(m, .12)
 
 
 func dash(dir: Vector3, s: Dictionary, k: float) -> void:
@@ -934,7 +1068,7 @@ func _physics_process(dt: float) -> void:
 	streak_t -= dt; combo_t -= dt
 	if combo_t < 0: combo = 0
 	if streak_t < 0: streak_n = 0
-	land_t -= dt; reach_t -= dt
+	land_t -= dt; reach_t -= dt; whirl_t -= dt
 	if gulp_t > 0:
 		gulp_t -= dt
 		if gulp_t <= 0 and not dead:
@@ -943,18 +1077,19 @@ func _physics_process(dt: float) -> void:
 		_death(dt)
 		return
 	var iv := Vector2.ZERO
-	var ui: bool = G.ui.open != "" or G.ui.typing
+	var ui: bool = not G.ui.walks()
 	if not ui:
 		iv = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 		iv = iv.limit_length(1)
 	if G.main.auto_in != Vector2.ZERO:
 		iv = G.main.auto_in
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not ui
-	var pinned: bool = st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("root") or has("float") or has("shock"))
+	var pinned: bool = st.size() > 0 and (has("frozen") or has("gold") or has("bubble") or has("root") or has("float") or has("shock") or has("redmoon"))
 	if st.size() > 0:
 		_ails(dt)
 		if dead:
 			return
+	pinned = pinned or kin.changing() or lg.hold.get("id", "") in PALM
 	if pinned:
 		iv = Vector2.ZERO
 		sprint = false
@@ -974,6 +1109,10 @@ func _physics_process(dt: float) -> void:
 		sp *= (.6 if has("chill") or has("slow") else 1.0) * (.7 if has("heavy") else 1.0) * (.8 if has("shrink") else 1.0) * (.4 if has("dance") else 1.0)
 	if steed.on():
 		sp = steed.ground_speed(sprint) * (.3 if charging() else 1.0)
+		if crawls() and not air and wish.length() > .1:      # as fast up a hill as along it, and no faster
+			var hn: Vector3 = G.terrain.normal(global_position.x, global_position.z, global_position.y)
+			var up_ := -(hn.x * wish.x + hn.z * wish.z) / maxf(.05, hn.y)
+			sp /= sqrt(1.0 + up_ * up_)
 	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var surf_walk: bool = has_side("wave") or has_state("haste")
@@ -1008,7 +1147,8 @@ func _physics_process(dt: float) -> void:
 			if pull.y > .12:
 				air = true
 	var rid: bool = steed.drive(dt, iv, sprint, ui)
-	if charging_run() and not rid and not fly and not swim and not pinned:
+	var crawl := crawls()
+	if (charging_run() or crawl) and not rid and not fly and not swim and (not pinned or crawl):
 		_wall_probe(wish, sp, dt)
 	else:
 		wall_on = false
@@ -1024,7 +1164,18 @@ func _physics_process(dt: float) -> void:
 			up = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL))
 		var look3 := Vector3(f.x * cos(pitch), sin(pitch), f.z * cos(pitch))
 		var w3 := (look3 * -iv.y + rgt * iv.x) * (26.0 if sprint else 15.0) + Vector3(0, up * 11, 0)
-		vel = vel.lerp(w3, minf(1, dt * 3.5))
+		if has_state("golden") and t > push_t:      # the longer you hold Shift the faster it gets; let go of everything and you hang there
+			var way := look3 * -iv.y + rgt * iv.x + Vector3(0, up, 0)
+			if way.length() < .1:
+				gold_v = 0.0
+				vel = Vector3.ZERO
+			else:
+				gold_v = maxf(gold_v, 17.0)
+				if sprint:
+					gold_v = maxf(gold_v, 28.0) + dt * (14.0 + gold_v * .10)
+				vel = vel.lerp(way.normalized() * gold_v * minf(1.0, way.length()), minf(1, dt * 8.0))
+		else:
+			vel = vel.lerp(w3, minf(1, dt * 3.5))
 		air = true
 	else:
 		var ac := 11.0 if not air else 3.2
@@ -1069,7 +1220,7 @@ func _physics_process(dt: float) -> void:
 	if vel.y > 0 and G.terrain.roofed(np) and G.terrain.open(np + Vector3(0, 1.75 * size, 0)) < .1:   # mind your head
 		vel.y = 0
 		np.y = old.y
-	np = G.terrain.stop(old, np, (1.3 if not rush else 6.0) * size + (qs * .06 if quick else 0.0))
+	np = G.terrain.stop(old, np, (1.3 if not rush and not crawl else 6.0) * size + (qs * .06 if quick else 0.0))
 	gnd = G.terrain.walk(np.x, np.z, np.y)
 	if surf_walk and gnd < wat + .05 and np.y > wat - 1.0:
 		gnd = wat + .06
@@ -1086,7 +1237,7 @@ func _physics_process(dt: float) -> void:
 			vel.y = 0.0 if not fly else maxf(vel.y, 0)
 			air = false
 			coyote = .12
-			if nrm.y < .62 and not surf_walk and not quick and not charging_run():   # too steep: slide
+			if nrm.y < .62 and not surf_walk and not quick and not charging_run() and not crawl:   # too steep: slide
 				var dn := Vector3(nrm.x, 0, nrm.z).normalized()
 				np += dn * dt * 7.0 * (.75 - nrm.y) * 4
 	elif is_on_floor():
@@ -1127,20 +1278,28 @@ func _physics_process(dt: float) -> void:
 				c.damage(60 * G.power(), "earth", (c.global_position - np).normalized() * 9 + Vector3(0, 8, 0))
 	hp = minf(G.max_hp(), hp + dt * ((1.2 if G.now - last_hurt > 6 else 0.0) + (7.0 if has_buff("nature") else 0.0)))
 	# mana trickles while you fight and pours back once you stop to breathe
-	mana = minf(G.max_mana(), mana + dt * (4.5 + G.level * .3) * (3.4 if t - last_cast > 2.2 else 1.0) * (3.2 if has_buff("water") else 1.0))
+	if t > pay_t:
+		mana = minf(G.max_mana(), mana + dt * (4.5 + G.level * .3) * (3.4 if t - last_cast > 2.2 else 1.0) * (3.2 if has_buff("water") else 1.0))
 	_sides(dt)
 	_aim()
 	if not ui and not G.main.photo:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			try_cast(false)
+	if not ui and gated():
+		_fists(dt)
 	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
-		wn = nrm if charging_run() and not air and nrm.y < .86 else Vector3.UP
+		wn = nrm if (charging_run() or crawl) and not air and nrm.y < .86 else Vector3.UP
 	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly)
 
 
 ## running about with something loud in your hand
 func charging_run() -> bool:
 	return lg != null and lg.hold.get("id", "") in RUSH
+
+
+## the slug goes up anything
+func crawls() -> bool:
+	return steed != null and steed.k in steed.PALS.SLUGS
 
 
 ## is there something upright in the way? Then it is a floor
@@ -1171,7 +1330,7 @@ func _wall_probe(wish: Vector3, sp: float, dt: float) -> void:
 		wall_on = false
 		wall_no = t + .12
 		if vel.y > 1.0:
-			vel = (-wn * Vector3(1, 0, 1)).normalized() * maxf(5.0, sp * .55) + Vector3(0, 4.6, 0)
+			vel = (-wn * Vector3(1, 0, 1)).normalized() * maxf(5.0, sp * .55) + Vector3(0, 4.6 if not steed.on() else 3.0, 0)
 			air = true
 
 
@@ -1195,7 +1354,9 @@ func hover(h: float, secs: float) -> void:
 
 
 func jump() -> void:
-	if wall_on and not dead:      # push off
+	if kin.changing():
+		return
+	if wall_on and not dead and not steed.on():      # push off
 		wall_on = false
 		wall_no = t + .35
 		vel = wn * 9.0 + Vector3(0, 9.0, 0)
@@ -1332,25 +1493,131 @@ func _process(dt: float) -> void:
 		var lie := Basis(flat.cross(Vector3.UP).normalized(), flat, Vector3.UP).orthonormalized()
 		staff.global_basis = Basis(staff.global_basis.orthonormalized().get_rotation_quaternion().slerp(lie.get_rotation_quaternion(), minf(1, dt * 5))).scaled(Vector3.ONE * 1.12 * size)
 	elif hand_at and staff:
-		var hp_ := hand_at.global_transform
-		var up := Vector3.UP
-		var fw := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
-		if cast_t > 0 and cast_k in ["raise", "spread", "slam"]:
-			up = (Vector3.UP + fw * (.1 if cast_k != "slam" else -.25 + 1.0 * (1.0 - cast_t / cast_n))).normalized()
-		elif cast_t > 0:
-			up = ((aim - hp_.origin).normalized() * 1.0 + Vector3.UP * .45).normalized()
-		elif melee_t > 0:
-			var k := 1.0 - melee_t / .42
-			up = (Vector3.UP * cos(k * 3.4) + fw * sin(k * 3.4)).normalized()
-		else:
-			up = (Vector3.UP * 1.0 + fw * .18).normalized()
-		var z := fw.slide(up).normalized()
-		if z.length() < .5:
-			z = Vector3.UP.slide(up).normalized()
-		var bb := Basis(up.cross(z), up, z)
-		var cur := staff.global_basis.orthonormalized()
-		staff.global_basis = Basis(cur.get_rotation_quaternion().slerp(bb.get_rotation_quaternion(), minf(1, dt * 18))).scaled(Vector3.ONE * 1.12 * size)
-		staff.global_position = hp_.origin + hp_.basis.orthonormalized() * Vector3(-.02, -.05, .02) * size
+		_wield(dt)
+	_swish(dt * G.ts)
+
+
+## where the weapon is: in the hand and pointing somewhere sensible, or on its hook
+func _wield(dt: float) -> void:
+	var kd: String = WIELD.KIND[held_n]
+	var hp_ := hand_at.global_transform
+	var up := Vector3.UP
+	var fw := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
+	var B := mdl.global_basis.orthonormalized()
+	var x := Vector3.ZERO      # the back of the edge
+	var bare: bool = t <= bare_t or gated()
+	if (cast_t > 0 and not bare) or melee_t > 0:
+		armed_t = t
+	if cast_t > 0 and cast_k in ["raise", "spread", "slam"]:
+		up = (Vector3.UP + fw * (.1 if cast_k != "slam" else -.25 + 1.0 * (1.0 - cast_t / cast_n))).normalized()
+	elif cast_t > 0:
+		up = ((aim - hp_.origin).normalized() * 1.0 + Vector3.UP * (.45 if kd in ["staff", "scythe"] else .12)).normalized()
+	elif melee_t > 0:
+		var k := (1.0 - melee_t / .42) * 3.4
+		up = Vector3.UP * cos(k) + fw * sin(k)
+		x = Vector3.UP * sin(k) - fw * cos(k)
+	elif wy != Vector3.ZERO:
+		up = (B * wy).normalized()
+		x = B * wx if wx != Vector3.ZERO else x
+	if kd == "staff" and wx == Vector3.ZERO:      # the crook looks to the side
+		x = up.cross(fw.slide(up).normalized())
+	elif x == Vector3.ZERO:
+		x = Vector3.UP
+	var bb := WIELD.turned(up, x)
+	var at := hp_.origin + hp_.basis.orthonormalized() * Vector3(-.02, -.05, .02) * size
+	var ds := dt * G.ts
+	if WIELD.STOW.has(kd):
+		var W: Dictionary = WIELD.STOW[kd]
+		var away: bool = bare or t - armed_t > 9.0
+		var was := stow
+		stow = move_toward(stow, 1.0 if away else 0.0, ds * (9.0 if bare or not away else 2.2))
+		if away and was < .75 and stow >= .75 and not bare:
+			Sfx.at("metal", mid(), -20, 1.9)
+		elif not away and was > .9 and stow <= .9 and kd != "wand":
+			Sfx.at("slash", mid(), -13, 1.7)
+		var hook := _hook(W)
+		if stow > 0:
+			var u := smoothstep(.45, .9, stow)
+			at = at.lerp(hook.origin, u)
+			bb = Basis(bb.get_rotation_quaternion().slerp(hook.basis.get_rotation_quaternion(), smoothstep(.0, .75, stow)))
+			if stow >= 1.0:
+				staff.global_transform = Transform3D(hook.basis.scaled(Vector3.ONE * 1.12 * size), hook.origin)
+		if sheath:
+			sheath.global_transform = Transform3D(hook.basis.scaled(Vector3.ONE * 1.12 * size), hook.origin)
+		if stow >= 1.0:
+			return
+	else:
+		stow = 0.0
+	var cur := staff.global_basis.orthonormalized()
+	staff.global_basis = Basis(cur.get_rotation_quaternion().slerp(bb.get_rotation_quaternion(), minf(1, dt * (18 if idle_k != "twirl" else 40)))).scaled(Vector3.ONE * 1.12 * size)
+	staff.global_position = at
+	_other_hand(ds)
+
+
+## what the swing leaves behind it in the air
+func _swish(dt: float) -> void:
+	if melee_t > 0 and melee_t < .39 and not dead and hand_at and is_visible_in_tree():
+		if swish == null:
+			swish = load("res://scripts/swoosh.gd").new()
+			swish.own = self
+			add_child(swish)
+		var a := hand_at.global_position
+		var b := a
+		if staff and held_n != 8 and stow < .5 and t > bare_t:
+			var y := staff.global_basis.y.normalized()
+			a = staff.global_position + y * .06 * size
+			b = staff.global_position + y * LOOK.REACH[held_n] * 1.12 * size
+		else:      # a fist
+			var el: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi.foreR).origin
+			var y := (a - el).normalized()
+			b = a + y * .16 * size
+			a -= y * .10 * size
+		swish.add(a, b)
+	if swish and not swish.step(dt):
+		swish.queue_free()
+		swish = null
+
+
+## the other hand really is on it, wherever the first one has taken it
+func _other_hand(dt: float) -> void:
+	var yes: bool = grip2 != 0.0 and stow < .05 and cast_t <= 0 and melee_t <= 0 and idle_k == "" and not dead and not sk.get_meta("drum", false)
+	if yes:
+		grip_off = grip2
+	grip_k = move_toward(grip_k, 1.0 if yes else 0.0, dt * (6.0 if yes else 14.0))
+	grip2 = 0.0
+	if grip_k <= 0.0:
+		return
+	var ar: int = bi.armL
+	var fo: int = bi.foreL
+	var ha: int = bi.handL
+	var chest: Transform3D = sk.get_bone_global_pose(sk.get_bone_parent(ar))
+	var un := chest.affine_inverse() * sk.global_transform.affine_inverse()
+	var want := un * (staff.global_position - staff.global_basis.y.normalized() * grip_off * 1.12 * size)
+	var was := [sk.get_bone_pose_rotation(ar), sk.get_bone_pose_rotation(fo)]
+	var to := want
+	posed = true
+	for i in 4:      # the palm, not the wrist, so: try, look, correct
+		var o := {"rot": {}, "pos": {}}
+		KATA._arm(o, "L", to, sk.get_bone_pose_rotation(bi.chest).inverse() * grip_e)
+		sk.set_bone_pose_rotation(ar, o.rot.armL)
+		sk.set_bone_pose_rotation(fo, o.rot.foreL)
+		sk.set_bone_pose_position(ar, o.pos.armL)
+		var palm: Vector3 = chest.affine_inverse() * sk.get_bone_global_pose(ha) * Vector3(.02, -.05, .02)
+		to += (want - palm) * .9
+	if grip_k < 1.0:
+		sk.set_bone_pose_rotation(ar, was[0].slerp(sk.get_bone_pose_rotation(ar), smoothstep(0, 1, grip_k)))
+		sk.set_bone_pose_rotation(fo, was[1].slerp(sk.get_bone_pose_rotation(fo), smoothstep(0, 1, grip_k)))
+
+
+func _hook(W: Dictionary) -> Transform3D:
+	var i: int = bi[W.bone]
+	var G_: Transform3D = sk.global_transform * sk.get_bone_global_pose(i) * sk.get_bone_global_rest(i).affine_inverse()
+	var at: Vector3 = W.at
+	if W.bone == "cape1":      # over the cape, and over whatever else is on that back
+		var l: Dictionary = LOOK.full(my_look())
+		at.z -= .072 if l.back != 0 else .035 if l.cape != 0 else 0.0
+	var at_ := G_ * at
+	return Transform3D(G_.basis.orthonormalized() * WIELD.edge(W), at_)
 
 
 func _over(d: float) -> float:   # how high above the ground the camera keeps
@@ -1434,11 +1701,49 @@ func _camera(dt: float) -> void:
 	var tt := Time.get_ticks_msec() * .001
 	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)
 	cam.global_basis = q * Basis.from_euler(Vector3(sin(tt * 41) * sh * .035, sin(tt * 37) * sh * .035, sin(tt * 43) * sh * .05))
+	if G.main.clash.cam_k > 0:
+		var ck: float = smoothstep(0.0, 1.0, G.main.clash.cam_k)
+		var lt: Transform3D = G.main.clash.lens()
+		var qa := cam.global_basis.get_rotation_quaternion()
+		cam.global_transform = Transform3D(Basis(qa.slerp(lt.basis.get_rotation_quaternion(), ck)), cam.global_position.lerp(lt.origin, ck))
 	var sp := vel.length()
 	cam.fov = lerpf(cam.fov, 68 + clampf(sp - 7, 0, 26) * .85, minf(1, dt * 5))
 	eye = cam.global_transform
 	G.fx.post.set_shader_parameter("speed", clampf((sp - 13) / 16.0, 0, 1))
 	RenderingServer.global_shader_parameter_set("player_pos", global_position)
+
+
+## head first, wherever that is: level, climbing, diving; feet first when you only let yourself down; and leaning into every turn
+func _soar(k: float) -> void:
+	k = minf(k, .16)
+	var f := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
+	var v := vel.length()
+	var ahead := vel.dot(f)
+	var side := vel.dot(Vector3(f.z, 0, -f.x))
+	var quick_ := smoothstep(4.0, 15.0, v)
+	var up := clampf(vel.y / maxf(v, .1), -1, 1) * smoothstep(1.5, 7.0, v)
+	var on := clampf(ahead / maxf(v, .1), 0, 1)
+	var level := quick_ * smoothstep(.10, .45, on)          # going somewhere
+	var rise := maxf(0.0, up) * (1.0 - smoothstep(.25, .75, on))      # straight up
+	var sink := maxf(0.0, -up) * (1.0 - smoothstep(.15, .50, on))      # straight down, standing
+	soar = maxf(level, rise)
+	var to := clampf(atan2(maxf(ahead, .001), vel.y), .10, 2.55)       # 0: up, half pi: level, more than that: down
+	var tilt := lerpf(.10, to, level) - .30 * clampf(-ahead / 12.0, 0, 1) - .08 * rise
+	soar_x = lerpf(soar_x, tilt, k)
+	var bank := spring.z
+	var w := sin(t * 3.0)
+	b("hips", tilt, 0, clampf(side * .02, -.30, .30) * (1.0 - level), k)
+	b("chest", .10 - .16 * maxf(0.0, up) * level + .10 * sink, -bank * .30 * level, bank * .22, k)
+	b("head", -clampf(tilt, 0, 1.35) * .80 - .30 * rise + .38 * sink, -bank * .35, 0, k)
+	# legs: together and straight when it is fast, one knee up when it isn't, both tucked on the way down; and they come after the rest in a turn
+	var str_ := maxf(level, rise)
+	b("legL", lerpf(-.35 + w * .06, .10 + w * .03, str_) - .55 * sink, 0, lerpf(.07, .03, str_) - bank * .28, k); b("legR", lerpf(.12 + w * .05, .02 - w * .03, str_) - .30 * sink, 0, lerpf(-.07, -.03, str_) - bank * .28, k)
+	b("shinL", lerpf(.80, .16, str_) + .45 * sink, 0, 0, k); b("shinR", lerpf(.45, .34, str_) + .50 * sink, 0, 0, k)
+	b("footL", .45 * str_, 0, 0, k); b("footR", .45 * str_, 0, 0, k)
+	# arms: swept back along the body, wide for braking and for sinking, the inside one out in a turn
+	arm_x = lerpf(.10, .06, str_) - .25 * sink
+	arm_z = lerpf(.42, .16, str_) + 1.0 * sink
+	b("armL", arm_x, 0, arm_z + clampf(-bank, 0, 1) * .8, k); b("foreL", -.22 - .30 * sink, 0, 0, k)
 
 
 ## momentum: lean into speed and turns, squash on landing, stretch on the way up
@@ -1456,12 +1761,26 @@ func _spring(dt: float, sp: float, fly: bool, swim: bool) -> void:
 		spring.y += 3.4
 	if pair and not air and pv.y < -4:
 		spring.y -= minf(8.0, -pv.y * .55)
+		if kin.race() == 8:
+			G.fx.puffs(global_position + Vector3(0, .1, 0), .35, "water", 4, .4, Color(String(LOOK.colour(my_look(), "skin"))).lightened(.15), .8, .8)
 	pair = air
 	pv = vel
 	flip_t = maxf(0.0, flip_t - dt)
 	var goal := Vector2.ZERO
-	if not fly and not swim:
+	if fly and not steed.on():      # into the turn, like anything with wings
+		var side_ := vel.dot(Vector3(fc.z, 0, -fc.x))
+		goal = Vector2(clampf(-turn * .24 * minf(1.0, sp / 16.0) - side_ * .012, -.95, .95), 0)
+	elif not fly and not swim:
 		goal = Vector2(clampf(-turn * .035 * minf(1, sp * .2), -.30, .30), clampf(fc.dot(acc) * .009, -.24, .26))
+	if kin.race() == 8 and form == "":
+		_jelly(dt, sp, goal, acc, fly, swim)
+		still = still + dt if sp < .3 and not air and cast_t < -1 and not fly and not swim and melee_t <= 0 else 0.0
+		return
+	if jelly:
+		jelly = false
+		jel_h = 0.0
+		sk.set_bone_pose_scale(bi.chest, Vector3.ONE)
+		sk.set_bone_pose_scale(bi.head, jel_s)
 	lean_v += ((goal - Vector2(spring.z, spring.w)) * 120.0 - lean_v * 14.0) * dt
 	spring.z += lean_v.x * dt
 	spring.w += lean_v.y * dt
@@ -1470,17 +1789,58 @@ func _spring(dt: float, sp: float, fly: bool, swim: bool) -> void:
 	still = still + dt if sp < .3 and not air and cast_t < -1 and not fly and not swim and melee_t <= 0 else 0.0
 
 
+## a person made of slime. Every step is a hop, nothing in there stops when the rest does, and it all takes a while to calm down
+func _jelly(dt: float, sp: float, goal: Vector2, acc: Vector3, fly: bool, swim: bool) -> void:
+	if not jelly:
+		jelly = true
+		jel_s = Vector3.ONE * float(LOOK.full(my_look()).head)
+	var go := clampf(sp / 5.0, 0.0, 1.4)
+	var foot: bool = not air and not fly and not swim and not steed.on()
+	if foot and go > .06:
+		var was := jel_p
+		jel_p += dt * (7.5 + sp * .55)
+		jel_h = absf(sin(jel_p)) * .17 * go
+		if floorf(was / PI) != floorf(jel_p / PI):      # down, and up again
+			spring.y -= 3.6 * minf(go, 1.2)
+	else:
+		jel_h = move_toward(jel_h, 0.0, dt * 1.2)
+		if jel_h <= 0:
+			jel_p = 0.0
+	if cast_t > jel_c + .1 or melee_t > 0 and jel_c <= 0:      # even waving a hand sets it off
+		spring.y += 2.6
+	jel_c = maxf(cast_t, melee_t)
+	spring.y -= clampf(acc.length() * .035, 0.0, 2.2) * minf(1.0, dt * 60.0) * float(foot) * .5
+	spring.y += sin(t * 3.1) * 1.3 * dt * 6.0 * (1.0 - minf(go, 1.0))      # standing still is relative
+	lean_v += ((goal * 2.1 - Vector2(spring.z, spring.w)) * 85.0 - lean_v * 4.2) * dt
+	spring.z = clampf(spring.z + lean_v.x * dt, -.60, .60)
+	spring.w = clampf(spring.w + lean_v.y * dt, -.55, .55)
+	spring.y += (-spring.x * 150.0 - spring.y * 4.6) * dt
+	spring.x = clampf(spring.x + spring.y * dt, -.42, .46)
+	jel.y += ((spring.x - jel.x) * 170.0 - jel.y * 6.0) * dt
+	jel.x = clampf(jel.x + jel.y * dt, -.5, .5)
+	jel.w += ((jel.x - jel.z) * 150.0 - jel.w * 5.0) * dt
+	jel.z = clampf(jel.z + jel.w * dt, -.5, .5)
+	for q in [["chest", jel.x - spring.x, .55], ["head", jel.z - jel.x, .75]]:
+		var s: float = clampf(q[1] * q[2], -.30, .34)
+		sk.set_bone_pose_scale(bi[q[0]], Vector3(1.0 - s * .6, 1.0 + s, 1.0 - s * .6) * (jel_s if q[0] == "head" else Vector3.ONE))
+
+
 func _weight(hips: Vector3) -> void:
-	wtilt = wtilt.lerp(wn, .22).normalized() if wtilt.dot(wn) > -.95 else wn
+	var on_: Vector3 = wn if not steed.on() else Vector3.UP      # (she leans, you sit on her)
+	wtilt = wtilt.lerp(on_, .22).normalized() if wtilt.dot(on_) > -.95 else on_
 	if wtilt.y < .9995:      # feet on the wall, head away from it
 		var l := Basis(Vector3.UP, -mdl.rotation.y) * wtilt
 		sk.transform = Transform3D(Basis(Quaternion(Vector3.UP, l)), -l * (.32 * (1.0 - maxf(wtilt.y, 0.0)) if wall_on else 0.0)) * sk0
 	elif not sk.transform.is_equal_approx(sk0):
 		sk.transform = sk0
 	sk.scale = Vector3(1 - spring.x * .5, 1 + spring.x, 1 - spring.x * .5)
+	if jelly:
+		sk.position.y = sk0.origin.y + jel_h
 	var q: Quaternion = sk.get_bone_pose_rotation(bi.hips)
 	hip_q = q
 	var add_ := Quaternion.from_euler(Vector3(spring.w, 0, spring.z))
+	if whirl_t > 0:
+		add_ = Quaternion(Vector3.UP, TAU * smoothstep(0.0, 1.0, 1.0 - whirl_t / .4)) * add_
 	if flip_t > 0:
 		var u := 1.0 - flip_t / .5
 		add_ = Quaternion(Vector3.RIGHT, TAU * flip_s * smoothstep(0.0, 1.0, u)) * add_
@@ -1566,7 +1926,7 @@ func _kata(a: float, q: float, go: float) -> void:
 	var l: Array = o.legs
 	if air:
 		l = o.fly
-	elif go > .3:
+	elif go > .3 and not P.has("kick"):
 		l = []
 	if l.size() == 4 and not steed.on():
 		for i in 4:
@@ -1576,30 +1936,131 @@ func _kata(a: float, q: float, go: float) -> void:
 		bare_t = maxf(bare_t, t + .12)
 
 
-## left alone, a wizard looks about, taps the staff, tips the hat
-func _fidget(k: float) -> void:
-	var c := fmod(still - 7.0, 15.0)
-	if c < 3.2:
-		var q := sin(clampf(c / 3.2, 0, 1) * PI)
-		b("head", -.05, sin(c * 2.1) * .75 * q, 0, k); b("chest", 0, sin(c * 2.1) * .22 * q, 0, k)
-	elif c > 6.0 and c < 8.0:
-		var q := sin((c - 6.0) / 2.0 * PI)
-		b("armL", -2.35 * q, -.35 * q, .15, k); b("foreL", -1.15 * q, 0, 0, k); b("head", .16 * q, 0, .1 * q, k)
-	elif c > 11.0 and c < 13.4:
-		var q := sin((c - 11.0) / 2.4 * PI)
-		b("armR", -.45 - .75 * q, 0, -.22 - sin(c * 9.0) * .10 * q, k); b("foreR", -.75 - .35 * q, 0, 0, k); b("legL", -.12 * q, 0, .05, k)
+## hands to a place, whatever the back is doing meanwhile
+func _reach_to(h: Dictionary, q: float) -> void:
+	var un := (sk.get_bone_pose_rotation(bi.hips) * sk.get_bone_pose_rotation(bi.chest)).inverse()
+	var o := {"rot": {}, "pos": {}}
+	for s in ["R", "L"]:
+		if h.has(s):
+			KATA._arm(o, s, un * (h[s] as Vector3), un * (h[s + "e"] as Vector3))
+	for n in o.rot:
+		sk.set_bone_pose_rotation(bi[n], sk.get_bone_pose_rotation(bi[n]).slerp(o.rot[n], q))
+
+
+## the arm with the weapon in it, or without
+func _carry(k: float, dt: float, go: float, sn: float, cs: float, fly: bool, swim: bool) -> void:
+	var kd: String = WIELD.KIND[held_n]
+	wy = Vector3.ZERO
+	wx = Vector3.ZERO
+	grip2 = 0.0
+	var wary: bool = calm_t < WIELD.WAIT.get(kd, 9.0) and age_ > 5.0 or gated()
+	var free: bool = stow > .5 or kd == "fists" or gated()
+	if kd in ["fists"] and wary and not fly and not swim and not air or gated() and not fly and go < .9:
+		_reach_to(WIELD.HOLD.fists, k)
+	elif free:      # it swings like the other one
+		if fly:
+			b("armR", arm_x, 0, -arm_z - clampf(spring.z, 0, 1) * .8, minf(k, .16)); b("foreR", -.22, 0, 0, k)
+		elif swim:
+			b("armR", -1.5 - cs, 0, -.6, k); b("foreR", -.3, 0, 0, k)
+		elif air:
+			b("armR", -.3, 0, -1.3 + clampf(vel.y / 9.0, -1, 1) * .4, k); b("foreR", -.5, 0, 0, k)
+		else:
+			var at_ease := 1.0 - minf(go, 1)
+			b("armR", sn * .75 * go - .04 * at_ease, 0, hang * lerpf(.55, 1.0, at_ease) - sin(t * 2.0) * .02 * at_ease, k); b("foreR", -.35 * go - .55 * clampf((go * 6.0 - 6.0) / 3.0, 0, 1) - .20 * at_ease, 0, .10 * at_ease, k)
+	else:
+		var n := kd
+		if not wary and WIELD.HOLD.has(kd + "_low") and not fly:
+			n = kd + "_low"
+		elif (go > .55 or fly or air) and WIELD.HOLD.has(kd + "_run"):
+			n = kd + "_run"
+		var h: Dictionary = WIELD.HOLD[n].duplicate()
+		if steed.on() or glide > 0:
+			h.erase("L")
+		if go > .05:
+			h.R += Vector3(0, absf(cs) * .012 * go, sn * .025 * go)
+		elif h.has("stand") and still > .05 and not steed.on() and not fly and not swim and not air:      # and the rest of you agrees with it
+			var S_: Dictionary = h.stand
+			var br := sin(t * 2.0) * .015
+			b("hips", S_.hips.x, S_.hips.y, S_.hips.z, k); b("chest", S_.chest.x + br, S_.chest.y, S_.chest.z, k); b("head", S_.head.x - br, S_.head.y, S_.head.z, k)
+			for i in 4:
+				b(["legL", "shinL", "legR", "shinR"][i], S_.legs[i].x, S_.legs[i].y, S_.legs[i].z, k)
+			pose_low = lerpf(pose_low, S_.low, k)
+			posed = true
+		_reach_to(h, k)
+		if h.has("L"):
+			grip2 = ((h.R - h.L) as Vector3).dot((h.y as Vector3).normalized())
+			grip_e = h.Le
+		wy = h.y
+		wx = h.get("x", Vector3.ZERO)
+	if stow > .02 and stow < .98 and WIELD.STOW.has(kd) and not gated():      # over the shoulder, or across to the hip
+		var W: Dictionary = WIELD.STOW[kd]
+		_reach_to({"R": W.over, "Re": W.out}, minf(1.0, dt * 22.0))
+	_idle(dt, k, kd, wary)
+
+
+## left alone, people find something to do. When, nobody knows, them least of all
+func _idle(dt: float, k: float, kd: String, wary: bool) -> void:
+	if still <= .0 or wary or steed.on() or form == "wolf" or stow > .02 and stow < .98 or G.main.playing == false:
+		if idle_k != "":
+			idle_k = ""
+		idle_at = still + (randf_range(1.2, 6.0) if kd == "fists" else randf_range(5.0, 16.0))
+		return
+	if idle_k == "":
+		if still < idle_at:
+			return
+		var l: Array = WIELD.HANDS if kd == "fists" else WIELD.PUT if stow > .5 else WIELD.POLE
+		var was := idle_was
+		while idle_k == "" or idle_k == was:
+			idle_k = l[randi() % l.size()]
+		idle_was = idle_k
+		idle_c = 0.0
+	idle_c += dt
+	var L: float = WIELD.IDLE.get(idle_k, 2.4)
+	if idle_c >= L:
+		idle_k = ""
+		idle_at = still + (randf_range(1.5, 9.0) if kd == "fists" else randf_range(5.0, 19.0))
+		return
+	var e := smoothstep(0.0, .28, idle_c) * (1.0 - smoothstep(L - .35, L, idle_c))
+	var q := 1.0 - pow(1.0 - e, dt * 34.0)
+	var P: Dictionary = WIELD.idle(idle_k, idle_c)
+	var lead := P.has("R")
+	if not lead:
+		P["R"] = Vector3(-.22, -.08, .02)
+	if not P.has("L"):
+		P["L"] = Vector3(.22, -.08, .02)
+	var o: Dictionary = KATA._one(P, 0.0, t)
+	for n in o.rot:
+		if n in ["armR", "foreR", "handR"] and not lead or n in ["armL", "foreL", "handL"] and P.L == Vector3(.22, -.08, .02):
+			continue
+		sk.set_bone_pose_rotation(bi[n], sk.get_bone_pose_rotation(bi[n]).slerp(o.rot[n], q))
+	posed = true
+	var l: Array = o.legs
+	for i in l.size():
+		b(["legL", "shinL", "legR", "shinR"][i], l[i].x, l[i].y, l[i].z, q)
+	if P.has("tap"):
+		b("footL", -P.tap, 0, 0, q)
+	pose_low = lerpf(pose_low, o.low * e, minf(1.0, dt * 30.0))
+	if P.has("y"):
+		wy = P.y
+
 
 # ------------------------------------------------------------ procedural animation
 func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
+	LOOK.spread(sk, false)
+	_pose_all(dt, sp, swim, fly)
+	LOOK.spread(sk, true)
+
+
+func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	sk.set_bone_pose_rotation(bi.hips, hip_q)   # start from the plain pose, or yesterday's lean piles up on today's
 	var fc := face_y      # left alone, they keep looking the way they last walked, and you can walk round them
 	if t < strike_t and not steed.on():      # the arm goes out at whoever you ran into
 		fc = strike_y
-	elif cast_t > 0 and cast_k in ["ninja", "sparks"] and sp > 1.5 and not steed.on():      # running with it: the way your feet go, not the way you look
+	elif cast_t > 0 and cast_k in ["ninja", "sparks", "carryR"] and sp > 1.5 and not steed.on():      # running with it: the way your feet go, not the way you look
 		var way := Quaternion(wn, Vector3.UP) * vel if wall_on and wn.y > -.95 else vel
 		if Vector2(way.x, way.z).length() > .6:
 			fc = atan2(way.x, way.z)
-	elif cast_t > 0 and cast_k == "power" and sp <= .6 and melee_t <= 0 and not steed.on() and face_y != INF:
+	elif cast_t > 0 and cast_k in ["power", "crossed"] and sp <= .6 and melee_t <= 0 and not steed.on() and face_y != INF:
 		pass      # drawing it all in: look round as much as you like, they stand as they stood
 	elif cast_t > 0 or melee_t > 0 or steed.on() or face_y == INF:
 		fc = yaw + PI
@@ -1611,7 +2072,7 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	elif sp > .6:
 		fc = atan2(vel.x, vel.z)
 	face_y = fc
-	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 or cast_k in ["ninja", "sparks", "disc"] else 20)))
+	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 or cast_k in ["ninja", "sparks", "disc", "carryR"] else 20)))
 	var k := minf(1, dt * 14)
 	var go := clampf(sp / 6.0, 0, 1.25)
 	var run := clampf((sp - 6.0) / 3.0, 0, 1)
@@ -1626,11 +2087,8 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	if steed.legs(dt):
 		pass
 	elif fly:
-		var tilt := clampf(-pitch * .4 + sp / 22.0, 0, 1.25)
-		b("hips", tilt, 0, 0, k); b("chest", .10, 0, 0, k); b("head", -tilt * .85, 0, 0, k)
-		b("legL", .25 + sin(t * 3) * .08, 0, .05, k); b("legR", .10 + sin(t * 3 + 1) * .08, 0, -.05, k); b("shinL", .35, 0, 0, k); b("shinR", .6, 0, 0, k)
-		b("armL", .3, 0, .5, k); b("foreL", -.2, 0, 0, k)
-		hips.y += sin(t * 2.5) * .03
+		_soar(k)
+		hips.y += sin(t * 2.5) * .03 * (1.0 - soar)
 	elif air and not swim:
 		var up := clampf(vel.y / 9.0, -1, 1)
 		b("hips", .08, 0, 0, k); b("chest", .10 - up * .12, 0, 0, k); b("head", -.05 + up * .2, 0, 0, k)
@@ -1648,7 +2106,8 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		b("legL", sn * (.75 + .25 * run) * go, 0, .02, k); b("legR", -sn * (.75 + .25 * run) * go, 0, -.02, k)
 		b("shinL", (maxf(0, -cs) * 1.1 + .1) * go, 0, 0, k); b("shinR", (maxf(0, cs) * 1.1 + .1) * go, 0, 0, k)
 		b("footL", -maxf(0, sn) * .3 * go, 0, 0, k); b("footR", -maxf(0, -sn) * .3 * go, 0, 0, k)
-		b("armL", -sn * .75 * go, 0, .10 + br * .02, k); b("foreL", -.35 * go - .55 * run, 0, 0, k)
+		var in_ := hang * lerpf(1.0, .55, minf(go, 1))      # loose, by the sides
+		b("armL", -sn * .75 * go - .04 * (1 - minf(go, 1)), 0, -in_ + (.12 if held_n == 2 else 0.0) + br * .02, k); b("foreL", -.35 * go - .55 * run - .20 * (1 - minf(go, 1)), 0, -.10 * (1 - minf(go, 1)), k)
 	if land_t > 0 and not air:
 		var q := sin(clampf(land_t / .4, 0, 1) * PI)
 		hips.y -= .13 * q
@@ -1681,18 +2140,19 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		if go < .4:
 			b("legL", -.55 * h, 0, .06, q); b("legR", .5 * h, 0, -.06, q); b("shinL", .4 * h, 0, 0, q); b("shinR", .35 * h, 0, 0, q)
 	else:
-		b("armR", -.45 + sn * .28 * go - (.3 if air else 0.0), 0, -.22, k); b("foreR", -.75, 0, 0, k)
-		if still > 7.0:
-			_fidget(k)
+		_carry(k, dt, go, sn, cs, fly, swim)
 	hips.y -= pose_low
 	_weight(hips)
 	# hat and cape drag behind the motion
 	var loc := mdl.global_basis.orthonormalized().inverse() * vel
+	if fly:      # lying on the wind: it streams along the back, not away from it
+		loc = Basis(Vector3.RIGHT, soar_x).inverse() * loc
 	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, 1.15) + maxf(0, -loc.y) * .07, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))
 	var fl := sin(t * 7) * .06 * (1 + go)
 	b("cape1", cape.x * .75 + fl, 0, cape.z, 1); b("cape2", cape.x * .55 + sin(t * 7 - 1) * .10 * (1 + go), 0, cape.z * .7 + sin(t * 4) * .03, 1)
 	tail_go = lerpf(tail_go, minf(go, 1.0), minf(1, dt * 5))
 	wag_ph = fposmod(wag_ph + dt * (2.2 + 5.0 * tail_go), TAU)      # it swings on from where it is, faster or slower
+	age_ += dt
 	calm_t = 0.0 if cast_t > 0 or melee_t > 0 or lg != null and lg.hold.has("id") else calm_t + dt
 	var rope = sk.get_node_or_null("TailRig")
 	if rope:
@@ -1715,7 +2175,9 @@ func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		m.set_shader_parameter("flash", Color(1, .3, .3, .6 if ghost_t > .22 and not has_state("dash") and (self != G.player or G.now - last_hurt < .7) else 0.0))
 	var hen := has("poly")
 	var off: bool = has_state("mist") or hen or kin.gone()
-	staff.visible = not off and form != "wolf" and t > bare_t
+	staff.visible = not off and form != "wolf" and (t > bare_t or stow > .5 and WIELD.STOW.has(WIELD.KIND[held_n]))
+	if sheath:
+		sheath.visible = not off and form != "wolf"
 	mdl.visible = not off
 	if st.size() == 0 and not was_ill:
 		return

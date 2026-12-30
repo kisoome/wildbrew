@@ -39,6 +39,7 @@ const K := {
 	"sentry": {"n": "Runekeeper", "hp": 360, "sp": 2.4, "dmg": 34, "rad": 1.0, "h": 1.35, "m": 5.0, "xp": 80, "g": 35, "drop": {"golemcore": .5, "goldleaf": .6, "clocksnail": .4, "starshard": .2}, "weak": ["storm", "time"], "res": ["arcane", "metal", "fire"], "s": 1.15, "rng": 34.0, "el": "light", "snd": "metal", "x": 1},
 	"squire": {"n": "Hollow Squire", "hp": 180, "sp": 3.8, "dmg": 18, "rad": .5, "h": 1.05, "m": 2.0, "xp": 38, "g": 16, "drop": {"ironroot": .8, "oldbone": .4, "goldleaf": .25}, "weak": ["storm", "arcane"], "res": ["shadow", "metal"], "s": 1.15, "rng": 2.9, "el": "metal", "snd": "metal", "x": 1},
 	"ram": {"n": "Thunder Ram", "hp": 130, "sp": 7.0, "dmg": 18, "rad": .65, "h": .8, "m": 2.4, "xp": 30, "g": 0, "drop": {"stormquartz": .8, "cloudpuff": .5, "antler": .3}, "weak": ["earth", "poison"], "res": ["storm"], "s": 1.25, "rng": 13.0, "el": "storm", "snd": "growl", "wild": "proud", "see": 6.5, "x": 1},
+	"clone": {"n": "Shadow", "hp": 20, "sp": 11.0, "dmg": 4, "rad": .42, "h": .85, "m": 1.2, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "rng": 1.9, "snd": ""},
 	# ---- and their own quiet company
 	"heron": {"n": "Reed Heron", "hp": 12, "sp": 7.0, "dmg": 0, "rad": .3, "h": .8, "m": .5, "xp": 5, "g": 0, "drop": {"skyfeather": 1.0}, "weak": [], "res": [], "s": 1.35, "snd": "chirp", "wild": "bird", "see": 11.0, "x": 1},
 	"sheep": {"n": "Cloudsheep", "hp": 30, "sp": 5.0, "dmg": 0, "rad": .45, "h": .5, "m": 1.0, "xp": 4, "g": 0, "drop": {"cloudpuff": .8}, "weak": [], "res": [], "s": 1.2, "snd": "hoof", "wild": "shy", "see": 4.0, "x": 1},
@@ -124,6 +125,7 @@ var v0 := Vector3.ZERO   # what we set last, to notice when a spell moves it
 var p0 := Vector3.ZERO
 var hold_t := {}
 var pose_v := 0.0
+var patience := 1.2      # how long without a word before it is out of sight
 # ---- weight and spring, shared by every body
 var hold: Node3D         # sits between the creature and its model; takes the lean and squash
 var pop := 1.0           # how far it has finished appearing
@@ -141,7 +143,7 @@ var hit_k := 0.0
 
 
 static func make(k: String):
-	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "beast" if K.has(k) and K[k].has("x") else "creature")).new()
+	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "double" if k == "clone" else "beast" if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -623,7 +625,7 @@ func _process(dt: float) -> void:
 	var mv := 1.0
 	if has("chill") or has("slow"): mv *= .5
 	if has("heavy"): mv *= .6
-	var stuck := has("frozen") or has("root") or has("stag") or has("shock") or has("gold") or has("float") or has("bubble") or has("dance")
+	var stuck := has("frozen") or has("root") or has("stag") or has("shock") or has("gold") or has("float") or has("bubble") or has("dance") or has("redmoon")
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var fly: float = 0.0 if poly_ else d.get("fly", 0.0)
 	if d.get("wild", "") == "bird":
@@ -665,7 +667,7 @@ func _process(dt: float) -> void:
 	if not air and fly == 0:
 		np = G.world.push_out(np, rad)
 	if team in [1, 3]:   # friends do not stand inside each other, or you
-		for c in G.creatures:
+		for c in _by_me():
 			if c != self and c.team == team and not c.dead and c.kind != "player":
 				var q = np - c.global_position
 				if absf(q.y) < 2.0:
@@ -728,6 +730,11 @@ func _process(dt: float) -> void:
 	if not has("frozen") and not has("gold") and not has("shock") or has("dance"):
 		_anim(dt, hv.length())
 	_looks(dt)
+
+
+## who might be standing in the way
+func _by_me() -> Array:
+	return G.creatures
 
 
 ## burning, poisoned, bleeding: priced by whoever caused it
@@ -1091,6 +1098,8 @@ func _attack(to: Vector3, dist: float) -> void:
 	if tgt == null or not is_instance_valid(tgt):
 		return
 	var pdir := to.normalized()
+	if G.main.legends.peek.size() > 0 and enemy(G.player):
+		G.main.legends.ape_beast(self)
 	match kind:
 		"wizard": _duel(dm)
 		"woken":
@@ -1405,7 +1414,7 @@ func settle_in() -> void:
 
 
 func hear(p: Vector3, v: Vector3, ro: Vector2, hp_: float, w: float, ven: int, up: bool, run: bool, bits: int) -> void:
-	if G.net.clock - heard > 1.2 or global_position.distance_to(p) > 12.0:
+	if G.net.clock - heard > patience or global_position.distance_to(p) > 12.0:
 		global_position = p
 		p0 = p
 	np = p; nv = v; nr = ro
@@ -1428,7 +1437,7 @@ func hear(p: Vector3, v: Vector3, ro: Vector2, hp_: float, w: float, ven: int, u
 
 func _puppet(dt: float) -> void:
 	t += dt
-	visible = G.net.clock - heard < 1.2
+	visible = G.net.clock - heard < patience
 	if not visible:
 		return
 	if vel.distance_squared_to(v0) > .01:   # one of your spells threw it
@@ -1448,7 +1457,7 @@ func _puppet(dt: float) -> void:
 	elif has("poly"):
 		poly_(0.0)
 	age += dt
-	var w := np + nv * minf(age, .14)
+	var w := np + nv * minf(age, .14 if patience < 2.0 or G.main.horde.all.size() <= G.net.CROWD else 1.2)
 	global_position = global_position.lerp(w, 1.0 - exp(-dt * 16.0))
 	vel = nv
 	rotation.y = lerp_angle(rotation.y, nr.y, minf(1, dt * 14))

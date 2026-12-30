@@ -9,6 +9,7 @@ var taper := true
 var dead := false
 var im := ImmediateMesh.new()
 var tube := false
+var even := false     # no lumps in it
 
 
 func _ready() -> void:
@@ -57,7 +58,7 @@ func draw() -> void:
 			var sx := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized()
 			var sy := sx.cross(d)
 			var t := float(i) / (n - 1)
-			var w := width * (sin(minf(t * 5.0, 1.0) * PI / 2) * (1.0 - t * t) if taper else 1.0) * (1.0 + .16 * sin(t * 26.0 - G.now * 9.0))
+			var w := width * (sin(minf(t * 5.0, 1.0) * PI / 2) * (1.0 - t * t) if taper else 1.0) * (1.0 if even else 1.0 + .16 * sin(t * 26.0 - G.now * 9.0))
 			var r := []
 			for k in 9:
 				var an := k * TAU / 8.0

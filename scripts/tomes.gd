@@ -71,7 +71,11 @@ func _torrent(P: Dictionary) -> void:
 		var m: MeshInstance3D = G.fx.mi(_curl_mesh(), _plain(P.get("coil", cols[1])))
 		m.extra_cull_margin = 60
 		curls.append(m)
-	var L := 0.0
+	var was: Array = P.get("was", [])      # what is there already, how long and how thick: it goes on from that
+	var w0: float = was[2] if was.size() > 0 else 0.0
+	var L: float = was[1] if was.size() > 0 else 0.0
+	for m in ls:
+		m.visible = false
 	var t := 0.0
 	var tk := 0.0
 	var gk := 0.0
@@ -115,14 +119,19 @@ func _torrent(P: Dictionary) -> void:
 		flow_d = d
 		flow_l = ln
 		var b := Basis(Quaternion(Vector3.UP, d))
-		var w := R * minf(1.0, t * 9) * (1.0 if t < life - .25 else maxf(.02, (life - t) * 4)) * (1.0 + .04 * sin(t * 60))
+		var w := lerpf(w0, R, minf(1.0, t * 9)) * (1.0 if t < life - .25 else maxf(.02, (life - t) * 4)) * (1.0 + .04 * sin(t * 60))
 		for i in 2:
 			var ww: float = w * (1.0 + i * 1.5)
 			ls[i].global_transform = Transform3D(b * Basis.from_scale(Vector3(ww, ln, ww)), o)
 			ls[i].material_override.set_shader_parameter("len", ln)
 			ls[i].material_override.set_shader_parameter("noz", 3.0 * big + R * 1.4)
 			ls[i].material_override.set_shader_parameter("thin", .42)
-		var cs := (.14 + R * .12) * big * minf(1.0, t * 12) * (1.0 + .06 * sin(t * 55)) * smoothstep(life, life - .2, t)
+			ls[i].visible = true
+		if was.size() > 0:
+			for m in was[0]:
+				m.queue_free()
+			was = []
+		var cs := (.14 + R * .12) * big * (1.0 if w0 > 0 else minf(1.0, t * 12)) * (1.0 + .06 * sin(t * 55)) * smoothstep(life, life - .2, t)
 		core.global_position = o
 		core.scale = Vector3.ONE * maxf(cs, .01)
 		halo.global_position = o
@@ -173,7 +182,7 @@ func _torrent(P: Dictionary) -> void:
 			G.fx.puffs(e, 2.0 + R * 1.6, el, 4, .7)
 			for q in foes(e, 3 + R * 3):
 				mag.strike(q, S(el, P.dot * .8), 1, d * 9 + Vector3(0, 6, 0), true)
-	for q in ls + curls + [head, hh, core, halo]:
+	for q in ls + curls + [head, hh, core, halo] + (was[0] if was.size() > 0 else []):
 		q.queue_free()
 	flowing = false
 	if P.get("end", 0.0) > 0 and not own.dead and not beaten:

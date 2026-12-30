@@ -4,18 +4,19 @@ const KIN := preload("res://scripts/kin.gd")
 const TABS := ["Kind", "Hair", "Face", "Clothes", "Armor", "Extras", "Body", "Outfits"]
 const FACE := [["Eyes", "eyes"], ["One eye shut", "wink"], ["Brows", "brows"], ["Mouth", "mouth"], ["Beard", "beard"], ["Marks", "marks"], ["Glasses and masks", "mask"]]
 const WEAR := [["Hat", "hat"], ["Top", "top"], ["Trousers", "pants"], ["Belt", "belt"], ["Shoes", "shoes"], ["Hands", "gloves"], ["Cape", "cape"], ["Neck", "neck"], ["On your back", "back"]]
-const MORE_ := [["Ears", "ears"], ["Horns", "horns"], ["Tail", "tail"], ["Wings", "wings"], ["In your hand", "held"]]
+const WIELD := preload("res://scripts/wield.gd")
+const MORE_ := [["Body", "build"], ["Ears", "ears"], ["Horns", "horns"], ["Tail", "tail"], ["Wings", "wings"], ["In your hand", "held"]]
 const PAGES := {"Hair": [["Hair", "hair"]], "Face": FACE, "Clothes": WEAR, "Armor": [["Chest", "armour"], ["Hips", "guard"]], "Extras": MORE_}
 ## what the little pictures look at: middle, how much is seen, turned how far
-const VIEW := {"hair": [Vector3(0, .95, 0), .70, .45], "hat": [Vector3(0, 1.06, 0), .92, .45], "ears": [Vector3(0, .98, 0), .74, .35], "horns": [Vector3(0, 1.06, 0), .78, .35],
+const VIEW := {"build": [Vector3(0, .56, 0), 1.35, .35], "hair": [Vector3(0, .95, 0), .70, .45], "hat": [Vector3(0, 1.06, 0), .92, .45], "ears": [Vector3(0, .98, 0), .74, .35], "horns": [Vector3(0, 1.06, 0), .78, .35],
 	"eyes": [Vector3(.0, .925, 0), .30, .18], "wink": [Vector3(.0, .925, 0), .30, .0], "armour": [Vector3(0, .60, 0), .66, .35], "guard": [Vector3(0, .42, 0), .50, .40], "brows": [Vector3(0, .955, 0), .32, .18], "mouth": [Vector3(0, .85, 0), .24, .10], "beard": [Vector3(0, .82, 0), .46, .35], "marks": [Vector3(0, .925, 0), .40, .30], "mask": [Vector3(0, .94, 0), .48, .40],
 	"top": [Vector3(0, .53, 0), .74, .30], "pants": [Vector3(0, .27, 0), .56, .35], "belt": [Vector3(0, .43, 0), .42, .30], "shoes": [Vector3(0, .115, 0), .32, .60], "gloves": [Vector3(.285, .48, 0), .30, .45], "neck": [Vector3(0, .72, 0), .40, .25],
 	"cape": [Vector3(0, .50, 0), .95, PI + .5], "back": [Vector3(0, .58, 0), .98, PI + .4], "tail": [Vector3(0, .42, 0), .95, PI + .75], "wings": [Vector3(0, .66, 0), 1.25, PI + .3],
 	"kind": [Vector3(0, .84, 0), .84, .35], "all": [Vector3(0, .60, 0), 1.42, .35]}
 ## where the big figure is looked at: height, how near, turned how far
-const FOCUS := {"armour": [.78, 2.3, .3], "guard": [.52, 2.0, .3], "top": [.75, 2.4, .3], "pants": [.42, 2.2, .3], "belt": [.62, 1.8, .3], "shoes": [.24, 1.7, .5], "gloves": [.72, 2.4, .3], "neck": [.92, 1.8, .3], "cape": [.80, 3.0, PI + .4], "back": [.80, 3.0, PI + .4], "tail": [.62, 3.0, PI + .6], "wings": [.85, 3.4, PI + .3], "horns": [1.18, 2.1, .3], "hat": [1.18, 2.2, .3], "ears": [1.10, 2.0, .3]}
+const FOCUS := {"build": [.60, 3.0, .3], "armour": [.78, 2.3, .3], "guard": [.52, 2.0, .3], "top": [.75, 2.4, .3], "pants": [.42, 2.2, .3], "belt": [.62, 1.8, .3], "shoes": [.24, 1.7, .5], "gloves": [.72, 2.4, .3], "neck": [.92, 1.8, .3], "cape": [.80, 3.0, PI + .4], "back": [.80, 3.0, PI + .4], "tail": [.62, 3.0, PI + .6], "wings": [.85, 3.4, PI + .3], "horns": [1.18, 2.1, .3], "hat": [1.18, 2.2, .3], "ears": [1.10, 2.0, .3]}
 const TILE := 104.0
-const CN := {"hairc": "Hair", "hairc2": "Second hair colour", "eye": "Eyes", "eye2": "Right eye", "browc": "Brows and beard", "markc": "Marks", "maskc": "Mask", "hornc": "Horns, fins and spikes", "tailc": "Tail fur", "wingc": "Wings", "wingc2": "Wing edges"}
+const CN := {"buildc": "Barrel", "buildc2": "Drum skin", "hairc": "Hair", "hairc2": "Second hair colour", "eye": "Eyes", "eye2": "Right eye", "browc": "Brows and beard", "lipc": "Lips", "markc": "Marks", "maskc": "Mask", "hornc": "Horns, fins and spikes", "tailc": "Tail fur", "wingc": "Wings", "wingc2": "Wing edges"}
 var tab := 0
 var opts: VBoxContainer
 var opts_sc: ScrollContainer
@@ -567,7 +568,9 @@ func _dress() -> void:
 			at.bone_name = "handR"
 		arm_view = w
 		at.add_child(w)
-		w.rotation = Vector3(1.45, 0, .1)
+		WIELD.show(sk, l.held)
+		var up: Basis = sk.get_bone_global_pose(sk.find_bone("handR")).basis.orthonormalized().inverse()
+		w.basis = up * WIELD.edge(WIELD.HOLD[WIELD.KIND[l.held]])
 		w.position = Vector3(-.02, -.05, .02)
 
 

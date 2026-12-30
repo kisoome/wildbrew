@@ -20,6 +20,36 @@ func _spiral_n(c := WIND) -> Node3D:
 	return n
 
 
+var RN := .4             # and how big it is now
+var aid := 0.0           # 1: there is help, so it is held out to the side
+var R_ := 0.0            # how big the ball is getting, when that changes on the way
+
+
+## whoever is standing right there comes and puts their hands round it too
+func _helpers(A: Array, go: bool) -> void:
+	for i in range(A.size() - 1, -1, -1):
+		if not is_instance_valid(A[i]) or A[i].dead:
+			A.remove_at(i)
+	if not go and A.size() < 2:
+		var me: int = own.id if own.get("id") != null else G.net.me
+		for c in G.creatures:
+			if c.kind == "clone" and not c.dead and c.help == null and c.busy.is_empty() and c.body != own and (c.own_ if c.own_ != 0 else G.net.me) == me and c.global_position.distance_to(own.global_position) < 9.0:
+				c.assist(own, A.size())
+				A.append(c)
+				if A.size() == 2:
+					break
+	for i in A.size():
+		A[i].help_i = i
+		A[i].help_r = RN
+		A[i].help_go = go
+
+
+func _thanks(A: Array) -> void:
+	for c in A:
+		if is_instance_valid(c) and not c.dead:
+			c.puff()
+
+
 ## just past the fingers of that hand, whatever the arm is doing
 func _grip(r: float, s := "R") -> Vector3:
 	var h := _hand_of(s)
@@ -29,7 +59,7 @@ func _grip(r: float, s := "R") -> Vector3:
 
 ## charge it standing, then run with it at whatever you look at, for as long as you hold on. Letting go sets it off, and so does
 ## running into somebody. How full it was, and who it was; or nothing, if there is nobody left to hold it
-func _run_with(id: String, secs: float, b: Node3D, R: float, poses: Array, each: Callable) -> Dictionary:
+func _run_with(id: String, secs: float, b: Node3D, R: float, poses: Array, each: Callable, cols := []) -> Dictionary:
 	if not _keep_hold(id):
 		b.queue_free()
 		return {}
@@ -37,26 +67,74 @@ func _run_with(id: String, secs: float, b: Node3D, R: float, poses: Array, each:
 	var t := 0.0
 	var got = null
 	var told := false
-	while not own.dead and got == null and (_held(H) or t < .22):
+	var push := {}      # somebody met it with one of their own
+	var R0 := R
+	var ran := 0.0
+	RN = R
+	aid = 0.0
+	var CL = G.main.clash
+	while not own.dead and got == null and (_held(H) or t < .22 or push.has("at")):
 		await frame()
 		var dt := mine()
 		t += dt
 		var u := clampf(t / secs, 0, 1)
 		var go: bool = u >= 1.0
+		if go and cols.size() > 0:
+			push = CL.meet(self, own.mid(), b.global_position, own.facing(), .9, 1.0, cols, .5, true)
+			if push.has("lost"):
+				if _held(H):
+					hold = {}
+				own.rush_t = -9.0
+				b.queue_free()
+				if not ghost and not own.dead:
+					own.shoved(-own.facing() * 24 + Vector3(0, 9, 0))
+				return {}
+			if push.has("to"):
+				got = CL.against(self)
+				break
+			if push.has("at"):      # nose to nose, and neither will take a step back
+				var l: Vector3 = push.line
+				own.cast_k = "thrust"
+				own.cast_n = .56
+				own.cast_t = .3
+				own.strike_y = atan2(l.x, l.z)
+				own.strike_t = own.t + .2
+				if not ghost:
+					own.rush_t = -9.0
+					own.vel = Vector3.ZERO
+					own.hover_t = .2
+					var to: Vector3 = push.at - l * 1.45 * own.size - (own.mid() - own.global_position)
+					to.y = maxf(to.y, ground(to).y)
+					own.global_position = own.global_position.lerp(to, 1.0 - exp(-dt * 14.0))
+					own.hover_y = own.global_position.y
+				b.global_position = _grip(R * own.size)
+				b.scale = Vector3.ONE * R * own.size
+				each.call(1.0, dt, false)
+				continue
 		own.cast_k = poses[1 if go else 0]
 		own.cast_n = .56
 		own.cast_t = .3
-		b.global_position = _grip(R * own.size) if go or poses[0] != "swirl" else (_hand_of("R") + _hand_of("L")) * .5 + own.facing() * .12
+		if R_ > 0:
+			if go:      # its own size between the hands; it fills out on the way there, in two seconds
+				ran += dt
+				R = lerpf(R0, R_, smoothstep(0.0, 2.0, ran))
+				if R_ > .5:
+					own.cast_k = poses[2]
+			elif R_ > .5:
+				own.cast_k = "offer"
+		RN = R
+		aid = move_toward(aid, float(go or own.cast_k == "offer"), dt * 5.0)
+		b.global_position = _grip(R * own.size) if poses[0] != "swirl" else ((_hand_of("R") + _hand_of("L")) * .5 + own.facing() * .12).lerp(_grip(R * own.size), aid)
 		b.scale = Vector3.ONE * R * own.size * lerpf(.12, 1.0, u * u * (3 - 2 * u))
 		if go and not told:
 			told = true
 			_full(b.global_position, Color("a8e4ff"))
 			_snd("whoosh_big", 1, 1.4)
-		if go and not ghost:
+		if go and (not ghost or own.fake):
 			own.rush_t = own.t + .1
 			var v: Vector3 = own.vel.normalized() if own.vel.length() > 2 else own.facing()
-			for c in foes(own.mid() + v * .9 * own.size, .9 * own.size):
-				if c.kind != "chicken":
+			for c in foes(own.mid() + v * (.9 + maxf(R, R_) - .4) * own.size, (.9 + maxf(0.0, maxf(R, R_) - .4) * .7) * own.size):
+				if c.kind != "chicken" and not CL.parry(c, self):
 					got = c
 					break
 		each.call(u, dt, go)
@@ -111,9 +189,14 @@ func _swell(n: Node3D, p: Vector3, a: float, b: float) -> void:
 func _spiral(_f: Vector3, _a: Vector3) -> void:
 	var R := .40
 	var n := _spiral_n()
+	var A := []      # shadows of yours with nothing better to do
+	var tell = own.global_position
 	_snd("wind", 0, 1.5)
 	var K := {"k": 0.0}
 	var each := func(u: float, dt: float, go: bool) -> void:
+		if not go or A.size() > 0:
+			_helpers(A, go)
+		R_ = R * (1.0 + A.size())
 		n.rotation.y += dt * 5
 		_hum("swirl", "swirl", 1.0 + float(go) * 2.0, .8 + u * .6)
 		K.k -= dt
@@ -124,24 +207,32 @@ func _spiral(_f: Vector3, _a: Vector3) -> void:
 			if go and own.vel.length() > .5:      # the air it leaves behind
 				_hoop(n.global_position, -own.vel.normalized(), .30 * own.size, .75 * own.size, .28, Color("a8e4ff"), 1.0, .07)
 				G.fx.streaks(n.global_position, "water", 2, 5, .22, .2, -own.vel.normalized())
-	var q: Dictionary = await _run_with("spiral", .75, n, R, ["swirl", "ninja"], each)
+	var q: Dictionary = await _run_with("spiral", .75, n, R, ["swirl", "ninja", "carryR"], each, [Color.WHITE, Color("5ac8ff"), Color("1a6aff")])
+	R_ = 0.0
 	if q.is_empty():
+		_thanks(A)
 		return
-	var z: float = q.z
+	var z: float = q.z * (1.0 + A.size())      # twice the hands, twice the ball
 	var c = q.c
 	var d: Vector3 = (c.mid() - own.mid()).normalized() if c else (own.aim_pos() - own.mid()).normalized()
 	var p: Vector3 = n.global_position
 	var t := 0.0
 	var tk := 0.0
+	var s0: float = n.scale.x
 	while t < .38 and not own.dead:   # it grinds before it lets go, in your hand
 		await frame()
 		var dt := mine()
 		t += dt; tk -= dt
 		own.cast_t = maxf(own.cast_t, .3)
-		p = _grip(R * own.size * lerpf(1.0, 1.9, t / .38) * z)
+		var s1: float = lerpf(s0, R * own.size * z * 1.9, minf(1.0, t / .38))
+		p = _grip(s1)
 		n.global_position = p + G.rv(.03)
-		n.scale = Vector3.ONE * R * own.size * z * lerpf(1.0, 1.9, t / .38)
+		n.scale = Vector3.ONE * s1
 		n.rotation.y += dt * 20
+		for e in A:
+			if is_instance_valid(e):
+				e.help_ball = p
+				e.help_r = s1 / own.size
 		_hum("swirl", "swirl", 4, 1.5 + t * 2)
 		if tk <= 0:
 			tk = .05
@@ -151,6 +242,12 @@ func _spiral(_f: Vector3, _a: Vector3) -> void:
 				mag.strike(e, S("wind", 30 * z), 1, Vector3.ZERO, true)
 				if not ghost:
 					e.put("stag", .3)
+	for e in A:
+		if is_instance_valid(e):
+			e.thrown(d)
+	if A.size() > 0:
+		_snd("boom_l", 3, 1.0)
+		_ink(p, [[2, Color(.02, .10, .22), Color(.8, .95, 1), .06]])
 	_hoop(p, d, .6, 8.0 * z, .5, Color("a8e4ff"), 14.0, .12)
 	_hoop(p, d, .4, 5.0 * z, .4, Color.WHITE, 22.0, .09)
 	_swell(n, p + d * .8, R * own.size * z * 1.9, 4.2 * z)
@@ -206,7 +303,7 @@ func _sparrow(_f: Vector3, _a: Vector3) -> void:
 			G.fx.arc(G.fx.fork(h, g + _disc(.5 if go else 2.6), 3, .22), .05, BOLT, .15, 0.0, .1)
 			G.fx.light(h, Color("a8c8ff"), 11, 5, .1)
 			_shake(.05)
-	var q: Dictionary = await _run_with("sparrow", .8, b, .20, ["clutch", "sparks"], each)
+	var q: Dictionary = await _run_with("sparrow", .8, b, .20, ["clutch", "sparks"], each, [Color.WHITE, Color("9ab8ff"), Color("4a5aff")])
 	if q.is_empty():
 		return
 	var z: float = q.z
@@ -214,8 +311,9 @@ func _sparrow(_f: Vector3, _a: Vector3) -> void:
 	var d: Vector3 = (c.mid() - own.mid()).normalized() if c else (own.aim_pos() - own.mid()).normalized()
 	await G.wait(.07)      # the arm goes out
 	var p := _grip(.2)
-	_snd("storm", 7, 1.35)
-	_snd("boom_m", 1, 1.5)
+	_snd("zaphit", 4, .8)
+	_snd("storm", 1, 1.35)
+	_snd("boom_m", -4, 1.5)
 	_ink(p, [[2, Color(.02, .04, .14), Color(.75, .90, 1), .06]])
 	_flash(Color(.8, .9, 1), .25)
 	_shake(.7 * z, p)
@@ -1141,67 +1239,6 @@ func _moonmake(_f: Vector3, aim: Vector3) -> void:
 		G.fx.puffs(ground(p + Vector3(cos(h), 0, sin(h)) * 14 * z) + Vector3(0, 1.5 * z, 0), 4.5 * z, "earth", 6, 2.2 + z * .3, Color(.55, .48, .40), .5, .0)
 	for c in foes(p, 20 * z):
 		mag.strike(c, S("earth", 620 * maxf(1.0, pow(z, .7))), clampf(1.2 - c.global_position.distance_to(p) / (26 * z), .3, 1), (c.global_position - p).normalized() * 26 + Vector3(0, 16, 0))
-
-
-## the desert puts its arms round you
-func _sandgrip(_f: Vector3, aim: Vector3) -> void:
-	var c = mag.mark(aim, 8.0)
-	var p: Vector3 = c.global_position if c else ground(aim)
-	var col := [Color("e6bd76"), Color("d8ac62"), Color("c4934f")]
-	_snd("wind", 4, .6)
-	_snd("rubble", 2, 1.3)
-	var sh := []
-	for i in 3:
-		var m := _shell(col, .30 + i * .08, Vector2(5 + i, 5), Vector2(.8 - i * .7, -.7))
-		sh.append(m)
-	var hard: MeshInstance3D = _ball(G.shader_mat("toon", {"tint": Color("d8b06a"), "rim": .2}), p)
-	hard.scale = Vector3.ONE * .01
-	var r0: float = 1.1 + (c.rad if c else .8)
-	var t := 0.0
-	var tk := 0.0
-	own.cast_k = "palm"
-	while t < 1.0:
-		await frame()
-		var dt := tick()
-		t += dt; tk -= dt
-		own.cast_n = .56
-		own.cast_t = maxf(own.cast_t, .3)
-		if is_instance_valid(c) and not c.dead:
-			p = c.global_position
-			if not ghost:
-				c.put("root", .4)
-				c.put("heavy", .4)
-		var u := smoothstep(0, .7, t)
-		for i in 3:
-			sh[i].global_position = p + Vector3(0, r0 * .8, 0)
-			sh[i].scale = Vector3(1.0, 1.25, 1.0) * r0 * lerpf(3.4 - i * .5, 1.02 + i * .05, u)
-			sh[i].rotate_y(dt * (5 - i * 2))
-		hard.global_position = p + Vector3(0, r0 * .8, 0)
-		hard.scale = Vector3(1.0, 1.25, 1.0) * r0 * lerpf(3.0, .98, u) * smoothstep(0, .12, t)
-		if tk <= 0:
-			tk = .05
-			var a := t * 9.0
-			for i in 3:
-				var q := ground(p + Vector3(cos(a + i * 2.1), 0, sin(a + i * 2.1)) * (6.0 - u * 4.5))
-				G.fx.puffs(q + Vector3(0, .5, 0), 1.0, "earth", 3, .6, Color(.80, .62, .36), 1.6, .0)
-			ter.daub(p, 3.5, 2, .4)
-	own.cast_k = "grip"   # the fist closes
-	own.cast_n = .4
-	own.cast_t = .4
-	for m in sh + [hard]:
-		var tw := create_tween()
-		tw.tween_property(m, "scale", m.scale * .62, .07)
-		tw.tween_callback(m.queue_free)
-	await G.wait(.07)
-	var e := p + Vector3(0, r0 * .8, 0)
-	Sfx.at("boom_m", e, 7, .7)
-	_shake(.6, e)
-	G.fx.burst(e, "earth", 70, 15, .4, .9, -1, col)
-	G.fx.boom(e, 3.4, "earth")
-	G.fx.puffs(e, 2.6, "earth", 16, 1.4, Color(.80, .62, .36), .6, .0)
-	wor.hurt(e, 3.0, 300, "earth")
-	for q in foes(e, r0 + 1.6):
-		mag.strike(q, S("earth", 330), 1, Vector3(0, 9, 0))
 
 
 ## every lock the body has, opened at once. You will pay for it, but later

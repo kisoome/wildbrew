@@ -14,12 +14,13 @@ void vertex() {
 	float k = floor(fx_time * 22.);
 	vec3 seed = floor(VERTEX * 7.) + k;
 	vec3 p = VERTEX + (vec3(h21(seed.xy), h21(seed.yz + 3.), h21(seed.zx + 7.)) - .5) * jit * UV2.y;
-	vec3 side = normalize(cross(NORMAL, CAMERA_POSITION_WORLD - p) + vec3(1e-5));
+	p = (MODEL_MATRIX * vec4(p, 1.)).xyz;      // it may hang on somebody's arm
+	vec3 side = normalize(cross(mat3(MODEL_MATRIX) * NORMAL, CAMERA_POSITION_WORLD - p) + vec3(1e-5));
 	th = UV2.x;
 	float near = length(CAMERA_POSITION_WORLD - p);
 	float ww = max(w * th * (1. - fade * .85), near * .0009 * th) * 7.;    // far off it is still a line, not a dotted one
 	ww *= .8 + .4 * h21(vec2(k, 3.));
-	VERTEX = p + side * (UV.x - .5) * ww;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(p + side * (UV.x - .5) * ww, 1.)).xyz;
 	at = UV.y;
 }
 void fragment() {

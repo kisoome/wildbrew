@@ -33,7 +33,7 @@ func _leap(aim: Vector3, dmg: float, el: String, v := 25.0, r := 2.4) -> void:
 	own.ghost_t = maxf(own.ghost_t, .30)
 	G.fx.dust(pp(), 1.2)
 	Sfx.at("whoosh", own.mid(), 0, 1.1)
-	var tr = G.fx.trail(own.hand_at, el, .5, 14, .25)
+	_talons(el)
 	var hit := []
 	for i in 12:
 		await G.wait(.034)
@@ -43,8 +43,37 @@ func _leap(aim: Vector3, dmg: float, el: String, v := 25.0, r := 2.4) -> void:
 				mag.strike(c, S(el, dmg), 1, d * 9 + Vector3(0, 5, 0))
 				_claws(c.mid(), d, el)
 				own.vel *= .35
-	if is_instance_valid(tr):
-		tr.dead = true
+
+
+## what the claws leave in the air on the way: a thin round line behind every one of them, both hands
+func _talons(el: String) -> void:
+	var w = own.kin.lyc
+	var wolf: bool = is_instance_valid(w)
+	if wolf:
+		w.leap_ = .46
+	var sk: Skeleton3D = w.sk if wolf else own.sk
+	var c: Color = D.EL[el].mid.lerp(Color.WHITE, .25)
+	c.a = .75
+	var mat := _plain(c)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	var hung := []
+	for s in ["R", "L"]:
+		var at := BoneAttachment3D.new()
+		at.bone_name = "hand" + s
+		sk.add_child(at)
+		hung.append(at)
+		for i in 3:
+			var n := Node3D.new()
+			at.add_child(n)
+			n.position = Vector3(.085 * (i - 1), -.24, .06) if wolf else Vector3(.05 * (i - 1), -.07, .0)
+			var tr = G.fx.trail(n, el, (.026 if wolf else .018) * own.size, 26, .20 + .04 * (i % 2), true)
+			tr.even = true
+			tr.material_override = mat
+	await G.wait(.40)
+	for at in hung:
+		if is_instance_valid(at):
+			at.queue_free()      # (the lines finish by themselves)
 
 
 func _claws(p: Vector3, d: Vector3, el: String) -> void:
@@ -603,6 +632,10 @@ func _k_notme(_f: Vector3, _a: Vector3) -> void:
 	add_child(n)
 	n.global_transform = own.mdl.global_transform
 	own.LOOK.apply(n, own.my_look(), own.form)
+	if own.form == "wolf" and is_instance_valid(own.kin.lyc):
+		for q in n.find_children("w_*", "MeshInstance3D", true, false):
+			q.visible = false
+		own.kin.lyc.still(n)
 	var a: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
 	for i in own.sk.get_bone_count():
 		a.set_bone_pose_rotation(i, own.sk.get_bone_pose_rotation(i))

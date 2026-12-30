@@ -9,6 +9,8 @@ uniform vec3 me = vec3(0.);
 uniform float R = 0.0;
 uniform float amt = 1.0;
 uniform float t = 0.0;
+uniform float moonlit = 0.0;      // the other one: a red moon, and everything the wrong way round
+uniform vec3 moon_d = vec3(0., .3, 1.);
 uniform vec4 red : source_color = vec4(.93, .07, .12, 1.);
 uniform vec4 deep : source_color = vec4(.34, .01, .05, 1.);
 void vertex() { POSITION = vec4(VERTEX.xy, 1., 1.); }
@@ -27,6 +29,35 @@ void fragment() {
 	vec3 src = texture(screen, SCREEN_UV).rgb;
 	float l = dot(src, vec3(.3, .59, .11));
 	vec3 c;
+	if (moonlit > .5) {
+		vec3 m = normalize(moon_d);
+		if (sky || far > R) {
+			float k = textureLod(noise_tex, d.xz / (abs(d.y) + .16) * vec2(.05, .16) + t * .008, 0.).r;
+			c = mix(vec3(.42, .012, .03), vec3(.90, .06, .07), smoothstep(-.05, .75, dot(d, m)));
+			c = mix(c, vec3(.05, .0, .012), band(k + (1. - max(d.y, 0.)) * .05, .60, .02) * .92);
+			vec3 mx = normalize(cross(vec3(0., 1., 0.), m)), my = cross(m, mx);
+			vec2 q = vec2(dot(d, mx), dot(d, my)) / .30;
+			float r = length(q), a = atan(q.y, q.x) - t * .25;
+			if (dot(d, m) > 0.) {
+				c += vec3(.75, .10, .08) * smoothstep(1.9, 1., r) * .8;
+				float ph = abs(mod((a + r * 1.55) * 3. / 6.28318, 1.) - .5) * 2.;
+				float bl = max(1. - smoothstep(-.03, .03, (ph - .62 * (1. - smoothstep(.22, .90, r))) * r), 1. - smoothstep(.22, .25, r)) * smoothstep(.07, .10, r);
+				vec3 face_ = mix(vec3(1.25, .30, .24), vec3(1.05, .12, .12), textureLod(noise_tex, q * .30, 0.).r);
+				face_ = mix(face_, vec3(.10, .0, .02), bl);
+				face_ = mix(face_, vec3(1.5, .62, .5), smoothstep(.93, .97, r));
+				c = mix(c, face_, 1. - smoothstep(1., 1.012, r));
+			}
+		} else {
+			// black is white and white is black, and what is left over is red
+			float v = 1. - smoothstep(.02, .62, l);
+			c = mix(vec3(.02, .01, .015), vec3(.95, .90, .91), smoothstep(.25, .34, v) * .45 + smoothstep(.62, .70, v) * .55);
+			c = mix(c, vec3(.60, .02, .05), smoothstep(18., 120., distance(w, o)) * .85);
+			float mine_ = smoothstep(.95, .75, length(w.xz - me.xz)) * step(-.2, w.y - me.y) * step(w.y - me.y, 2.7);
+			c = mix(c, src * vec3(1., .62, .62), mine_);
+		}
+		ALBEDO = c;
+		ALPHA = amt;
+	} else {
 	if (!sky && far < R) {
 		vec3 n = normalize(cross(dFdy(w), dFdx(w)));
 		if (dot(n, o - w) < 0.) n = -n;
@@ -66,4 +97,5 @@ void fragment() {
 	} else discard;
 	ALBEDO = c;
 	ALPHA = amt;
+	}
 }

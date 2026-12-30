@@ -5,15 +5,15 @@ var guard_ := 0
 
 
 func mid() -> Vector3:
-	return n.mid()
+	return n.mid() if _ok() else global_position
 
 
 func facing() -> Vector3:
-	return n.facing()
+	return n.facing() if _ok() else Vector3.FORWARD
 
 
 func hidden() -> bool:
-	return n.hidden()
+	return not _ok() or n.hidden()
 
 
 func _gv() -> Vector3:

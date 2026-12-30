@@ -1391,13 +1391,6 @@ func _ridewolf(_f: Vector3, _a: Vector3) -> void:
 	own.steed.call_up("wolf", 150)
 
 
-func _ridetoad(_f: Vector3, _a: Vector3) -> void:
-	_snd("pop", 4, .6)
-	own.cast_k = "slam"
-	G.fx.boom(pp() + Vector3(0, 1, 0), 3.0, "wind")
-	own.steed.call_up("toad", 150)
-
-
 func _ridecloud(_f: Vector3, _a: Vector3) -> void:
 	_snd("chime", 2, 1.2)
 	own.steed.call_up("cloud", 150)

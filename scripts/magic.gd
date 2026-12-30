@@ -35,7 +35,7 @@ func nearest(p: Vector3, r: float, team := 0, skip := []):
 
 ## whoever you are pointing at: an enemy if there is one, otherwise anything alive, be it a deer or the mayor
 func mark(p: Vector3, r: float):
-	if not ghost:
+	if not ghost and actor == null:
 		var h = G.main.hot
 		if h != null and is_instance_valid(h) and not h.dead and h.mid().distance_to(p) < r + 2.0 and h.team != 1:
 			return h
@@ -94,8 +94,11 @@ func force(p: Vector3, mine := true, theirs := true) -> Vector3:
 	return o
 
 
+var frail := 1.0         # what a shadow throws is mostly shadow
+
+
 func power_of(s: Dictionary, k := 1.0) -> float:
-	return s.dmg * k * G.power() * (own.dmg_mul() if own else 1.0)
+	return s.dmg * k * frail * G.power() * (own.dmg_mul() if own else 1.0)
 
 
 ## damage a single creature with everything the spell carries
@@ -116,6 +119,8 @@ func strike(c, s: Dictionary, k := 1.0, push := Vector3.ZERO, quiet := false) ->
 		return
 	var got: float = c.damage(d, s.el, push, s.el2, quiet)
 	dealt += got
+	if actor == null:
+		G.net.angered(c)
 	if "vampire" in tw or s.el == "blood" or s.el2 == "blood" or own.has_buff("blood"):
 		own.heal(got * (.12 if "vampire" in tw else .06), got > 20)
 	if s.el == "light" or s.el2 == "light":

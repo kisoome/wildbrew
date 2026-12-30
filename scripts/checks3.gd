@@ -2112,7 +2112,7 @@ func newer() -> void:
 	var l: Array = "plainmagic hexwall judge hellblaze lightrain flowers oneline spears bindsight scales hailstone golden kicharge vanish finalflash bigbang drill saw everyone dazzler spiral windstar greatball blackfire giantself repulse moonmake sandgrip gates lapse reversal domain blackflash hounds wheel bloodline clap elephant skyfist gatling oni firefist quake room conqueror crescent promise treasury gear oneaday riverwyrm cometstream invis cutter furnace hollow sparrow shrine punch".split(" ")
 	if c.opt("only", ""):
 		l = c.opt("only", "").split("+")
-	var soft := ["hexwall", "flowers", "golden", "kicharge", "vanish", "gates", "wheel", "clap", "room", "gear", "giantself", "invis", "dazzler", "bindsight"]
+	var soft := ["hexwall", "flowers", "golden", "kicharge", "vanish", "gates", "wheel", "clap", "room", "gear", "giantself", "invis", "dazzler", "bindsight", "sandshell", "birdblade", "mirroreye"]
 	for i in l.size():
 		if i % of != k:
 			continue
@@ -2304,6 +2304,8 @@ func _fire(id: String, charge: float, wait: float, clicks: float, off := Vector3
 			A.hold["seen"] = Time.get_ticks_msec()
 		elif t >= charge and A.hold.has("id"):
 			A._release()
+		if id in ["spiral", "sparrow"]:      # these have to be carried there
+			M.auto_in = Vector2(0, -1) if not K.on_me() and K.last == "" and t < charge + 1.5 else Vector2.ZERO
 		await M.get_tree().process_frame
 		aim.call()
 		t += M.get_process_delta_time()
@@ -2317,6 +2319,7 @@ func _fire(id: String, charge: float, wait: float, clicks: float, off := Vector3
 		if K.last != "":
 			res = K.last
 	K.bot = 0.0
+	M.auto_in = Vector2.ZERO
 	return {"res": res, "met": snappedf(met, .1), "x": snappedf(x, .01), "hp": snappedf(P.hp / G.max_hp(), .01), "left": K.shots.size() + K.bouts.size(), "n": kb, "gap": snappedf(P.global_position.distance_to(foe.global_position), .1)}
 
 
@@ -2499,3 +2502,105 @@ func _lose() -> void:
 func c_lost0(_a) -> Array:
 	stuck_ = 0.0
 	return [lost_]
+
+
+## those who come when you call: do they hurt the other player as well? Both ways round
+func callers() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": false}])
+	M.clear_mobs()
+	for id in c.opt("only", "manyme+ken").split("+"):
+		var got := []
+		for side in 2:
+			fix()
+			await ask("heal")
+			G.net.reset_land()
+			put(spot)
+			await ask("put", [spot + Vector3(0, 0, -10)])
+			await G.wait(.4)
+			if side == 0:
+				await ask("meter", [8.0])
+				await _call_one(id, G.net.rival.mid())
+				await G.wait(8.0)
+				got.append((await ask("metered"))[0])
+			else:
+				_meter(8.0)
+				ask("call_one", [id, G.player.mid()])
+				await G.wait(8.2)
+				got.append(lost_)
+		print("CALLERS %s %.2f %.2f" % [id, got[0], got[1]])
+		ok(got[0] > 0 and got[1] > 0, "%s hurts the other one, both ways" % id)
+
+
+## a thousand of you, seen by the other one: do they arrive, keep up, and go again?
+func thousand() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": false, "hp": 1.0, "mana": false}])
+	M.clear_mobs()
+	fix()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -30)])
+	var N := int(c.opt("n", "600"))
+	var k := 0
+	while k < N:
+		for i in 8:
+			k += 1
+			var a := k * 2.4
+			G.magic.legs._spawn("clone", G.terrain.at(spot + Vector3(cos(a), 0, sin(a)) * sqrt(float(k))), {"team": 1, "life": 60.0, "prop": [[]]})
+		await M.get_tree().process_frame
+	await G.wait(6.0)
+	var r = await ask("crowd_is")
+	print("CROWD here %d, over there %s" % [M.horde.all.size(), r])
+	ok(r[0] >= N * .97 and r[1] >= N * .97, "everybody arrived, and is in sight")
+	for i in 25:      # and now they walk
+		G.player.global_position += Vector3(1.2, 0, 0)
+		await G.wait(.1)
+	var q := []
+	for z in M.horde.all:
+		q.append([z.nid, z.global_position])
+	r = await ask("crowd_near", [q])
+	print("CROWD off by %s" % [r])
+	ok(r[0] < 3.0, "and they are about where they should be (%.2f m on the whole)" % r[0])
+	for z in M.horde.all.duplicate():
+		z.die(0, "")
+	await G.wait(3.0)
+	r = await ask("crowd_is")
+	ok(r[0] == 0, "and gone again (%s)" % [r])
+
+
+func c_crowd_is(_a) -> Array:
+	return [M.horde.all.size(), M.horde.all.filter(func(z): return z.visible).size()]
+
+
+func c_crowd_near(a) -> Array:
+	var s := 0.0
+	var w := 0.0
+	for q in a[0]:
+		var z = G.net.who(q[0])
+		var d: float = z.global_position.distance_to(q[1]) if z else 50.0
+		s += d
+		w = maxf(w, d)
+	return [s / a[0].size(), w]
+
+
+func c_call_one(a) -> void:
+	await _call_one(a[0], a[1])
+
+
+func _call_one(id: String, at_: Vector3) -> void:
+	var P = G.player
+	if id == "manyme":
+		await cast(D.leg_spell("manyme"), at_)
+		await G.wait(1.0)
+		for i in 6:      # they know who it is about
+			G.net.angered(G.net.rival)
+			await G.wait(1.0)
+		return
+	P.states.clear()
+	P.steed.call_up(id, 20)
+	await G.wait(1.2)
+	for i in 3:
+		look(at_)
+		await M.get_tree().physics_frame
+		P.aim = at_
+		P.kin.do_(preload("res://scripts/pals.gd").MOVE[id])
+		await G.wait(1.8)
+	P.states.clear()

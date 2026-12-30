@@ -148,6 +148,56 @@ func save() -> void:
 		f.store_string(JSON.stringify(d))
 
 
+# ------------------------------------------------------------ favorites
+var favs := {}        # what it is -> what it was brewed from. Kept apart from the adventure: they count in the sandbox and in duels too
+var favs_in := false
+
+
+func _fkey(s: Dictionary) -> String:
+	return ("p" if s.get("pot", false) else "") + str(s.leg if s.get("leg", "") != "" else s.id)
+
+
+func is_fave(s: Dictionary) -> bool:
+	_favs()
+	return favs.has(_fkey(s))
+
+
+## true if it is one now
+func fave(s: Dictionary) -> bool:
+	_favs()
+	var k := _fkey(s)
+	if favs.has(k):
+		favs.erase(k)
+	else:
+		favs[k] = [s.rec, s.get("pot", false), s.get("leg", "")]
+	if not test and not shot:
+		var f := FileAccess.open("user://favorites.json", FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(favs))
+	return favs.has(k)
+
+
+func faves(pot: bool) -> Array:
+	_favs()
+	var l := []
+	for k in favs:
+		var q: Array = favs[k]
+		if q[1] != pot or q[2] != "" and not D.LEG.has(q[2]) or not Array(q[0]).all(func(i): return D.ING.has(i)):
+			continue
+		l.append(D.leg_spell(q[2]) if q[2] != "" else D.brew(q[0], pot, true))
+	return l
+
+
+func _favs() -> void:
+	if favs_in or test or shot:
+		return
+	favs_in = true
+	if FileAccess.file_exists("user://favorites.json"):
+		var q = JSON.parse_string(FileAccess.get_file_as_string("user://favorites.json"))
+		if q is Dictionary:
+			favs = q
+
+
 ## looks you have put by
 func wardrobe() -> Array:
 	if FileAccess.file_exists("user://wardrobe.json"):

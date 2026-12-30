@@ -81,7 +81,7 @@ func poly(dur: float) -> void:
 
 
 func gone() -> bool:
-	return dead or not boss and (has("frozen") or has("gold") or has("poly") or has("water") or has("float"))
+	return dead or not boss and (has("frozen") or has("gold") or has("poly") or has("water") or has("float") or has("redmoon"))
 
 
 func fwd() -> Vector3:

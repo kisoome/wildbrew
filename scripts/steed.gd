@@ -2,12 +2,13 @@ extends Node3D
 ## What you are sitting on. One of these hangs on every player; the state "ride_<kind>" says what it is, so friends see it too.
 ## Your own feet stay where the animal's feet are: only the picture of you goes up to the saddle.
 const DRAKE := preload("res://scripts/drake.gd")
+const PALS := preload("res://scripts/pals.gd")
 ## model, size, saddle height, how fast it goes, and flat out, how high it jumps, health, how far back the camera goes
-const KIND := {
+static var KIND: Dictionary = PALS.KIND.merged({
 	"dragon": ["dragon", 1.75, 3.55, 19.0, 40.0, 14.0, 360.0, 12.0],
 	"wolf": ["wolf", 2.35, 2.05, 13.0, 24.0, 15.0, 150.0, 4.0],
 	"toad": ["frog", 13.0, 2.75, 8.0, 12.0, 23.0, 260.0, 8.0],
-	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5]}
+	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5]})
 var own
 var k := ""
 var n: Node3D            # the animal
@@ -28,6 +29,7 @@ var rising := false      # going up, and still pushing: let go of the key and th
 var key_down = null      # only for checks: is the key held?
 var hop := 0.0           # how far through a hop a toad is
 var tr
+var pal                  # one of the ones that were called (pals.gd)
 var squat := 1.0
 
 
@@ -99,8 +101,14 @@ func off() -> void:
 func shield(q: float) -> float:
 	if k == "" or not mine():
 		return q
-	var a := minf(pool, q * .7)
+	var a := minf(pool, q * (.92 if k == "ken" else .7))      # one of them brought a shield
 	pool -= a
+	if pal and k in PALS.SLUGS and q > 22 and pal.act == "":      # she would rather not be there
+		own.kin.do_("apart")
+	if pool <= 0 and pal and pal.spare():      # out of its skin, literally
+		pool = KIND[k][6] * .5
+		G.net.tell("kin", ["shed"])
+		return q - a
 	if pool <= 0:
 		G.ui.toast("That was all it could take", Color("ffb0a0"))
 		off()
@@ -161,11 +169,20 @@ func ground_speed(sprint: bool) -> float:
 
 
 func jump_v() -> float:
-	rising = k == "toad"
+	if k in PALS.SLUGS:
+		own.kin.do_("apart")
+		own.air = false
+		return 0.0
+	if k in PALS.SNAKES:      # forwards, mostly
+		own.vel += own.facing() * 11.0
+	rising = k == "toad" or k in PALS.FROGS
 	return KIND[k][5]
 
 
 func landed(v: float) -> void:   # nobody argues with that much frog
+	if pal:
+		_landed(v)
+		return
 	if k != "toad" or v < 9:
 		return
 	var p: Vector3 = own.global_position
@@ -179,7 +196,37 @@ func landed(v: float) -> void:   # nobody argues with that much frog
 		_thud(p)
 
 
+## each according to weight. The round one bounces
+func _landed(v: float) -> void:
+	if v < 8 or not PALS.LAND.has(k):
+		return
+	var p: Vector3 = own.global_position
+	var L: Array = PALS.LAND[k]
+	pal.sq = .5
+	G.fx.ring(p, L[0] * 1.5, "earth", .5)
+	G.fx.dust(p, L[0] * .7)
+	G.fx.shake(clampf(L[0] * .07, .1, .9), p)
+	Sfx.at("boom_l" if k == "bunta" else "boom_m", p, 4, .9 - L[0] * .025)
+	if mine():
+		G.net.tell("kin", ["thud", p])
+		_thud(p)
+		if k == "tatsu" and pal.bounce < 2 and v > 11:
+			pal.bounce += 1
+			own.vel.y = v * .62
+			own.air = true
+			Sfx.at("jump", p, 2, .5)
+		else:
+			pal.bounce = 0
+
+
 func _thud(p: Vector3) -> void:
+	if pal and PALS.LAND.has(k):
+		var L: Array = PALS.LAND[k]
+		G.terrain.crater(p, L[0] * .62, L[2])
+		G.world.hurt(p + Vector3(0, 1, 0), L[0] * .7, L[1] * 2.4, "earth")
+		for c in own.mg.foes(p, L[0]):
+			own.mg.strike(c, own.lg.S("earth", L[1]), 1, (c.global_position - p).normalized() * 9 + Vector3(0, 9 + L[0] * .5, 0))
+		return
 	G.terrain.crater(p, 3.6, .8)
 	G.world.hurt(p + Vector3(0, 1, 0), 4.0, 160, "earth")
 	for c in own.mg.foes(p, 5.5):
@@ -198,6 +245,8 @@ func _process(dt: float) -> void:
 				w = q
 	if w != k:
 		if k != "":
+			if w == "" and mine() and not own.dead:
+				_step_off()
 			_leave()
 		if w != "":
 			_arrive(w)
@@ -272,6 +321,14 @@ func _arrive(w: String) -> void:
 	var m: Node3D = G.model(KIND[k][0]) if KIND[k][0] != "" else Node3D.new()
 	n.add_child(m)
 	m.scale = Vector3.ONE * KIND[k][1]
+	if k in PALS.ALL:
+		n.rotation.y = dy
+		pal = PALS.new()
+		n.add_child(pal)
+		pal.start(self, k, m)
+		if mine():
+			G.ui.toast(PALS.SAY[k] + "   E: get off", Color("ffe9b0"))
+		return
 	match k:
 		"dragon":
 			pose_ = DRAKE.new(m)
@@ -313,6 +370,22 @@ func _arrive(w: String) -> void:
 		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off"}[k], Color("ffe9b0"))
 
 
+## it goes, and you are still up where you were sitting. From there it is down, like for anybody else
+func _step_off() -> void:
+	var p: Vector3 = own.mdl.global_position
+	var o: Vector3 = own.global_position
+	if G.terrain.open(p + Vector3(0, .9, 0)) < .1:      # its head was in the hillside
+		p = Vector3(o.x, maxf(p.y, o.y), o.z)
+	p.y = maxf(p.y, G.terrain.walk(p.x, p.z, p.y + 1.0))
+	if p.y < o.y + .3 or G.terrain.open(p + Vector3(0, .9, 0)) < .1:
+		return
+	own.global_position = p
+	own.vel = own.vel * Vector3(.6, 0, .6) + Vector3(0, maxf(3.0, own.vel.y * .5), 0)
+	own.air = true
+	own.wall_on = false
+	own.states["leapt"] = G.now + 6      # you knew it was coming
+
+
 func _leave() -> void:
 	if pose_ is Node:
 		pose_.mdl.free()
@@ -320,6 +393,21 @@ func _leave() -> void:
 	pose_ = null
 	if is_instance_valid(n):
 		var p := n.global_position
+		if pal:
+			var q: float = pal.sz * (1.0 if not k in PALS.SNAKES else .8)
+			for i in (4 if q > 3 else 1):
+				G.fx.puffs(p + Vector3(0, q * .45, 0) + G.rv(q * .4) * Vector3(1, .5, 1), clampf(q * .6, 1.0, 5.0), "wind", 10, 1.0, Color.WHITE)
+			if pal.snake:
+				for w in range(6, 48, 6):
+					G.fx.puffs(pal.snake.P[w], q * .6, "wind", 5, .9, Color.WHITE)
+			Sfx.at("pop", p, 5, clampf(1.2 - q * .08, .5, 1.2))
+			pal = null
+			n.queue_free()
+			n = null
+			k = ""
+			own.mdl.position = Vector3.ZERO
+			own.mdl.rotation = Vector3(0, own.mdl.rotation.y, 0)
+			return
 		if k == "dragon":   # it has somewhere to be
 			n.reparent(G.fx)
 			var tw := n.create_tween()
@@ -391,7 +479,7 @@ func _move(dt: float) -> void:
 		want = own.yaw + PI
 	if breath_on():
 		want = own.yaw + PI
-	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0}[k]
+	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
 	var dd := wrapf(want - dy, -PI, PI)
 	var turn := clampf(dd * rate, -2.6, 2.6)
 	dy += turn * dt
@@ -402,6 +490,11 @@ func _move(dt: float) -> void:
 	var arr := 1.0 - _in()
 	n.rotation = Vector3(tilt, dy, bank)
 	n.position = Vector3.ZERO
+	if pal:
+		pal.move(dt, sp, v)
+		n.scale = Vector3.ONE * (.2 + .8 * smoothstep(0, 1, 1.0 - arr))
+		was_air = own.air
+		return
 	match k:
 		"dragon":
 			if arr > 0:   # down out of the sky behind you
@@ -481,6 +574,16 @@ func _sit() -> void:
 		return
 	var M: Node3D = own.mdl
 	var h := height()
+	if pal:
+		var s: Transform3D = pal.seat()
+		var y: float = s.origin.y - (.42 * own.size if pal.sits() else 0.0)
+		M.global_position = Vector3(s.origin.x, lerpf(own.global_position.y, y, 1.0 - smoothstep(0, 1, pal.gone)) if not pal.snake else y, s.origin.z)
+		M.rotation = Vector3(tilt * .5, M.rotation.y if own.cast_t > 0 else dy, bank * .5)
+		M.visible = not pal.snake or pal.gone < .6
+		if k in PALS.SLUGS:      # on her back, whichever way that is
+			var turn := wrapf(M.rotation.y - dy, -PI, PI) if own.cast_t > 0 and pal.up_.y > .8 else 0.0
+			M.rotation = (n.global_basis.orthonormalized() * Basis(Vector3.UP, turn)).get_euler()
+		return
 	if k == "dragon" and settled():
 		M.global_position = pose_.seat() - Vector3(0, .42, 0)
 	else:
@@ -493,9 +596,15 @@ func _sit() -> void:
 
 ## how you hold on. True: the legs are spoken for
 func legs(dt: float) -> bool:
-	if k == "" or height() < .1:
+	if k == "" or height() < .1 or pal and pal.gone > .5 and not pal.snake:
 		return false
 	var q := minf(1, dt * 14)
+	if pal and not pal.sits():      # up there, feet apart, knees loose, arms folded if there is nothing to do with them
+		var w := clampf(own.vel.length() * .02, 0, .35)
+		own.b("hips", .10 + w * .5, .30, 0, q); own.b("chest", .06 + w * .6, -.25, 0, q); own.b("head", -.10 - w, -.05, 0, q)
+		own.b("legL", -.42 - w, 0, .24, q); own.b("legR", .16, 0, -.24, q); own.b("shinL", .62 + w, 0, 0, q); own.b("shinR", .40 + w, 0, 0, q)
+		own.b("armL", -.20 - w, 0, .30 + sin(t * 2.2) * .04, q); own.b("foreL", -.45, 0, 0, q)
+		return true
 	if k == "cloud":   # like a surfer
 		own.b("hips", .12, .55, 0, q); own.b("chest", .10 + clampf(own.vel.length() * .008, 0, .3), -.45, 0, q); own.b("head", -.12, -.10, 0, q)
 		own.b("legL", -.55, 0, .22, q); own.b("legR", .25, 0, -.22, q); own.b("shinL", .75, 0, 0, q); own.b("shinR", .55, 0, 0, q)
@@ -510,6 +619,9 @@ func legs(dt: float) -> bool:
 
 func bite() -> void:
 	if not settled():
+		return
+	if pal:
+		own.kin.do_(PALS.MOVE[k])
 		return
 	match k:
 		"wolf": own.kin.do_("bite")

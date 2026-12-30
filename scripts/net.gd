@@ -3,17 +3,17 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 12
+const VER := 13
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
-const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm"]
+const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
 	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -323,7 +323,7 @@ func _make_pal(id: int, n: String, look) -> void:
 	node.looks = look if look is Dictionary else {}
 	q["node"] = node
 	q["gmag"] = load("res://scripts/magic.gd").new()
-	q["gleg"] = load("res://scripts/vows.gd").new()
+	q["gleg"] = load("res://scripts/scrolls.gd").new()
 	for z in [q.gmag, q.gleg]:
 		z.ghost = true
 		z.actor = node
@@ -392,6 +392,10 @@ func side_of(owner_: int) -> int:
 	return 1 if owner_ in [0, me] or not G.rules.ff else 3
 
 
+func lead_of(id: int):
+	return pals[id].shape if pals.has(id) else G.player
+
+
 func lead(c):
 	return pals[c.own_].shape if pals.has(c.own_) else G.player
 
@@ -431,6 +435,34 @@ func who(i: int):
 		return G.player if i == -me else (pals[-i].shape if pals.has(-i) else null)
 	var c = mobs.get(i)
 	return c if c != null and is_instance_valid(c) and not c.dead else null
+
+
+## who each player is in a fight with: the last one they hit, or that hit them. Their shadows want to know
+var grudges := {}
+var gr_t := 0.0
+
+
+func angered(c, id := 0) -> void:
+	if c == null or not is_instance_valid(c) or c == G.player and id == 0 or c.kind == "clone":
+		return
+	if id == 0 and client:
+		if clock - gr_t > .4:
+			gr_t = clock
+			tell_to(1, "grudge", [name_of(c)])
+		return
+	grudges[id if id != 0 else me] = [c, clock]
+
+
+func _on_grudge(a: Array) -> void:
+	if not client:
+		angered(who(int(a[0])), from)
+
+
+func grudge(id: int):
+	var q = grudges.get(id if id != 0 else me)
+	if q == null or clock - q[1] > 9.0 or not is_instance_valid(q[0]) or q[0].dead:
+		return null
+	return q[0]
 
 
 ## what a friend's replayed spells see
@@ -484,11 +516,13 @@ func bite(c, n: float, el := "", push := Vector3.ZERO, src = null) -> void:
 			c.foe = src.own_
 			c.struck(n, el, push, "", false)
 		else:
+			angered(src)
 			c.damage(n, el, push)
 	elif pet:
 		tell_to(c.n.id, "hit", [n, el, push, "", false, src.own_])
 	else:
 		tell_to(c.n.id, "bite", [n, el, push])
+		angered(src, c.n.id)
 
 
 ## spells are priced for golems. Between wizards everything is squeezed so a duel lasts more than one hit.
@@ -660,6 +694,8 @@ func _on_cast(a: Array) -> void:
 		if a[2].distance_to(G.player.mid()) < 5.0:
 			aim_t = clock
 		q.node.replay(q.spells[a[0]], a[1], a[2], int(a[3]), str(a[4]))
+		if G.rules.ff:
+			G.main.legends.ape(q.node, q.spells[a[0]])
 
 
 func _on_kin(a: Array) -> void:
@@ -946,6 +982,10 @@ func _on_tame(a: Array) -> void:
 
 
 func _on_fade(a: Array) -> void:
+	if int(a[0]) == -1:
+		if not client:
+			G.main.horde.dismiss(from)
+		return
 	var c = who(int(a[0]))
 	if c != null and not client:
 		c.life = .1
@@ -991,16 +1031,37 @@ func _send_mobs() -> void:
 		_send_mobs_to(id, pals[id].node.global_position)
 
 
+const CROWD := 90        # clones in one go, when there are more of them than that
+var turns := {}
+
+
 func _send_mobs_to(id: int, o: Vector3) -> void:
 	var b := StreamPeerBuffer.new()
 	var n := 0
-	for c in G.creatures:
+	var all: Array = G.creatures
+	var turn: int = turns.get(id, 0)
+	var left := CROWD
+	if G.main.horde.all.size() > CROWD:      # so many of somebody that they have to take turns: those who changed what they are doing, and nobody forgotten
+		all = all.filter(func(q): return q.kind != "clone")
+		var H: Array = G.main.horde.all
+		var i := 0
+		while i < H.size() and left > 0:
+			var c = H[(turn + i) % H.size()]
+			i += 1
+			var was: Array = c.told_.get(id, [-9.0, Vector3.INF, Vector3.ZERO, 0.0])
+			if clock - was[0] > 2.2 or c.global_position.distance_squared_to(was[1] + was[2] * minf(clock - was[0], 1.2)) > .05 or c.hp != was[3] or c.st.size() > 0:
+				c.told_[id] = [clock, c.global_position, c.vel, c.hp]
+				all.append(c)
+				left -= 1
+		turns[id] = (turn + i) % H.size()
+	for c in all:
 		if c.kind == "player" or c.dead or c.nid == 0 or c.global_position.distance_squared_to(o) > 24000.0 and not c.boss:
 			continue
 		var bits := 0
-		for i in ST.size():
-			if c.has(ST[i]):
-				bits |= 1 << i
+		if c.st.size() > 0:
+			for i in ST.size():
+				if c.has(ST[i]):
+					bits |= 1 << i
 		b.put_32(c.nid)
 		b.put_float(c.global_position.x); b.put_float(c.global_position.y); b.put_float(c.global_position.z)
 		b.put_half(c.vel.x); b.put_half(c.vel.y); b.put_half(c.vel.z)

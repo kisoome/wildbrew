@@ -26,7 +26,8 @@ const POW := {
 	"splat": ["Splat", "nature", 0, 10, "slam"], "puddle": ["Puddle", "nature", 0, 18, "slam"], "briar": ["Briars", "nature", 0, 14, "slam"], "treewalk": ["Tree Walk", "nature", 0, 14, "raise"],
 	"pounce": ["Pounce", "wind", 0, 7, "point"], "shove": ["Off the Table", "wind", 0, 11, "sweep"], "club": ["Iron Club", "metal", 0, 10, "slam"], "bellow": ["Bellow", "earth", 0, 20, "spread"],
 	"flutter": ["Flutter", "wind", 0, 14, "spread"], "dust": ["Dust", "arcane", 0, 16, "raise"], "mercy": ["Mercy", "light", 0, 16, "raise"], "feathers": ["Feathers", "light", 0, 13, "spread"],
-	"bite": ["Bite", "ice", 0, .9, "point"], "tongue": ["Tongue", "poison", 0, 1.6, "point"], "foxfire": ["Fox Fire", "arcane", 0, 8, "raise"], "notme": ["Not Me", "arcane", 0, 18, "sign"]}
+	"bite": ["Bite", "ice", 0, .9, "point"], "tongue": ["Tongue", "poison", 0, 1.6, "point"], "spark": ["Pocket Fire", "fire", 0, 1.1, "point"], "gush": ["Mouthful", "water", 0, 2.2, "point"], "bash": ["The Cup", "metal", 0, 1.6, "point"], "cross": ["Both Swords", "metal", 0, 1.5, "point"], "blade": ["The Blade", "metal", 0, 2.2, "point"],
+	"snap": ["Fangs", "poison", 0, 1.1, "point"], "acid": ["Acid", "poison", 0, 2.4, "point"], "apart": ["Come Apart", "light", 0, 9.0, "point"], "foxfire": ["Fox Fire", "arcane", 0, 8, "raise"], "notme": ["Not Me", "arcane", 0, 18, "sign"]}
 const KEYS := [["wind2"], ["wolf", "howl"], ["drink", "bat", "lances"], ["ribs", "heap"], ["leaf", "arrow"], ["fire", "beat"], ["tide", "coat"], ["stone", "teeth"], ["splat", "puddle"], ["briar", "treewalk"], ["pounce", "shove"], ["club", "bellow"], ["flutter", "dust"], ["mercy", "feathers"], ["foxfire", "notme"]]
 const WISP := 30.0       # seconds to get back to your bones
 const KNIT := 6.0        # and how long they need before they will hold together
@@ -50,6 +51,7 @@ var quiet := 0.0
 var bits := []
 var adapt := {}          # the golden wheel: what has hurt you, and how often
 var clicks := 0
+var lyc                  # the wolf, while there is one (lycan.gd)
 var click_t := 0.0
 
 
@@ -68,6 +70,11 @@ func is_night() -> bool:
 # ------------------------------------------------------------------ the rules
 func gone() -> bool:   # your own body is not to be seen
 	return own.has_state("wisp") or own.has_state("bat") or own.has_state("heap") or own.has_state("puddle")
+
+
+## halfway to being a wolf: nobody walks while their legs are being changed
+func changing() -> bool:
+	return is_instance_valid(lyc) and lyc.dir > 0 and lyc.t < lyc.FULL
 
 
 func idle_hands() -> bool:   # nothing to cast with
@@ -267,6 +274,9 @@ func heard(a: Array) -> void:   # from a friend's computer
 	match a[0]:
 		"bones": leave(a[1])
 		"thud": own.steed._thud(a[1])
+		"shed":
+			if own.steed.pal:
+				own.steed.pal.spare()
 		"hex": own.hex_hit(Vector2(a[1].x, a[1].y), a[1].z)
 		"click": clicks = int(a[1].x)
 		"warp":   # somebody clapped
@@ -293,6 +303,23 @@ func which(i: int) -> String:
 	if l[i] == "wolf" and own.has_state("wolf"):
 		return "maul"
 	return l[i]
+
+
+## for the row of icons: [what, name, magic, how much is still to go 0..1, seconds, key]. The last ones look after themselves
+func ready() -> Array:
+	var out := []
+	for i in KEYS[race()].size():
+		var id := which(i)
+		var cd: float = .6 if G.rules.cool else float(POW[id][3])
+		var left := maxf(0.0, cds.get(id, 0.0) - own.t)
+		out.append([id, POW[id][0], POW[id][1], clampf(left / maxf(cd, .3), 0, 1), left, ["F", "V", "G"][i]])
+	if race() == 3:
+		var a := maxf(0.0, wisp_cd - own.t)
+		out.append(["wisp", "Get up again", "shadow", clampf(a / 120.0, 0, 1), a, ""])
+	if race() == 10:
+		var a := maxf(0.0, lives - own.t)
+		out.append(["lives", "One of nine", "light", clampf(a / 90.0, 0, 1), a, ""])
+	return out
 
 
 func use(i: int) -> void:
@@ -347,11 +374,20 @@ func _process(dt: float) -> void:
 	if f != own.form:
 		var old: String = own.form
 		own.form = f
-		own.restyle()
+		if f == "wolf":
+			own.restyle()
+			if is_instance_valid(lyc):
+				lyc.free()
+			lyc = load("res://scripts/lycan.gd").new()
+			own.mdl.add_child(lyc)
+			lyc.start(own, self)
+		elif old == "wolf" and is_instance_valid(lyc):
+			own.restyle()
+			lyc.back()
+		else:
+			own.restyle()
 		if f == "wolf" or old == "wolf":
-			G.fx.puffs(own.mid(), 1.0, "shadow", 10, .7, Color("4a3a52"))
-			G.fx.burst(own.mid(), "shadow", 24, 6, .24, .6)
-			Sfx.at("howl" if f == "wolf" else "shadow", own.mid(), 2, 1.0 if f == "wolf" else 1.35)
+			pass
 		elif f == "golden" and own.has_state("golden"):
 			G.fx.dome(own.mid(), 3.0, Color("ffe23a"), .4)
 			G.fx.ring(own.global_position, 5, "light", .5)
@@ -406,6 +442,7 @@ func _mine(dt: float) -> void:
 ## the colours of somebody who has had enough
 const KI := {"golden": [Color("fffbd0"), Color("ffd83a"), Color("ff9a1a")], "gates": [Color("ffe0d0"), Color("ff4a3a"), Color("b80a1a")], "charge": [Color("ffffff"), Color("bfe8ff"), Color("5aa8ff")]}
 var aura_k := ""
+var flow := Vector3.UP       # which way it streams
 
 
 func _glow_up(k: String) -> void:
@@ -418,17 +455,56 @@ func _glow_up(k: String) -> void:
 			aura = Node3D.new()
 			own.add_child(aura)
 			for i in 2:
-				var m: MeshInstance3D = G.fx.mi(G.fx.lathe("aura", func(u): return .62 + .42 * sin(minf(u * 1.5, 1.0) * PI * .5) - .52 * smoothstep(.35, 1.0, u), 1.0, 48, 16), G.shader_mat("ki", {"hot": KI[k][0], "col": KI[k][1], "deep": KI[k][2], "seed": i * .37, "pace": 1.0 + .3 * i, "tongues": 8.0 + i * 3}), Vector3.ZERO, aura)
-				m.scale = Vector3(.98 + .24 * i, 3.1 - .7 * i, .98 + .24 * i)
-				m.position.y = -.12
+				var m: MeshInstance3D = G.fx.mi(G.fx.lathe("flare3", func(u): return (.36 + .26 * sin(minf(u * 3.2, 1.0) * PI * .5)) * pow(1.0 - smoothstep(.22, 1.05, u), .85), 1.0, 112, 60), G.shader_mat("flare", {"hot": KI[k][0], "col": KI[k][1], "deep": KI[k][2], "seed": i * .37, "pace": 1.0 + .25 * i, "tongues": 7.0 + i * 2}), Vector3.ZERO, aura)
+				m.extra_cull_margin = 20
+			for i in (2 if k == "golden" else 0):      # and the one for going somewhere: closed in front, all round you, one tail
+				var m: MeshInstance3D = G.fx.mi(G.fx.lathe("comet", func(_u): return 1.0, 1.0, 64, 48), G.shader_mat("comet", {"hot": KI[k][0], "col": KI[k][1], "deep": KI[k][2], "seed": .2 + i * .41}), Vector3.ZERO, aura)
+				m.extra_cull_margin = 24
+				m.visible = false
 			var l := OmniLight3D.new()
 			l.light_color = KI[k][1]; l.omni_range = 7; l.light_energy = 1.6
-			l.position.y = 1.0
 			aura.add_child(l)
+			flow = Vector3.UP
 	if aura:
 		Sfx.hum("aura%d" % own.get_instance_id(), "aura", -1.0 if k == "charge" else -17.0, 1.0 if k == "charge" else .8, own.mid())
-		aura.scale = Vector3.ONE * own.size * (1.0 + .03 * sin(t * 31.0))
-		aura.position.y = own.steed.height() if own.steed.k != "" else 0.0
+		# standing still it goes up; the faster they go, the more of it is left behind them
+		var v: Vector3 = own.vel
+		var fast := clampf((v.length() - 5.0) / 14.0, 0.0, 1.0) if k == "golden" or k == "gates" else 0.0
+		var to := Vector3.UP.lerp(-v.normalized(), fast) if v.length() > 1 else Vector3.UP
+		if to.length() < .05:
+			to = own.mdl.global_basis.z
+		flow = flow.lerp(to.normalized(), minf(1.0, get_process_delta_time() * 9.0)).normalized()
+		aura.position = Vector3(0, .92 * own.size + (own.steed.height() if own.steed.k != "" else 0.0), 0)
+		aura.global_basis = Basis(Quaternion(Vector3.UP, flow) if flow.y > -.999 else Quaternion(Vector3.RIGHT, PI)).scaled(Vector3.ONE * own.size * (1.0 + .02 * sin(t * 31.0)))
+		var air_ := 0.0
+		if k == "golden" and own.has_state("fly") and own.steed.k == "":
+			air_ = smoothstep(.12, .55, fast)
+			aura.position = aura.position.lerp(own.to_local(own.sk.global_transform * own.sk.get_bone_global_pose(own.bi.hips).origin), air_)      # you are lying down: round the middle of you, wherever that is
+		var cam_: Vector3 = (G.player.cam.global_position - own.mid()).normalized()
+		var clear := 1.0 - .72 * pow(absf(cam_.dot(flow)), 6.0)      # seen from right behind it is mostly in your way
+		for i in 2:
+			var m: MeshInstance3D = aura.get_child(i)
+			var L := lerpf(3.1, 3.6 + minf(9.0, v.length() * .075), fast) * (1.0 - .24 * i)
+			var w := lerpf(1.0, .86, fast) * (.86 + .26 * i)
+			m.scale = Vector3(w, L, w)
+			m.position.y = -1.0 - .08 * i
+			m.material_override.set_shader_parameter("rush", fast)
+			m.material_override.set_shader_parameter("along", pow(absf(cam_.dot(flow)), 5.0))
+			m.material_override.set_shader_parameter("amt", clear * (1.0 if i == 0 else .8) * (1.0 - air_))
+			m.visible = air_ < .99
+		if k == "golden":
+			var behind := pow(absf(cam_.dot(flow)), 4.0)
+			for i in 2:
+				var m: MeshInstance3D = aura.get_child(2 + i)
+				m.visible = air_ > .01
+				if air_ > .01:
+					var a: ShaderMaterial = m.material_override
+					m.position.y = -1.22 - .10 * i      # that far ahead of the head
+					a.set_shader_parameter("len", lerpf(4.2 + minf(5.5, v.length() * .05), 3.6, behind) * (1.0 - .18 * i))
+					a.set_shader_parameter("wide", .66 + .17 * i)
+					a.set_shader_parameter("feet", 2.15)
+					a.set_shader_parameter("along", behind)
+					a.set_shader_parameter("amt", air_ * (1.0 if i == 0 else .55))
 
 
 func _other(_dt: float) -> void:

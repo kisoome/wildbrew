@@ -843,7 +843,96 @@ def shows():
     vary("inflate", 2, inflate, .45, fade=.05)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows"]:
+def tales():
+    """an eye opening, crows, a very large frog, a very large snake, a very large slug, and a desert on the move"""
+    def eye():
+        d = 1.3; t = T(d)
+        x = struck([1560, 2340, 3130, 4270, 5410], [1., .7, .55, .3, .2], [.5, .36, .28, .2, .12], d, .004) * .35
+        x += air(d, 300, 2600, .8, .1) * bump(d, .10, 1.6) * .8 + np.sin(TAU * 58 * t) * np.exp(-t * 3.2) * .9
+        return room(np.tanh(x), 1.8, .35, 5200)
+    save("eye", eye(), .55, .5)
+    def caw(f, d):
+        t = T(d)
+        g = glottal(d, f * (1 + .10 * np.sin(np.pi * t / d)) , [(1100, 260, 1.), (1750, 320, .9), (3100, 500, .4)], .5)
+        return unit(g * (.6 + .4 * np.sign(np.sin(TAU * 74 * t)))) * np.minimum(1, t / .015) * np.minimum(1, (d - t) / .08)
+    def crows():
+        o = Z(2.3)
+        for i in range(9): add(o, caw(rng.uniform(300, 430), rng.uniform(.14, .30)), rng.uniform(0, 1.6), rng.uniform(.25, .8))
+        for i in range(26): add(o, air(.10, 900, 400, .8, .3) * bump(.10, .3, 1.), rng.uniform(0, 1.9), rng.uniform(.3, .8))
+        return room(filt(o, 260, 5200, 2), 1.6, .3, 4200)
+    vary("crows", 2, crows, .55, fade=.3)
+    def croak():
+        d = 1.5; t = T(d)
+        rate = 24 + 16 * t / d
+        ph = np.cumsum(rate) / R
+        x = np.sin(TAU * 78 * t) + .7 * np.sin(TAU * 131 * t) + .5 * np.sin(TAU * 203 * t) + noise(d, 90, 700) * .8
+        x = x * np.exp(-((ph % 1.) * 5.5)) * bump(d, .35, .7)
+        return room(np.tanh(x * 1.4), 1.8, .28, 1900)
+    vary("croak", 2, croak, .8, fade=.2)
+    def hiss():
+        d = 1.7; t = T(d)
+        x = noise(d, 2600, 9500) * bump(d, .22, .8) * (.75 + .25 * np.sin(TAU * 31 * t)) + noise(d, 120, 420) * bump(d, .3, 1.) * .35
+        return room(x, 1.2, .2, 9000)
+    vary("hiss", 2, hiss, .5, fade=.2)
+    def squelch():
+        d = .9; t = T(d)
+        x = bubbles(d, 26, 110, 420) * 1.2 + air(d, 180, 620, .8, .4) * bump(d, .18, 1.2) * 1.3
+        return room(np.tanh(x), 1.0, .2, 2200)
+    vary("squelch", 3, squelch, .6, fade=.1)
+    def sand():
+        d = 3.4
+        x = noise(d, 700, 5200) * drift(d, 5, .55, 1.) + noise(d, 90, 320) * drift(d, 3, .5, 1.) * 1.5 + air(d, 380, 520, .6, .4) * .6
+        return looped(x, 3.0)
+    save("sand", sand(), .45, 0., loop=True)
+
+
+def bolts():
+    """lightning in the hand, and sand that comes up and lies down again"""
+    def arc(d, rate, dec, lo=1300, hi=11000):      # the ragged buzz of a spark that keeps jumping the same gap
+        o = Z(d)
+        at = 0.
+        while at < d - .02:
+            k = rng.uniform(.0015, .006)
+            add(o, unit(noise(k + .004, lo * rng.uniform(.6, 1.5), hi * rng.uniform(.5, 1.), 2)) * np.exp(-T(k + .004) / k * 2), at, np.exp(-at / dec) * rng.lognormal(-.2, .55))
+            at += rng.exponential(1 / rate) * (1 + 1.5 * at / d)
+        return o
+    def snap(v=1.):      # the first instant of it, and the air falling back in
+        x = noise(.09, 900, 14000, 2) * np.exp(-T(.09) * 95) * 2.6
+        x[:60] += rng.normal(size=60) * 5 * np.linspace(1, 0, 60)
+        return np.tanh(x * 1.3) * v
+    def zap():           # cutting the air
+        d = .95
+        t = T(d)
+        x = arc(d, 210, .17) * 1.5 + add(Z(d), snap(.8), .012)
+        x += air(d, 900, 5200, .5, .2) * bump(d, .06, 1.6) * .8 * np.exp(-t * 4)
+        for i in range(4): add(x, snap(rng.uniform(.25, .5)), rng.uniform(.05, .32))
+        return room(np.tanh(x) * np.minimum(1, t / .002), 1.1, .16, 7000)
+    vary("zap", 3, zap, .62, fade=.35)
+    def zaphit():        # and finding somebody
+        d = 1.7
+        t = T(d)
+        x = add(Z(d), snap(1.6), .0) + add(Z(d), snap(1.1), .028) + add(Z(d), snap(.8), .071)
+        x += arc(d, 260, .30, 900) * 1.5 * (.6 + .4 * np.sign(np.sin(TAU * 58 * t + 3 * np.sin(TAU * 7 * t))))
+        x += np.sin(TAU * np.cumsum(52 + 120 * np.exp(-t * 26)) / R) * np.exp(-t * 7) * 2.2
+        x += noise(d, 60, 420) * np.exp(-t * 4.2) * drift(d, 16, .2, 1.2) * 2.4
+        for i in range(7): add(x, snap(rng.uniform(.2, .7)), .1 + rng.random() ** 1.6 * .8)
+        return room(np.tanh(x * .9), 2., .22, 6500)
+    vary("zaphit", 3, zaphit, .8, fade=.6)
+    def ignite():        # the hand fills up with it
+        d = 1.5
+        t = T(d)
+        x = crackle(d, 260, 1800, 9000, when=lambda: rng.random() ** .8) * 1.2 + arc(d, 120, 9.) * .6 + noise(d, 90, 260) * 1.4
+        return room(x * bump(d, .42, 1.5), 1., .15, 7000)
+    save("ignite", ignite(), .5, .4)
+    def sandrush():
+        d = 2.6
+        x = noise(d, 420, 3000, 2) * drift(d, 6, .6, 1.) + noise(d, 80, 300) * drift(d, 4, .5, 1.) * 1.5 + air(d, 300, 520, .6, .4) * .7
+        t = T(d)
+        return filt(x * np.sin(np.pi * np.minimum(1, t / d) ** .62) ** 1.6, None, 4200, 2)
+    vary("sandrush", 2, sandrush, .38, fade=.5)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

@@ -4,6 +4,7 @@ var playing := false
 var auto_in := Vector2.ZERO
 var hot = null
 var photo := false
+var horde              # everybody's shadows
 var clash              # what happens when two great beams meet
 var legends: Node3D
 var slow := 1.0
@@ -82,7 +83,7 @@ func _build() -> void:
 	G.terrain.setup()
 	_lap("terrain")
 	G.magic = _node("magic", "Magic")
-	legends = _node("vows", "Legends")
+	legends = _node("scrolls", "Legends")
 	G.magic.mag = G.magic
 	G.magic.legs = legends
 	legends.mag = G.magic
@@ -96,6 +97,7 @@ func _build() -> void:
 	base_paint = G.terrain.paint0.duplicate()
 	sky = _node("sky", "Weather")
 	sky.setup()
+	horde = _node("horde", "Horde")
 	clash = _node("clash", "Clash")
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
@@ -353,6 +355,8 @@ func _far() -> void:
 func to_title() -> void:
 	G.net.stop()
 	playing = false
+	G.player.drop_all()
+	Sfx.hush(true)
 	photo = true
 	slow = 1.0
 	start_time()
@@ -432,6 +436,7 @@ func clear_mobs() -> void:
 			c.queue_free()
 			G.creatures.erase(c)
 	guards_up.clear()
+	horde.gone()
 	G.ui.boss_c = null
 
 
@@ -934,6 +939,10 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and o == "sandbox" and get_viewport().gui_get_focus_owner() is LineEdit and e.physical_keycode != KEY_ESCAPE:   # looking for a spell by name
 		return
+	if e is InputEventMouseButton and e.pressed and o != "":      # a click anywhere else, and you are done writing
+		var w := get_viewport().gui_get_focus_owner()
+		if w is LineEdit and not w.get_global_rect().has_point(w.get_global_mouse_position()):
+			w.release_focus()
 	if e is InputEventMouseMotion and o == "" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		G.player.look(e)
 	elif e is InputEventMouseButton and e.pressed and o == "" and not G.player.dead:
@@ -943,7 +952,10 @@ func _input(e: InputEvent) -> void:
 					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 				else:
 					G.player.try_cast(true)
-			MOUSE_BUTTON_RIGHT: G.player.melee()
+			MOUSE_BUTTON_RIGHT:
+				var s_ = G.bar[G.player.sel]
+				if s_ == null or s_.leg != "manyme" or not horde.dismiss(G.net.me):
+					G.player.melee()
 			MOUSE_BUTTON_WHEEL_UP: _sel(posmod(G.player.sel - 1, 8))
 			MOUSE_BUTTON_WHEEL_DOWN: _sel(posmod(G.player.sel + 1, 8))
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -964,6 +976,8 @@ func _input(e: InputEvent) -> void:
 			G.ui.toggle("map")
 		elif k == KEY_X and G.sandbox and o in ["", "sandbox"]:
 			G.ui.toggle("sandbox")
+		elif k == KEY_SPACE and o != "" and G.ui.walks() and not G.player.dead:
+			G.player.jump()
 		elif o != "" or G.player.dead:
 			return
 		elif k >= KEY_1 and k <= KEY_8:
@@ -972,7 +986,8 @@ func _input(e: InputEvent) -> void:
 			match k:
 				KEY_SPACE: G.player.jump()
 				KEY_Q: G.player.drink()
-				KEY_R:
+				KEY_R: G.player.unmake()
+				KEY_Z:
 					if G.potions.size() > 0:
 						G.player.psel = posmod(G.player.psel + 1, G.potions.size())
 						G.ui.toast(G.potions[G.player.psel].spell.name, Color("ffe07a"))
@@ -1061,7 +1076,7 @@ func _process(dt: float) -> void:
 		goal = 1.0
 	if G.fx.hitstop > 0 and not G.net.live:
 		goal = minf(goal, .06)
-	var paused: bool = playing and G.ui.open in ["pause", "book", "cauldron", "shop", "map", "style", "stall", "ending", "duel"] and not G.test and not G.net.live
+	var paused: bool = playing and G.ui.open in ["pause", "shop", "style", "stall", "ending", "duel"] and not G.test and not G.net.live
 	G.ts = 0.0001 if paused else goal
 	var d := dt * G.ts
 	G.now += d

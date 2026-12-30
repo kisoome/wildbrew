@@ -146,10 +146,6 @@ func swing() -> void:
 	if has_state("titan"):
 		G.fx.boom(mid() + f * 2.0, 3.2, "earth")
 		return
-	var m: MeshInstance3D = G.fx.mi(G.fx.crescent(), G.fx.swirl_mat(G.fx.pal("light"), {"cut": .25, "fade_a": .2, "fade_b": .2}), mid() + f * .5)
-	m.rotation = Vector3(.2, yaw, .5)
-	m.scale = Vector3.ONE * 1.5
-	G.fx.free_later(m, .12)
 
 
 func sip(s: Dictionary) -> void:
@@ -221,7 +217,7 @@ func _physics_process(dt: float) -> void:
 	t += dt; age += dt
 	if G.main.stopped() and not G.main.stop_held and G.rules.ff:
 		return
-	ghost_t -= dt; cast_t -= dt; melee_t -= dt; land_t -= dt
+	ghost_t -= dt; cast_t -= dt; melee_t -= dt; land_t -= dt; whirl_t -= dt
 	plate.position.y = 2.25 * size + .1
 	bar.global_position = global_position + Vector3(0, 2.02 * size + .1, 0)
 	visible = not hidden() or dead      # you, your animal, your glow and your name: none of it is there for anybody else

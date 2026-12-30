@@ -13,6 +13,7 @@ var xpb: ProgressBar
 var shb: Label
 var lvl: Label
 var gold_l: Label
+var kin_i := []     # the race's own row: [box, icon, key]
 var bar_i := []
 var pot_l: Label
 var pot_i: Control
@@ -171,6 +172,20 @@ func _hud() -> void:
 	hud.add_child(place(rv, 1, 0, Vector2(-26, 20), Control.GROW_DIRECTION_BEGIN))
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 7)
+	for i in 4:      # what you were born with, smaller, before the spells
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_END
+		vb.add_theme_constant_override("separation", -4)
+		var ic := ICON.new(null, 46)
+		vb.add_child(ic)
+		var kl := ol(lab("", 14, Color("cfe6ff")), 6)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(kl)
+		bh.add_child(vb)
+		kin_i.append([vb, ic, kl])
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(12, 0)
+	bh.add_child(gap)
 	for i in 8:
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", -4)
@@ -346,6 +361,26 @@ func _process(dt: float) -> void:
 		if ic.s != s or ic.sel != (i == p.sel) or absf(ic.cool - cl) > .01:
 			ic.s = s; ic.sel = i == p.sel; ic.cool = cl
 			ic.queue_redraw()
+	var kr: Array = p.kin.ready() if p.kin and p.kin.own else []
+	for i in 4:
+		var kk: Array = kin_i[i]
+		kk[0].visible = i < kr.size()
+		if i >= kr.size():
+			continue
+		var q: Array = kr[i]
+		var ic = kk[1]
+		if ic.s == null or ic.s.born != q[0]:
+			ic.s = {"born": q[0], "el": q[2], "el2": "", "rar": 0, "form": ""}
+			kk[2].text = q[5] if q[5] != "" else " "
+			ic.queue_redraw()
+		var nm := "" if q[4] <= 0.0 else str(ceili(q[4]))
+		if ic.num != nm or absf(ic.cool - q[3]) > .01:
+			if ic.num != "" and nm == "" and q[3] <= 0.0 and G.rules.cool == false:
+				ic.pivot_offset = ic.size * .5
+				ic.scale = Vector2.ONE * 1.22
+				ic.create_tween().tween_property(ic, "scale", Vector2.ONE, .25)
+			ic.num = nm; ic.cool = q[3]
+			ic.queue_redraw()
 	var cs = G.bar[p.sel]
 	name_l.text = cs.name if cs != null else ""
 	name_l.add_theme_color_override("font_color", D.RCOL[cs.rar] if cs != null else Color.WHITE)
@@ -400,6 +435,9 @@ func show_panel(n: String) -> void:
 	if panel:
 		panel.queue_free()
 	hide_tip()
+	var had := get_viewport().gui_get_focus_owner()
+	if had:
+		had.release_focus()
 	open = n
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	panel = Control.new()
@@ -667,7 +705,7 @@ func _card(cv: VBoxContainer, s: Dictionary) -> void:
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(d)
 	if s.pot:
-		cv.add_child(lab("Press Q to drink. R to switch potions.", 15, Color("a0e8ff")))
+		cv.add_child(lab("Press Q to drink. Z to switch potions.", 15, Color("a0e8ff")))
 		return
 	cv.add_child(lab("%d mana   %.1fs recharge" % [int(s.mana), s.cd], 15, Color("a0e8ff")))
 	cv.add_child(_equip(s))
@@ -705,11 +743,93 @@ func brew() -> void:
 	show_panel("cauldron")
 
 
+# ------------------------------------------------------------ favorites
+## the pages you can keep walking behind, as long as nobody is writing in them
+func walks() -> bool:
+	if get("typing"):
+		return false
+	if open == "":
+		return true
+	if not open in ["cauldron", "book", "map", "sandbox"]:
+		return false
+	var w := get_viewport().gui_get_focus_owner()
+	return not (w is LineEdit or w is TextEdit)
+
+
+## right mouse on it: one of the good ones. s: a spell or a potion
+func _can_fave(c: Control, s: Dictionary) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			var on := G.fave(s)
+			Sfx.ui("pickup_rare" if on else "click", -8)
+			toast(("%s is a favorite now" if on else "%s is no longer a favorite") % s.name, Color("ffe07a") if on else Color("b8a8d8"))
+			c.accept_event()
+			show_panel.call_deferred(open))
+	c.tooltip_text = ""
+
+
+func _star(on: bool, px := 18.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(px, px)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if on:
+		c.draw.connect(func():
+			var l := PackedVector2Array()
+			for i in 10:
+				l.append(Vector2(px, px) * .5 + Vector2.from_angle(-PI / 2 + i * PI / 5) * px * (.5 if i % 2 == 0 else .22))
+			c.draw_colored_polygon(l, Color("ffd23a"))
+			l.append(l[0])
+			c.draw_polyline(l, Color("8a4a10"), 1.5, true))
+	return c
+
+
+func _spell_row(s: Dictionary) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", box(Color(.17, .11, .28), Color("ffd23a") if G.is_fave(s) else D.RCOL[s.rar].darkened(.3), 2, 12, 8))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic: Control = ICON.new(s, 54)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var vv := VBoxContainer.new()
+	vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vv.add_child(lab(s.name, 19, D.RCOL[s.rar], true))
+	var d := lab(s.desc, 14, Color("d0c4e8"))
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vv.add_child(d)
+	h.add_child(vv)
+	h.add_child(_star(G.is_fave(s)))
+	if s.pot:
+		var n := 0
+		var at_ := -1
+		for i in G.potions.size():
+			if G.potions[i].spell.id == s.id:
+				n = G.potions[i].n
+				at_ = i
+		h.add_child(lab("x%d" % n, 18, Color("ffe9b0")))
+		var b := btn("In hand (Q)" if at_ >= 0 and at_ == G.player.psel else "Take in hand", func():
+			G.player.psel = at_
+			show_panel(open), 16)
+		b.disabled = at_ < 0
+		h.add_child(b)
+	else:
+		h.add_child(_equip(s))
+	pc.add_child(h)
+	_can_fave(pc, s)
+	return pc
+
+
 # ------------------------------------------------------------ book
+var book_at := {}
+
+
 func _book() -> void:
 	var v := frame("The Book of Wild Brewing", Vector2(1120, 660))
 	var th := HBoxContainer.new()
-	for t in ["Spells", "Legends", "Herbarium", "Talents", "How to play"]:
+	for t in ["Spells", "Potions", "Legends", "Herbarium", "Talents", "How to play"]:
 		var b := btn(t + ("  (%d)" % G.points if t == "Talents" and G.points > 0 else ""), func(): book_tab = t; show_panel("book"))
 		b.toggle_mode = true
 		b.button_pressed = book_tab == t
@@ -724,24 +844,36 @@ func _book() -> void:
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.add_theme_constant_override("separation", 8)
 	sc.add_child(c)
+	var tab: String = book_tab
+	(func():
+		if is_instance_valid(sc):
+			sc.scroll_vertical = book_at.get(tab, 0)).call_deferred()
+	sc.get_v_scroll_bar().value_changed.connect(func(x: float): book_at[tab] = int(x))
 	match book_tab:
 		"Spells":
-			for s in G.book.slice(0, 120):
-				var pc := PanelContainer.new()
-				pc.add_theme_stylebox_override("panel", box(Color(.17, .11, .28), D.RCOL[s.rar].darkened(.3), 2, 12, 8))
-				var h := HBoxContainer.new()
-				h.add_theme_constant_override("separation", 12)
-				h.add_child(ICON.new(s, 54))
-				var vv := VBoxContainer.new()
-				vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				vv.add_child(lab(s.name, 19, D.RCOL[s.rar], true))
-				var d := lab(s.desc, 14, Color("d0c4e8"))
-				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				vv.add_child(d)
-				h.add_child(vv)
-				h.add_child(_equip(s))
-				pc.add_child(h)
-				c.add_child(pc)
+			c.add_child(lab("Right mouse on a spell makes it a favorite.", 14, Color("b8a8d8")))
+			var l_: Array = G.book.slice(0, 120)
+			var fav: Array = G.book.filter(func(q): return G.is_fave(q))
+			if fav.size() > 0:
+				c.add_child(lab("Favorites", 20, Color("ffd23a"), true))
+				for s in fav:
+					c.add_child(_spell_row(s))
+				c.add_child(lab("Everything else", 20, Color("b8a8d8"), true))
+			for s in l_:
+				if not G.is_fave(s):
+					c.add_child(_spell_row(s))
+		"Potions":
+			c.add_child(lab("Right mouse on a potion makes it a favorite. Q drinks the one in hand, Z takes the next one." if G.potions.size() > 0 else "Nothing bottled yet. Switch the cauldron to Potion mode (C).", 14, Color("b8a8d8")))
+			var fav: Array = G.faves(true)
+			if fav.size() > 0:
+				c.add_child(lab("Favorites", 20, Color("ffd23a"), true))
+				for s in fav:
+					c.add_child(_spell_row(s))
+			var rest: Array = G.potions.filter(func(q): return not G.is_fave(q.spell))
+			if rest.size() > 0 and fav.size() > 0:
+				c.add_child(lab("Everything else", 20, Color("b8a8d8"), true))
+			for q in rest:
+				c.add_child(_spell_row(q.spell))
 		"Legends":
 			var g := GridContainer.new()
 			g.columns = 3
@@ -750,6 +882,7 @@ func _book() -> void:
 			var ids := legends_by_name()
 			if not (G.sandbox or G.duel.on):
 				ids = ids.filter(func(i): return G.found.has("L" + i)) + ids.filter(func(i): return G.hints.has(i) and not G.found.has("L" + i)) + ids.filter(func(i): return not G.hints.has(i) and not G.found.has("L" + i))
+			ids = ids.filter(func(i): return G.is_fave(D.leg_spell(i))) + ids.filter(func(i): return not G.is_fave(D.leg_spell(i)))
 			for id in ids:
 				var L: Array = D.LEG[id]
 				var got: bool = G.found.has("L" + id) or G.sandbox or G.duel.on
@@ -769,6 +902,17 @@ func _book() -> void:
 				vv.add_child(d)
 				pc.add_child(vv)
 				g.add_child(pc)
+				if got or hn:
+					var sp_: Dictionary = D.leg_spell(id)
+					for q in vv.get_children():
+						q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					_can_fave(pc, sp_)
+					if G.is_fave(sp_):
+						var st := _star(true, 20)
+						st.size_flags_horizontal = Control.SIZE_SHRINK_END
+						st.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+						pc.add_child(st)
 		"Herbarium":
 			var g := GridContainer.new()
 			g.columns = 2
@@ -803,7 +947,7 @@ func _book() -> void:
 				c.add_child(h)
 			c.add_child(lab("\nFoes defeated %d     Brews %d     Herbs gathered %d     Biggest hit %d     Hearts cleansed %d / 4" % [G.tally.kills, G.tally.crafted, G.tally.picked, G.tally.best, G.hearts.size()], 16, Color("b8a8d8")))
 		_:
-			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nWhat your kind can do  F, V and G (choose your kind in the Wardrobe, on the title screen)     Get off whatever you ride  E\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  R     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
+			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nWhat your kind can do  F, V and G (choose your kind in the Wardrobe, on the title screen)     Get off whatever you ride  E\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  Z     Unmake the Hour  R, once you know it     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M (you can keep walking while you read)     Favorites  right mouse on a spell or a potion     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nTwo beams that meet head-on push against each other: left, right, left, right on the mouse, as fast as you can. Copies of yourself and very large moons cost mana for as long as you keep at them. A pact with toads, snakes or slugs depends on how long your hand stays on the ground: the longer, the bigger. Whatever comes has its own moves on the right mouse button.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.add_child(l)
 
@@ -1001,6 +1145,8 @@ func _sandbox() -> void:
 		vv.add_child(d)
 		h.add_child(vv)
 		v.add_child(h)
+		var on: bool = G.is_fave(cur)
+		v.add_child(btn("No longer a favorite" if on else "Make it a favorite", func(): G.fave(cur); show_panel("sandbox"), 14))
 	if cur.size() > 0 and cur.leg == "":
 		sb.el = cur.el; sb.el2 = cur.el2; sb.form = cur.form; sb.tw = cur.tw[0]; sb.tw2 = cur.tw[1] if cur.tw.size() > 1 else ""
 	v.add_child(lab("Goes straight onto key %d. Close this (X) and cast. N rolls a random one while playing, [ and ] step through all of them." % (G.player.sel + 1), 13, Color("b8a8d8")))
@@ -1050,7 +1196,7 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 		b.toggle_mode = true
 		b.button_pressed = sb.by == q[0]
 		h.add_child(b)
-	var told := lab(cur.desc if cur.size() > 0 else "Point at a spell to read about it.", 13, Color("d0c4e8"))
+	var told := lab(cur.desc if cur.size() > 0 else "Point at a spell to read about it. Right mouse makes it a favorite.", 13, Color("d0c4e8"))
 	told.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	told.custom_minimum_size = Vector2(610, 56)
 	var name_ := lab("On key %d:  %s" % [G.player.sel + 1, cur.name if cur.size() > 0 else "nothing yet"], 17, Color("ffcf6a"), true)
@@ -1073,12 +1219,18 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 		ids.sort_custom(func(a, b): return S.find(D.saga(a)) < S.find(D.saga(b)) or D.saga(a) == D.saga(b) and D.LEG[a][0].naturalnocasecmp_to(D.LEG[b][0]) < 0)
 	var heads := []      # [heading, its grid, [[button, what it is called]]]
 	var last := ""
-	for id in ids:
-		var L: Array = D.LEG[id]
-		var k: String = L[0].left(1).to_upper() if sb.by == "name" else D.saga(id) if sb.by == "saga" else D.EL[L[4]].n
+	var fv: Array = ids.filter(func(i): return G.is_fave(D.leg_spell(i)))
+	var mix: Array = G.faves(false).filter(func(q): return q.leg == "") + G.faves(true)
+	ids = fv.map(func(i): return "*" + i) + mix + ids      # the good ones come first, and stay where they were as well
+	for id_ in ids:
+		var mine: Dictionary = id_ if id_ is Dictionary else {}
+		var id: String = "" if mine.size() > 0 else str(id_).trim_prefix("*")
+		var top: bool = mine.size() > 0 or str(id_).begins_with("*")
+		var L: Array = D.LEG[id] if id != "" else [mine.name, "", 0, 0, mine.el, mine.desc, ""]
+		var k: String = "Favorites" if top else L[0].left(1).to_upper() if sb.by == "name" else D.saga(id) if sb.by == "saga" else D.EL[L[4]].n
 		if k != last:
 			last = k
-			var hd := lab(k, 20, Color("ffb13a") if sb.by != "el" else D.EL[L[4]].mid.lightened(.25), true)
+			var hd := lab(k, 20, Color("ffd23a") if top else Color("ffb13a") if sb.by != "el" else D.EL[L[4]].mid.lightened(.25), true)
 			l.add_child(hd)
 			var g := GridContainer.new()
 			g.columns = 2
@@ -1086,7 +1238,12 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 			l.add_child(g)
 			heads.append([hd, g, []])
 		var b := btn("            " + L[0], func():
-			G.bar[G.player.sel] = D.leg_spell(id)
+			if mine.size() > 0 and mine.pot:
+				G.potions = [{"spell": mine, "n": 99}]
+				G.player.psel = 0
+				toast("%s: Q to drink" % mine.name, Color("a0e8ff"))
+			else:
+				G.bar[G.player.sel] = mine if mine.size() > 0 else D.leg_spell(id)
 			G.player.cds.clear()
 			sb.pot = false
 			sb.find = f.text
@@ -1095,15 +1252,21 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
 		b.toggle_mode = true
-		b.button_pressed = cur.get("leg", "") == id
+		b.button_pressed = id != "" and cur.get("leg", "") == id
 		b.add_theme_color_override("font_color", Color("ffe6b8"))
 		b.mouse_entered.connect(func(): told.text = L[5])
-		var ic: Control = ICON.new(D.leg_spell(id), 32)
+		var it: Dictionary = mine if mine.size() > 0 else D.leg_spell(id)
+		_can_fave(b, it)
+		if G.is_fave(it):
+			var st := _star(true, 16)
+			b.add_child(st)
+			st.position = Vector2(272, 11)
+		var ic: Control = ICON.new(it, 32)
 		ic.position = Vector2(8, 3)
 		b.add_child(ic)
 		ic.size = Vector2(32, 32)
 		heads[-1][1].add_child(b)
-		heads[-1][2].append([b, (L[0] + " " + L[5] + " " + D.EL[L[4]].n + " " + D.saga(id)).to_lower()])
+		heads[-1][2].append([b, (L[0] + " " + L[5] + " " + D.EL[L[4]].n + " " + (D.saga(id) if id != "" else "")).to_lower()])
 	var sift := func(t: String):
 		var w := t.strip_edges().to_lower()
 		for q in heads:

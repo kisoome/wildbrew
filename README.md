@@ -15,14 +15,17 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | WASD, mouse | Move, look |
 | Space / Shift | Jump / sprint |
 | Left mouse | Cast (hold for beams, bending and the biggest spells, then let go) |
-| Left mouse, fast | Push back, when your beam and somebody else's meet head-on |
+| Left, right, left, right | Push back, when your beam and somebody else's meet head-on |
 | Right mouse | Staff swing, restores mana |
+| Right mouse with Me, Myself and Everyone picked | Send all your copies away |
 | 1 to 8, wheel | Pick a spell |
-| Q / R | Drink potion / next potion |
+| Q / Z | Drink potion / next potion |
+| R | Unmake the Hour, once you know it (always in the sandbox) |
 | E | Pick, catch, talk, trade, open, get off your mount |
 | F, V, G | What your kind can do |
 | C | Cauldron |
-| Tab or B | Spell book |
+| Tab or B | Spell book. You can keep walking while it is open |
+| Right mouse in a menu | Make a spell or potion a favorite |
 | M or J | Map and journal (click a place you have found to travel there) |
 | Enter | Chat with whoever is here (Enter sends, Esc cancels) |
 | T | Hold for the scoreboard, when others are here |
@@ -52,11 +55,11 @@ Four traders move around the land and show up as green marks on the compass when
 
 ### Who you are
 
-The Wardrobe, on the title screen, makes your character: hair, eyes, mouths, face marks, masks, hats, tops, trousers, belts, shoes, gloves, capes, wings, tails, wands (or bare hands), colours and build. Every part has its own little picture. Keep up to eight outfits. Once a game has started you stay who you are until you are back at the title screen.
+The Wardrobe, on the title screen, makes your character: hair, eyes, mouths, face marks, masks, hats, tops, trousers, belts, shoes, gloves, capes, wings, tails, wands (or bare hands), colours and build. You can also be a drum. Every part has its own little picture. Keep up to eight outfits. Once a game has started you stay who you are until you are back at the title screen.
 
 You also choose what kind of person you are. Each kind looks different and has its own gifts, with one to three powers on F, V and G.
 
-- **Werewolves** turn at night, whether they like it or not.
+- **Werewolves** turn at night, whether they like it or not, and it takes a moment. The wolf runs on all fours.
 - **Vampires** drink from others, turn into a bat, throw lances of blood, and do not mend in sunlight.
 - **Skeletons** leave their bones behind when beaten and go on as a wisp. A wisp is weak and cannot cast, but if it gets back to the bones, which are marked on screen, it stands up again.
 - **Everyone else:** humans, elves, dragonborn, merfolk, stonekin, slimes, dryads, catfolk, oni, fairies, celestials and fox spirits. The Wardrobe says what each can do.
@@ -67,7 +70,13 @@ Pause has separate volumes for sounds, music and nature.
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 117 legendary spells, in any order. Four of them call something to ride: a dragon, a wolf, a toad or a cloud.
+Some trios make one of 138 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug.
+
+The last three depend on how long you keep your hand on the ground. Tap, and something small and embarrassed turns up; hold, and it goes all the way to something the size of a hill. Each has its own moves on the right mouse button, and big ones keep eating mana.
+
+Mana also drains while you hold a copy sign, a growing moon or a shell of sand. Copies fight beside you with whatever is in their hands, and will help with a spell that takes more than two.
+
+Weapons go back where they belong when you have not needed them.
 
 ## Sandbox
 

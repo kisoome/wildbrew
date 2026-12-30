@@ -634,7 +634,7 @@ func comic(p: Vector3, l: Array) -> void:
 
 
 ## repaint the world inside a sphere. r < 0 takes it away again
-func place(c: Vector3, r: float, amt := 1.0) -> void:
+func place(c: Vector3, r: float, amt := 1.0, moon := Vector3.ZERO) -> void:
 	if zone == null:
 		var q := QuadMesh.new()
 		q.size = Vector2(2, 2)
@@ -651,6 +651,8 @@ func place(c: Vector3, r: float, amt := 1.0) -> void:
 		m.set_shader_parameter("amt", amt)
 		m.set_shader_parameter("t", fmod(G.now, 600.0))
 		m.set_shader_parameter("me", G.player.global_position)
+		m.set_shader_parameter("moonlit", 0.0 if moon == Vector3.ZERO else 1.0)
+		m.set_shader_parameter("moon_d", moon if moon != Vector3.ZERO else Vector3.UP)
 
 
 func _comic(dt: float) -> void:
@@ -772,3 +774,46 @@ func _process(dt: float) -> void:
 		hitstop -= dt
 	for g in get_tree().get_nodes_in_group("ps"):
 		g.speed_scale = maxf(G.ts, .02)
+
+
+## your own eyes, opening. It stays (a red rim round the picture) until told otherwise
+var gaze: ColorRect
+var gaze_on := false
+
+func open_eye(kind := 0.0) -> void:
+	if gaze == null:
+		var l := CanvasLayer.new()
+		l.layer = 6
+		add_child(l)
+		gaze = ColorRect.new()
+		gaze.set_anchors_preset(Control.PRESET_FULL_RECT)
+		gaze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gaze.material = G.shader_mat("gaze", {})
+		l.add_child(gaze)
+	var m: ShaderMaterial = gaze.material
+	var id := Time.get_ticks_msec()
+	gaze.set_meta("id", id)
+	gaze.visible = true
+	gaze_on = true
+	m.set_shader_parameter("kind", kind)
+	m.set_shader_parameter("amt", 1.0)
+	var t := 0.0
+	var e := 0.0
+	while gaze.get_meta("id") == id and (t < 1.15 or gaze_on or e > .01):
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		var v := gaze.get_viewport_rect().size
+		m.set_shader_parameter("asp", v.x / maxf(1.0, v.y))
+		m.set_shader_parameter("strip", smoothstep(0.0, .12, t))
+		m.set_shader_parameter("open", smoothstep(.10, .30, t))
+		m.set_shader_parameter("turn", -5.5 * (1.0 - smoothstep(.14, .72, t)) - maxf(0.0, t - .72) * 1.5)
+		m.set_shader_parameter("deep", smoothstep(.72, 1.12, t))
+		e = move_toward(e, 1.0 if gaze_on and t > .8 else 0.0, dt * 4.0)
+		m.set_shader_parameter("edge", e)
+	if gaze.get_meta("id") == id:
+		gaze.visible = false
+
+
+func shut_eye() -> void:
+	gaze_on = false

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_back, depth_draw_never;
+render_mode unshaded, shadows_disabled, cull_back, depth_draw_never, blend_premul_alpha;
 uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform float strength = 1.0;
 uniform vec4 col : source_color = vec4(.6, .3, 1., 1.);
@@ -14,11 +14,15 @@ void fragment() {
 		float hole = smoothstep(.62, .66, f);
 		float ring = smoothstep(.50, .60, f) * (1. - smoothstep(.62, .66, f));
 		ALBEDO = c * (1. - hole) + (col.rgb * 2.5 + .6) * ring;
+		ALPHA = 1.;
 	} else {
 		float rim = pow(1. - f, 2.5);
 		vec2 uv = SCREEN_UV + NORMAL.xy * vec2(1., -1.) * .05 * strength * rim * 2.;
 		vec3 c = textureLod(screen, uv, 0.).rgb;
 		float hl = smoothstep(.93, .95, dot(NORMAL, normalize(vec3(-.5, .6, .6)))) * step(1.5, mode);
-		ALBEDO = c + col.rgb * (smoothstep(.55, .65, rim) * .9 + rim * .35) * strength + hl;
+		// only the edge bends light. The middle is left alone: the picture it bends has no beams or sparks in it, and they went out in there
+		float k = smoothstep(.18, .55, rim) * clamp(strength, 0., 1.);
+		ALBEDO = c * k + col.rgb * (smoothstep(.55, .65, rim) * .9 + rim * .35) * strength + hl;
+		ALPHA = k;
 	}
 }

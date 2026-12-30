@@ -62,6 +62,31 @@ func _ready() -> void:
 				bed_goal[m] = 0.0
 
 
+## these go round and round: they have no beginning and no end of their own. Played just once they are given one
+const ROUND := ["sand", "birds", "charge", "swirl", "beam", "aura", "disc", "screech", "fire_loop", "falls"]
+var once := []           # [player, how loud, what, how long]
+
+
+func _swell(p: Node, n: String, v: float) -> void:
+	for i in range(once.size() - 1, -1, -1):
+		if once[i][0] == p:
+			once.remove_at(i)
+	if n in ROUND:
+		once.append([p, v, p.stream, p.stream.get_length()])
+		p.volume_db = -50.0
+
+
+func _onces() -> void:
+	for i in range(once.size() - 1, -1, -1):
+		var o: Array = once[i]
+		if not o[0].playing or o[0].stream != o[2]:
+			once.remove_at(i)
+			continue
+		var at_: float = o[0].get_playback_position()
+		var u := smoothstep(0.0, .22, at_) * smoothstep(0.0, minf(.9, o[3] * .45), o[3] - at_ - .03)
+		o[0].volume_db = o[1] + linear_to_db(maxf(u, .003))
+
+
 func _loop(st: AudioStreamWAV) -> AudioStreamWAV:
 	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	st.loop_end = int(st.get_length() * st.mix_rate)
@@ -103,13 +128,21 @@ func at(n: String, pos: Vector3, v := 0.0, pitch := 1.0) -> void:
 	p.stream = _take(n)
 	p.global_position = pos
 	p.volume_db = minf(v, 5.0)
+	_swell(p, n, p.volume_db)
 	p.pitch_scale = maxf(.2, pitch * randf_range(.94, 1.06))
 	p.play()
 
 
-## a looping copy, for things that burn or hum
+var round_ := {}         # name -> its looping copy
+
+
+## a looping copy, for things that burn or hum. Really a copy: the same sound is also played once by others, and that one has to end
 func stream(n: String):
-	return _loop(lib[n][0]) if lib.has(n) else null
+	if not lib.has(n):
+		return null
+	if not round_.has(n):
+		round_[n] = _loop(lib[n][0].duplicate())
+	return round_[n]
 
 
 func ui(n: String, v := 0.0, pitch := 1.0) -> void:
@@ -125,6 +158,7 @@ func ui(n: String, v := 0.0, pitch := 1.0) -> void:
 	var p: AudioStreamPlayer = pool2[i2]
 	p.stream = _take(n)
 	p.volume_db = minf(v, 4.0)
+	_swell(p, n, p.volume_db)
 	p.pitch_scale = maxf(.2, pitch * randf_range(.98, 1.02))
 	p.play()
 
@@ -137,7 +171,7 @@ var hums := {}           # sounds that last as long as somebody keeps asking for
 func hum(key: String, n: String, v := 0.0, pitch := 1.0, pos = null) -> void:
 	if heard != null:
 		heard.append(n)
-	if not lib.has(n):
+	if not lib.has(n) or not G.main.playing and not G.test and not G.shot:      # (nothing hums on the title)
 		return
 	if not hums.has(key):
 		var p: Node = AudioStreamPlayer.new() if pos == null else AudioStreamPlayer3D.new()
@@ -160,11 +194,25 @@ func hum(key: String, n: String, v := 0.0, pitch := 1.0, pos = null) -> void:
 		h[0].global_position = pos
 
 
+## everything long stops now: you died, or went back to the title
+func hush(all := false) -> void:
+	for p in pool2 + (pool if all else []):
+		if p.playing and p.stream and (all or p.stream.get_length() - p.get_playback_position() > .8):
+			var was: AudioStream = p.stream
+			var tw := create_tween()
+			tw.tween_property(p, "volume_db", -60.0, .25)
+			tw.tween_callback(func():
+				if p.stream == was:
+					p.stop())
+	for k in hums:
+		hums[k][1] = 0
+
+
 func _hums(dt: float) -> void:
 	for key in hums.keys():
 		var h: Array = hums[key]
 		var on: bool = Time.get_ticks_msec() - h[1] < 140
-		h[0].volume_db = move_toward(h[0].volume_db, h[2] if on else -60.0, dt * (220.0 if on else 75.0))
+		h[0].volume_db = move_toward(h[0].volume_db, h[2] if on else -60.0, minf(dt, .05) * ((110.0 if h[0].volume_db < -14.0 else 60.0) if on else 42.0))
 		if h[0].volume_db < -52 and not on:
 			h[0].queue_free()
 			hums.erase(key)
@@ -197,6 +245,7 @@ func nature(goal: Dictionary) -> void:
 
 func _process(dt: float) -> void:
 	_hums(dt)
+	_onces()
 	for b in beds:
 		var p: AudioStreamPlayer = beds[b]
 		var g: float = bed_goal[b]

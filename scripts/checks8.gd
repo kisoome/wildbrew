@@ -2441,3 +2441,116 @@ func _vows() -> void:
 			M.photo = false
 			await G.wait(2.0)
 	_save("vows_" + str(C.opt("spell", "promise")).replace("+", "_"))
+
+
+func _film() -> void:
+	await load("res://scripts/checks9.gd").new().go(self)
+
+
+## every legendary, let go and once more: what is still to be heard long after it is over? rooms=quiet part=0..3
+func _quiet() -> void:
+	var part := int(C.opt("part", "0"))
+	var P = G.player
+	var ids: Array = D.LEG.keys()
+	G.sandbox = true
+	G.rules.mana = false
+	var base: Vector3 = P.global_position
+	var bad := []
+	var slow := []
+	var n := 0
+	for i in ids.size():
+		if i % 8 != part:
+			continue
+		var id: String = ids[i]
+		n += 1
+		P.states.clear(); P.st.clear(); P.cds.clear()
+		P.hp = G.max_hp()
+		P.vel = Vector3.ZERO
+		P.global_position = G.terrain.at(base + Vector3((n % 5) * 30, 0, (n / 5) * 30)) + Vector3(0, .2, 0)
+		await G.wait(.3)
+		G.bar[0] = D.leg_spell(id)
+		P.sel = 0
+		for turn in 2:
+			P.mana = 9999
+			P.cds.clear()
+			P.aim = P.mid() + P.facing() * 30
+			P.try_cast(true)
+			var A = G.magic.legs
+			var u := 0.0
+			while u < 1.2:
+				if A.hold.has("id"):
+					A.hold["seen"] = Time.get_ticks_msec()
+				await M.get_tree().process_frame
+				u += M.get_process_delta_time()
+			A._release()
+			await G.wait(.8)
+		Engine.time_scale = 5.0
+		var w := 0.0
+		var on := []
+		while w < 45.0:
+			await M.get_tree().process_frame
+			w += M.get_process_delta_time()
+			P.hp = G.max_hp()
+			on = Sfx.hums.keys().map(func(k): return str(k))
+			if on.is_empty() and w > 2:
+				break
+		Engine.time_scale = 1.0
+		if w >= 45.0:
+			slow.append("%s %s states %s" % [id, on, P.states.keys()])
+			G.magic.legs.volt = {}
+			for k in Sfx.hums:
+				Sfx.hums[k][1] = 0
+		for k in Sfx.lib:
+			if not k.begins_with("music_") and not k.begins_with("amb_"):
+				for s in Sfx.lib[k]:
+					if s.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+						bad.append("%s after %s" % [k, id])
+						s.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		for p in Sfx.pool + Sfx.pool2:
+			if p.playing and p.stream and p.stream.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+				bad.append("plays round and round after %s" % id)
+				p.stop()
+	print("rooms quiet part %d: %d moves, for ever: %s" % [part, n, bad])
+	print("rooms quiet still going after 45 s: ", slow)
+
+
+## what one body weighs, and what one step costs
+func _weigh() -> void:
+	var P = G.player
+	await G.wait(.5)
+	var c = G.magic.legs._spawn("clone", G.terrain.at(P.global_position + Vector3(3, 0, 0)), {"team": 1, "life": 900.0, "prop": [[]]})
+	await G.wait(.5)
+	var tot := 0
+	for mi in c.body.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		for i in mi.mesh.get_surface_count():
+			var a: Array = mi.mesh.surface_get_arrays(i)
+			var tr: int = a[Mesh.ARRAY_INDEX].size() / 3
+			tot += tr
+			var mt = mi.get_active_material(i)
+			print("rooms w ", mi.name, " ", i, " verts ", a[Mesh.ARRAY_VERTEX].size(), " tris ", tr, " w8 ", a[Mesh.ARRAY_BONES] != null and a[Mesh.ARRAY_BONES].size() / a[Mesh.ARRAY_VERTEX].size(), " ", mt.shader.resource_path.get_file() if mt is ShaderMaterial else mt, " emit ", mt.get_shader_parameter("emit") if mt is ShaderMaterial else 0, " next ", mt.next_pass != null if mt else 0)
+	print("rooms total tris ", tot, " bones ", c.body.sk.get_bone_count(), " ", range(c.body.sk.get_bone_count()).map(func(i): return c.body.sk.get_bone_name(i)))
+	var T = G.terrain
+	var p: Vector3 = P.global_position
+	var bench := func(n: String, f: Callable):
+		var best := 1e9
+		for k in 12:
+			var u := Time.get_ticks_usec()
+			for i in 200:
+				f.call()
+			best = minf(best, (Time.get_ticks_usec() - u) / 200.0)
+		print("rooms cost %s: %.2f us" % [n, best])
+	bench.call("nothing", func(): pass)
+	bench.call("walk", func(): T.walk(p.x, p.z, p.y))
+	bench.call("pond", func(): T.pond(p.x, p.z, p.y))
+	bench.call("stop", func(): T.stop(p, p + Vector3(.2, 0, .1), 1.8))
+	bench.call("push_out", func(): G.world.push_out(p, .4))
+	bench.call("in_lava", func(): G.world.in_lava(p))
+	bench.call("creature step", func(): c._process(.0001))
+	bench.call("body drive", func(): c.body.drive(.0001, c.global_position, c.vel, 0.0, false))
+	bench.call("body wield", func(): c.body._wield(.0001))
+	bench.call("kin", func(): c.body.kin._process(.0001))
+	bench.call("smoke", func(): c.smoke(p))
+	var im := ImporterMesh.new()
+	print("rooms lods ", im.has_method("generate_lods"))
