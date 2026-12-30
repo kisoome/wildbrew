@@ -30,6 +30,7 @@ class Land:
 	func dist_path(p: Vector3) -> float: return G.terrain.dist_path(p)
 	func biome_at(x: float, z: float) -> String: return G.terrain.biome_at(x, z)
 	func crater(_p, _r, _d, _m := 0.0) -> void: pass
+	func dent(_p, _r, _d) -> void: pass
 	func raise(_p, _r, _a, _d := 0.0, _w := 0.0) -> void: pass
 	func trench(_a, _b, _w, _d) -> void: pass
 	func carve(_a, _w, _d) -> void: pass

@@ -662,7 +662,7 @@ func _send_me() -> void:
 	var chat := 0
 	if client and G.ui.open == "talk" and G.life.partner != null and is_instance_valid(G.life.partner):
 		chat = G.life.partner.nid
-	var word := [p.global_position, p.vel, p.yaw, p.pitch, p.aim, p.hp, G.max_hp(), int(p.dead) + int(p.air) * 2 + int(G.ui.open != "") * 4 + int(p.ghost_t > .22) * 8 + int(G.ui.typing) * 16 + int(p.wall_on) * 32, beam, G.main.legends.hold.get("id", ""), on.call(p.states, G.now), on.call(p.buffs, G.now), on.call(p.sides, G.now), on.call(p.st, p.t), p.size, p.qs, p.glide, p.shield, G.power(), G.day_t, chat, p.wn]
+	var word := [p.global_position, p.vel, p.yaw, p.pitch, p.aim, p.hp, G.max_hp(), int(p.dead) + int(p.air) * 2 + int(G.ui.open != "") * 4 + int(p.ghost_t > .22) * 8 + int(G.ui.typing) * 16 + int(p.wall_on) * 32, beam, G.main.legends.hold.get("id", ""), on.call(p.states, G.now), on.call(p.buffs, G.now), on.call(p.sides, G.now), on.call(p.st, p.t), p.size, p.qs, p.glide, p.shield, G.power(), G.day_t, chat, p.wn, p.steed.share()]
 	for id in pals:
 		_me.rpc_id(id, word)
 

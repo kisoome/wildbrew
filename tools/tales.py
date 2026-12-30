@@ -376,7 +376,10 @@ def lycan():
     g = Group("#8c2f3c", kind="toon.mouth", h=.0075, bone="jaw", tris=400).tube([(0, -.245, 1.034), (0, -.380, 1.018)], [.028, .017], n=3)
     e = Group("#ffc23a", kind="glow.eyes", h=.0060, bone="head", tris=400)
     for s in (1, -1):
-        e.ell((.050 * s, -.268, 1.117), (.021, .011, .0095), (0, -16 * s, 22 * s))
+        q, n = skin(a, (.056 * s, -.16, 1.106), (0, -1, 0))      # on the skin, wherever that is: under it nobody sees them
+        c = q - n * .003
+        e.ell(tuple(c), (.027, .0125, .0145), (0, -18 * s, math.degrees(math.atan2(n[0], -n[1]))))
+        d.ell(tuple(c - n * .0015), (.0350, .0115, .0205), (0, -18 * s, math.degrees(math.atan2(n[0], -n[1]))), bone="head", k=.001)      # lids: dark, or yellow on white is nothing
     p = Group("#8a8a8a", "#6a6a6a", kind="toon.pants", h=.0115, bone="hips", tris=2600)      # what is left of the trousers
     p.ell((0, .06, .635), (.142, .124, .072), k=.03).ell((0, .06, .585), (.140, .122, .072), k=.03)
     for s, n in sides():

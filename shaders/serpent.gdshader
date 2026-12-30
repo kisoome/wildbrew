@@ -51,6 +51,9 @@ void fragment() {
 		if (texture(noise_tex, UV * vec2(3., 14.)).r < husk - .25) discard;
 	}
 	ALBEDO = c;
+	vec3 amb = mix(vec3(.40, .42, .66), vec3(.24, .26, .52), night);      // the shade is as light as on everybody else
+	amb = mix(amb, mood.rgb * .8 + .1, mood.a * .6);
+	EMISSION = c * amb * (1. + .22 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).y);
 	ROUGHNESS = .6;
 }
 #include "res://shaders/toonlight.gdshaderinc"

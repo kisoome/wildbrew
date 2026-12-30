@@ -467,6 +467,7 @@ func mesh(n: String) -> Mesh:
 
 
 ## forest and house meshes: one draw call per clump, with a cheap copy for the distance
+const FINE := ["t_roof", "s_roof", "t_thatch", "b_roof", "b_wall", "t_stone", "r_wall", "l_log", "w_plank", "p_shingle", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin"]
 func prop_mesh(n: String, lod: float) -> Mesh:
 	var k := "prop_%s_%d" % [n, int(lod)]
 	if mats.has(k):
@@ -482,10 +483,33 @@ func prop_mesh(n: String, lod: float) -> Mesh:
 			kd = "mesa" if kd == "toon" else "mesa_far"
 		elif (bare.begins_with("rock_") or bare.begins_with("crag")) and kd in ["toon", "far"]:
 			kd = "rock" if kd == "toon" else "rock_far"
+		elif kd == "toon" and n in FINE:
+			kd = "fine"
 		m.surface_set_material(i, _prop_mat(kd, lod))
+	m = _one(m)
 	mats[k] = m
 	s.free()
 	return m
+
+
+## surfaces that wear the same thing become one: every surface is drawn for itself, with its outline and in each shadow
+func _one(m: Mesh) -> Mesh:
+	var by := {}
+	for i in m.get_surface_count():
+		var q: Material = m.surface_get_material(i)
+		if not by.has(q):
+			by[q] = []
+		by[q].append(i)
+	if by.size() == m.get_surface_count():
+		return m
+	var im := ImporterMesh.new()
+	for q in by:
+		var st := SurfaceTool.new()
+		for i in by[q]:
+			st.append_from(m, i, Transform3D.IDENTITY)
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, q)
+	im.generate_lods(25, 60, [])
+	return im.get_mesh()
 
 
 func _prop_mat(kind: String, lod: float) -> Material:
@@ -506,6 +530,9 @@ func _prop_mat(kind: String, lod: float) -> Material:
 		"toon":
 			m = shader_mat("prop", {"lod": lod})
 			m.next_pass = outline()
+		"fine":
+			m = shader_mat("prop", {"lod": lod})
+			m.next_pass = shader_mat("outline", {"thin": 30.0})
 		_: m = kind_mat(kind)
 	mats[k] = m
 	return m

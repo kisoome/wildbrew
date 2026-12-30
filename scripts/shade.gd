@@ -43,6 +43,8 @@ var global_position: Vector3:
 		_sp(v)
 var rad: float:
 	get:
+		if _ok() and n.kind == "player" and n.steed != null and n.steed.on():
+			return maxf(n.rad, n.steed.bulk().y)
 		return n.rad if _ok() else .5
 var hgt: float:
 	get:

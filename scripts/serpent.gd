@@ -27,7 +27,7 @@ static func _tube() -> ArrayMesh:
 	for i in L:
 		for j in A:
 			var a := i * (A + 1) + j
-			for q in [a, a + 1, a + A + 1, a + 1, a + A + 2, a + A + 1]:
+			for q in [a, a + A + 1, a + 1, a + 1, a + A + 1, a + A + 2]:
 				st.add_index(q)
 	mesh_ = st.commit()
 	return mesh_
@@ -79,7 +79,8 @@ func lay(p: PackedVector3Array, look: Vector3, thick := 1.0) -> void:
 		var d := (p[maxi(i - 1, 0)] - p[mini(i + 1, N - 1)]).normalized()
 		if absf(d.y) < .75:
 			up = up.lerp(Vector3.UP, .35)
-		up = up.slide(d)
+		if d != Vector3.ZERO:
+			up = up.slide(d)
 		up = up.normalized() if up.length() > .01 else Vector3.UP
 		a[i] = Vector4(p[i].x, p[i].y, p[i].z, girth(float(i) / (N - 1)) * fat * thick)
 		b[i] = Vector4(up.x, up.y, up.z, 0)

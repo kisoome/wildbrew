@@ -2554,3 +2554,232 @@ func _weigh() -> void:
 	bench.call("smoke", func(): c.smoke(p))
 	var im := ImporterMesh.new()
 	print("rooms lods ", im.has_method("generate_lods"))
+
+
+## every animal that lands with a bang: one jump and then nothing, then six on the same spot. How far down is it afterwards?
+func _sink() -> void:
+	var P = G.player
+	G.sandbox = true
+	G.god = true
+	M.clear_mobs()
+	var home: Vector3 = P.global_position
+	var i := 0
+	for id in C.opt("ids", "bunta+hiro+ken+tatsu+kichi+manda+toad").split("+"):
+		i += 1
+		var o: Vector3 = G.terrain.at(home + Vector3(i * 45.0 - 160.0, 0, float(C.opt("z", "0"))))
+		P.global_position = o + Vector3(0, .3, 0)
+		P.vel = Vector3.ZERO
+		P.steed.call_up(id, 200)
+		await G.wait(1.6)
+		var got := []
+		for n in [1, 6]:
+			var y0: float = G.terrain.h(P.global_position.x, P.global_position.z)
+			var lands := 0
+			var was := false
+			for j in n:
+				P.steed.key_down = true
+				P.jump()
+				if C.opt("say", "") == "1":
+					print("rooms sink   jump %d at %s: air %s vel %s coyote %.2f on %s dead %s states %s st %s ground %.1f" % [j, P.global_position, P.air, P.vel, P.coyote, P.steed.k, P.dead, P.states.keys(), P.st.keys(), G.terrain.h(P.global_position.x, P.global_position.z)])
+				var t := 0.0
+				var still := 0.0
+				while t < (9.0 if n == 1 else 5.0) and still < .6:
+					await M.get_tree().physics_frame
+					t += 1.0 / 60
+					still = 0.0 if P.air else still + 1.0 / 60
+					if was and not P.air and absf(P.vel.y) < .1:
+						lands += 1
+					was = P.air
+			got.append("%d jumps: %d landings, ground %.1f m lower" % [n, lands, y0 - G.terrain.h(P.global_position.x, P.global_position.z)])
+		print("rooms sink %s: %s" % [id, "; ".join(got)])
+		P.steed.key_down = null
+		P.states.clear()
+		await G.wait(.4)
+
+
+## every house stands by itself, on level ground, and nobody built one into another
+func _town() -> void:
+	var B = G.world.B
+	var T = G.terrain
+	print("rooms town: up after %d ms; %d buildings, %d pieces, %d props" % [Time.get_ticks_msec(), B.list.size(), B.list.reduce(func(n, b): return n + b.pc.size(), 0), G.world.props.size()])
+	var bad := 0
+	for b in B.list:
+		if b.kind == "bridge" or C.opt("all", "") == "" and not b.pc.any(func(q): return q.k[0] != "p"):
+			continue
+		var l: Array = B.loose(b)
+		var lo := 1e9
+		var hi := -1e9
+		for q in b.pc:
+			if q.x.origin.y - b.p.y < 1.4:
+				var h: float = T.h(q.x.origin.x, q.x.origin.z) - b.p.y
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+		if l.size() > 0 or lo < -.8 or hi > .8:
+			bad += 1
+			if bad < 24:
+				var ks := {}
+				for i in l:
+					ks[b.pc[i].k] = ks.get(b.pc[i].k, 0) + 1
+				print("rooms town: %s at %s: %d of %d hang in the air %s; ground %.1f to %.1f" % [b.kind, b.p, l.size(), b.pc.size(), ks, lo, hi])
+	print("rooms town: %d not right" % bad)
+	for n in ["capital", "harbour", "amberfield", "mossbeck", "oasis", "frosthollow", "aqueduct"]:
+		print("rooms town: %s at %s, %s" % [n, G.world.spots[n], T.biome_at(G.world.spots[n].x, G.world.spots[n].z)])
+	if C.opt("hit", "") != "":
+		var b: Dictionary = B.list.filter(func(q): return q.kind == "house" and q.p.distance_to(G.world.city) < 90 and q.p.distance_to(G.world.city) > 40)[int(C.opt("hit", "3"))]
+		var n0: int = b.alive
+		G.world.hurt(b.p + Vector3(0, 1, 0), 3.5, 200, "arcane")
+		await G.wait(4.0)
+		print("rooms town: a blast in a house: %d of %d pieces left" % [b.alive, n0])
+		G.world.rebuild(b.p, 30)
+		await G.wait(.5)
+		print("rooms town: put back: %d" % b.alive)
+
+
+## pictures from anywhere: v=x:y:z>tx:ty:tz+... (y above the ground), and what each costs
+func _views() -> void:
+	G.sandbox = true
+	G.god = true
+	M.clear_mobs()
+	var cam := Camera3D.new()
+	M.add_child(cam)
+	cam.far = 4000
+	if C.opt("night", "") != "":
+		G.day_t = float(C.opt("night", ".75"))
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	cam.fov = float(C.opt("fov", "70"))
+	var shots := []
+	var W := int(C.opt("w", "960"))
+	var vp: Viewport = M.get_viewport()
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	for q in C.opt("v", "").split("+"):
+		var ab: PackedStringArray = q.split(">")
+		var a: PackedStringArray = ab[0].split(":")
+		var t: PackedStringArray = ab[1].split(":")
+		var p: Vector3 = G.terrain.at(Vector3(float(a[0]), 0, float(a[2]))) + Vector3(0, float(a[1]), 0)
+		var to: Vector3 = G.terrain.at(Vector3(float(t[0]), 0, float(t[2]))) + Vector3(0, float(t[1]), 0)
+		G.player.global_position = G.terrain.at(p + (p - to).normalized() * 6.0) + Vector3(0, .2, 0)
+		G.player.vel = Vector3.ZERO
+		G.life._farms()
+		if shots.size() < C.opt("row", "").split("/", false).size():      # one of each, side by side, across the first view
+			var L = C.opt("row", "").split("/")[shots.size()].split(",")
+			var side := (to - p).normalized().cross(Vector3.UP)
+			for i in L.size():
+				var m = M.spawn(L[i].trim_suffix("!"), G.terrain.at(to + side * (i - (L.size() - 1) * .5) * float(C.opt("gap", "3.4"))), {"team": 2, "tint": G.life.coat(L[i].trim_suffix("!"))})
+				m.pop = 1.0
+				m.pen = .1
+				m.d = m.d.duplicate()
+				m.d.see = 0.0
+				m.rotation.y = atan2(p.x - to.x, p.z - to.z) + .7
+				m.set_process(not L[i].ends_with("!"))
+				if L[i].ends_with("!"):
+					m.ws = 1.0
+					m.wind = 1.0
+		if C.opt("hurt", "") != "" and shots.is_empty():
+			for e in ["fire", "arcane", "fire"]:
+				G.world.hurt(to + Vector3(0, 1.5, 0), 5.0, 260, e)
+				await G.wait(1.2)
+			await G.wait(5.0)
+		var n := 0
+		while n < 40:
+			cam.global_position = p
+			cam.look_at(to)
+			cam.current = true
+			await M.get_tree().process_frame
+			n += 1
+		G.ui.visible = false
+		var t0 := Time.get_ticks_usec()
+		for i in 40:
+			cam.global_position = p
+			cam.look_at(to)
+			cam.current = true
+			await M.get_tree().process_frame
+		var ms := (Time.get_ticks_usec() - t0) / 40000.0
+		print("rooms views %s: %.1f ms a frame, %d draws, %.2f M triangles" % [q, ms, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME) + RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), (RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) + RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)) / 1e6])
+		if C.opt("why", "") != "":
+			var B = G.world.B
+			var sun: DirectionalLight3D = M.sun
+			var near := B.list.reduce(func(l, b): return l + b.mm.values(), []) as Array
+			var far: Array = B.list.filter(func(b): return b.has("fn")).map(func(b): return b.fn)
+			var pr: Array = G.world.mms.values().map(func(g): return g.node) + G.world.fmms.values().map(func(g): return g.node)
+			for z in [["as it is", [], 0], ["houses near", near, 1], ["houses far", far, 1], ["trees and things", pr, 1], ["shadows of near houses", near, 2], ["shadows of far houses", far, 2], ["shadows of things", pr, 2], ["all shadows", [], 3]]:
+				var old: Array = z[1].map(func(x): return [x.visible, x.cast_shadow])
+				for x in z[1]:
+					if z[2] == 1: x.visible = false
+					else: x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if z[2] == 3: sun.shadow_enabled = false
+				var u0 := 0
+				for i in 60:
+					if i == 15: u0 = Time.get_ticks_usec()
+					cam.global_position = p
+					cam.look_at(to)
+					cam.current = true
+					await M.get_tree().process_frame
+				print("rooms views   without %s: %.1f ms, process %.1f ms, gpu %.1f" % [z[0], (Time.get_ticks_usec() - u0) / 45000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())])
+				if z[2] == 3: sun.shadow_enabled = true
+				for i in old.size():
+					z[1][i].visible = old[i][0]; z[1][i].cast_shadow = old[i][1]
+		var im: Image = vp.get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		im.resize(W, W * im.get_height() / im.get_width(), Image.INTERPOLATE_LANCZOS)
+		shots.append(im)
+	var cols := int(C.opt("cols", "2"))
+	var h: int = shots[0].get_height()
+	var all := Image.create(W * cols, h * ((shots.size() + cols - 1) / cols), false, Image.FORMAT_RGB8)
+	for i in shots.size():
+		all.blit_rect(shots[i], Rect2i(0, 0, W, h), Vector2i((i % cols) * W, (i / cols) * h))
+	all.save_png("user://views_%s.png" % C.opt("name", "a"))
+
+
+## who turns up where, and nobody wild in the streets. Bears bite, horses bolt
+func _herds() -> void:
+	G.sandbox = true
+	G.god = true
+	var P = G.player
+	for b in G.terrain.BIO:
+		var q: Vector2 = G.terrain.BIO[b]
+		P.global_position = G.terrain.at(Vector3(q.x, 0, q.y))
+		var got := {}
+		for i in 220:
+			G.life._herd(false)
+			for c in G.creatures.duplicate():
+				if c.team == 2 and c.d.has("wild"):
+					got[c.kind] = got.get(c.kind, 0) + 1
+					G.creatures.erase(c)
+					c.queue_free()
+			if i % 40 == 0:
+				await G.wait(.02)
+		print("rooms herds %s: %s" % [b, got])
+	P.global_position = G.terrain.at(G.world.city)
+	var bad := 0
+	for i in 300:
+		G.life._herd(true)
+	for c in G.creatures:
+		if c.team == 2 and c.d.has("wild") and G.life.in_town(c.home) and c.pen == 0:
+			bad += 1
+	print("rooms herds: wild ones in the streets: %d" % bad)
+	M.clear_mobs()
+	G.god = false
+	P.global_position = G.terrain.at(Vector3(-30, 0, 20))
+	for k in ["bear", "elephant"]:
+		P.hp = G.max_hp()
+		P.dead = false
+		P.global_position = G.terrain.at(Vector3(-30, 0, 20))
+		var m = M.spawn(k, G.terrain.at(Vector3(-24, 0, 20)), {"team": 2})
+		m.take(3, "fire", "", Vector3.ZERO, 1)
+		var h0: float = P.hp
+		var t := 0.0
+		while t < 8.0 and P.hp >= h0:
+			await G.wait(.1)
+			t += .1
+		print("rooms herds: an angry %s takes %.0f of %.0f after %.1f s" % [k, h0 - P.hp, h0, t])
+		m.queue_free()
+		G.creatures.erase(m)
+	var hs = M.spawn("horse", G.terrain.at(Vector3(-22, 0, 20)), {"team": 2})
+	await G.wait(.5)
+	hs.scared = hs.t + 6.0
+	var top := 0.0
+	for i in 30:
+		await G.wait(.1)
+		top = maxf(top, Vector2(hs.vel.x, hs.vel.z).length())
+	print("rooms herds: a horse bolts at %.1f" % top)

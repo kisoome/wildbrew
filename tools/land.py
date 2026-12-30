@@ -122,6 +122,9 @@ def smooth_line(p, k=3):
     return p
 
 
+CITY = (128., 222.)      # the capital, between the two rivers
+
+
 RIV = [[(-190, -500), (-225, -380), (-150, -260), (-190, -150), (-140, -40), (-128, 75), (-62, 175), (-20, 290), (45, 410), (80, 540)],
        [(700, -60), (600, -110), (500, -30), (410, 80), (310, 190), (210, 320), (120, 470)],
        [(-430, 480), (-560, 610), (-660, 760), (-720, 980)], [(-640, 90), (-740, 200), (-870, 230), (-1000, 260)]]
@@ -141,6 +144,10 @@ PADS = [("home", 0, 0, 24, 8.0), ("village", 44, 34, 42, 8.6), ("mill", -62, 34,
 def pads(h):
     for name, x, z, r, y in PADS:
         if r < 2:
+            continue
+        if name == "capital":      # a whole city: level right up to its wall, and then quickly back to the land as it was
+            d = np.hypot(X - x, Z - z) + n3 * 4
+            h = mix(h, y + n3 * .12, 1 - ss(r * 1.06, r * 1.06 + 34, d))
             continue
         d = np.hypot(X - x, Z - z) + (n2 * .30 + n3 * .16) * r   # nobody levels ground in a perfect circle
         if y is None:
@@ -211,7 +218,12 @@ for _ in range(14):  # loose scree slides off anything too steep except in the r
         t = np.sign(d) * np.maximum(np.abs(d) - 3.0, 0) * .22 * (1 - W[BIO.index("canyon")])
         h += t
         h -= np.roll(t, (dz, dx), (0, 1))
+# what was settled later. Only from here on, so that every mountain stays where it was
+OLD = PADS
+PADS = [q for q in PADS if q[0] != "aqueduct"] + [("aqueduct", 268, 146, 6, None), ("harbour", CITY[0], CITY[1] + 128, 26, 2.3),
+        ("amberfield", 285, -320, 38, None), ("mossbeck", -400, -130, 30, None), ("oasis", 650, 450, 32, 4.2), ("frosthollow", 30, -470, 28, None), ("farm1", -34, 114, 34, None), ("farm2", 2, 180, 30, None), ("capital", CITY[0], CITY[1], 100, 8.0)]
 h = carve(pads(h.astype(np.float32)))
+h = mix(8.0 + n3 * .12, h, ss(103, 116, np.hypot(X - CITY[0], Z - CITY[1])))      # the river may not wash the wall away
 dc = np.hypot(X - LAVA[0], Z - LAVA[1])
 h = mix(h, H["volcano"], ss(70, 40, dc))  # keep the crater crisp
 for x, z, r in POOLS:
@@ -228,13 +240,18 @@ PATHS = [[(4, 6), (20, 20), (44, 34)], [(4, 6), (-30, 22), (-62, 34)], [(44, 34)
          [(44, 34), (50, 140), (20, 300), (10, 430)], [(-250, 60), (-330, 240), (-350, 430), (-470, 560)], [(-250, 60), (-430, 150), (-560, 250), (-700, 170), (-800, 130)], [(210, 90), (330, 220), (450, 300), (560, 330), (560, 440), (520, 520), (690, 600)], [(-70, -200), (-170, -290), (-240, -330)],
          # tracks to the newer places
          [(130, 60), (150, 20)], [(690, 600), (760, 640), (800, 660)], [(-250, 60), (-290, 20), (-330, -20)], [(460, 40), (520, 80), (560, 110)], [(-40, -560), (10, -620), (60, -640)], [(-480, -210), (-560, -280), (-620, -330)], [(250, -170), (330, -190)], [(-70, -200), (-20, -260), (20, -300)], [(-430, 150), (-500, 60)], [(-560, 250), (-640, 130), (-700, 60)], [(10, 430), (120, 540), (250, 640)]]
-road = np.full(X.shape, 1e9, np.float32)
-for p in PATHS:
-    road = np.minimum(road, seg_dist(X, Z, smooth_line(p)))
-calm = ss(9, 34, road) * ss(16, 40, rd) * ss(2.5, 7, h) * ss(985, 900, e)
-for name, x, z, r, y in PADS:
-    calm = np.minimum(calm, ss(r * 1.25 + 3, r * 1.9 + 16, np.hypot(X - x, Z - z)))
-calm = np.minimum(calm, ss(75, 140, dc))
+def quiet(paths, pads_):
+    """1 where the land may do as it likes, 0 beside roads, rivers and places"""
+    road = np.full(X.shape, 1e9, np.float32)
+    for p in paths:
+        road = np.minimum(road, seg_dist(X, Z, smooth_line(p)))
+    calm = ss(9, 34, road) * ss(16, 40, rd) * ss(2.5, 7, h) * ss(985, 900, e)
+    for name, x, z, r, y in pads_:
+        calm = np.minimum(calm, ss(r * 1.25 + 3, r * 1.9 + 16, np.hypot(X - x, Z - z)) if name != "capital" else ss(r * 1.12, r * 1.5, np.hypot(X - x, Z - z)))
+    return road, np.minimum(calm, ss(75, 140, dc))
+
+
+road, calm = quiet(PATHS, OLD)
 LEDGE = {"meadow": 15, "forest": 20, "peaks": 30, "volcano": 15, "canyon": 0, "lake": 11, "swamp": 2, "autumn": 17, "desert": 13, "jungle": 24}
 lift = sum(LEDGE[b] * W[i] for i, b in enumerate(BIO)) * calm
 rs = np.random.default_rng(77)
@@ -245,6 +262,12 @@ for _ in range(5000):   # (the falls keep their own cliffs)
     b = BIO[biome[i, j]]
     if calm[i, j] > .97 and h[i, j] > 4 and b not in ("canyon", "swamp") and all(np.hypot(x - q[0], z - q[1]) > (34 if q[4] > .55 else 118) for q in STACK) and rs.random() < {"meadow": .5, "lake": .8, "autumn": .7, "desert": .8, "volcano": .5, "forest": .5, "peaks": .25, "jungle": .8}[b]:
         STACK.append((x, z, rs.uniform(4.5, 11), rs.uniform(9, 27) * (1.25 if b in ("jungle", "desert") else 1), rs.random()))
+old_road = [(44, 34), (50, 140), (20, 300), (10, 430)]
+assert old_road in PATHS
+PATHS = [p for p in PATHS if p != old_road] + [[(44, 34), (74, 92), (CITY[0], CITY[1] - 104)], [(CITY[0] - 104, CITY[1]), (4, 258), (20, 300), (10, 430)], [(CITY[0] + 104, CITY[1]), (262, 186), (262, 146)],
+        [(44, 34), (10, 70), (-30, 112)], [(CITY[0] - 104, CITY[1]), (4, 176)], [(328, -298), (285, -320)], [(-43, -480), (30, -470)], [(560, 440), (650, 450)], [(650, 450), (690, 600)]]
+road, calm = quiet(PATHS, PADS)
+lift = sum(LEDGE[b] * W[i] for i, b in enumerate(BIO)) * calm
 log("stone stacks", len(STACK))
 
 
@@ -316,7 +339,7 @@ detail = fbm(11, 151, 3, FX, FZ)
 rough = up((W[1] * .5 + W[2] * .8 + W[3] * 1.0 + W[4] * .6 + W[0] * .18 + W[7] * .4 + W[6] * .3 + W[9] * .5 + W[8] * .06).astype(np.float32))
 padk = np.ones_like(X)
 for name, x, z, r, y in PADS:
-    padk = np.minimum(padk, ss(r * .9, r * 1.6, np.hypot(X - x, Z - z)))
+    padk = np.minimum(padk, ss(r * .9, r * 1.6, np.hypot(X - x, Z - z)) if name != "capital" else ss(r * 1.05, r * 1.3, np.hypot(X - x, Z - z)))
 big += detail * (.35 + ss(.5, 1.1, S) * 1.5) * rough * up(padk.astype(np.float32))
 big = np.maximum(big, -16)
 # roads: nothing steeper than a cart can manage. Cut into the hill or banked up beside it, whichever is less
@@ -437,6 +460,17 @@ for p in PATHS:
     pd = np.minimum(pd, seg_dist(px, pz, smooth_line(p)))
 onp = ss(3.4, 1.7, pd + fin * 1.1) * (h > .9)
 put((.56, .40, .23), onp * .92 * (1 - wi("peaks") * line * .7), 0.)
+cr = np.hypot(X - CITY[0], Z - CITY[1])
+cx, cz = X - CITY[0], Z - CITY[1]
+street = np.maximum.reduce([ss(4.6, 3.2, np.abs(cr - 57)), ss(4.0, 2.8, np.abs(cr - 73.5)), ss(3.4, 2.4, np.abs(cr - 90.5)), ss(6.2, 4.8, np.minimum(np.abs(cx), np.abs(cz))) * ss(118, 108, cr), ss(45, 43, cr)])
+put((.46, .40, .34), street * .95, 0.)
+put((.30, .36, .10), (1 - street) * ss(100, 97, cr) * .5)
+hb = np.hypot(X - CITY[0], Z - CITY[1] - 128)
+put((.50, .42, .33), ss(28, 25, hb) * .9, .0)
+FIELDS = [(-41, 104, 20, 15, .15), (-18, 122, 18, 14, .15), (-3, 168, 18, 13, -.2), (13, 186, 17, 12, -.2), (306, -340, 18, 13, .35), (262, -343, 17, 12, .35)]      # x, z, wide, deep, turned
+for fx_, fz_, fw, fd, fr in FIELDS:
+    a_, b_ = (X - fx_) * np.cos(fr) - (Z - fz_) * np.sin(fr), (X - fx_) * np.sin(fr) + (Z - fz_) * np.cos(fr)
+    put((.24, .135, .07), ss(1.2, -.6, np.maximum(np.abs(a_) - fw / 2, np.abs(b_) - fd / 2)), 0.)
 g = np.where(h < 1.7, g * ss(.6, 1.7, h), g) * ss(1.25, .85, slope)
 g *= 1 - ss(0, 1, 1 - padk) * 0
 fern = fern * ss(.12, -.25, fin) * ss(.8, .5, slope) * (1 - onp) * (h > 1)
@@ -466,7 +500,7 @@ for b in P:
 KIND += ["crag_0", "crag_1", "crag_2", "redrock_0", "redrock_1", "redrock_arch"]
 near_pad = np.full(X.shape, 1e9, np.float32)
 for name, x, z, r, y in PADS:
-    near_pad = np.minimum(near_pad, np.hypot(X - x, Z - z) - r)
+    near_pad = np.minimum(near_pad, np.hypot(X - x, Z - z) - r - (6 if name == "capital" else 0))
 at = lambda a, x, z: a[np.clip(((z + 1024) / 2).astype(int), 0, n - 1), np.clip(((x + 1024) / 2).astype(int), 0, n - 1)]
 hat = lambda x, z: big[np.clip(np.round(z + 1024).astype(int), 0, N - 1), np.clip(np.round(x + 1024).astype(int), 0, N - 1)]
 rows = []
@@ -538,6 +572,22 @@ pc = np.where((h < .1)[..., None], sea, pc)
 edge = (np.abs(h) < .25 + slope * 1.0) & (h > -1)
 pc = np.where(edge[..., None], np.array([.25, .19, .16]), pc)
 pc = np.where((dc < LAVA[2])[..., None], np.array([1., .5, .15]), pc)
+rs = np.random.default_rng(9)
+def dot(x, z, a, b, col):
+    q = np.maximum(np.abs(X - x) / a, np.abs(Z - z) / b)
+    pc[q < 1.35] = np.array([.25, .19, .16])
+    pc[q < 1] = np.array(col)
+for rr_, cnt in ((50, 20), (65, 26), (82, 33)):
+    for k_ in range(cnt):
+        t_ = (k_ + .5) / cnt * 2 * np.pi
+        if min(abs(np.cos(t_)), abs(np.sin(t_))) * rr_ > 7:
+            dot(CITY[0] + np.cos(t_) * rr_, CITY[1] + np.sin(t_) * rr_, 4.2, 4.2, [(.80, .36, .26), (.36, .46, .70), (.84, .58, .28)][rs.integers(3)])
+wall_ = (np.abs(cr - 98) < 2.4) & (np.minimum(np.abs(cx), np.abs(cz)) > 6)
+pc[np.abs(cr - 98) < 3.8] = np.where(wall_[np.abs(cr - 98) < 3.8][:, None], np.array([.80, .76, .70]), pc[np.abs(cr - 98) < 3.8])
+dot(CITY[0], CITY[1] - 24, 14, 10, (.93, .90, .82)); dot(CITY[0], CITY[1] - 24, 5, 5, (.30, .42, .74))
+for x_, z_ in ((285, -320), (-400, -130), (650, 450), (30, -470)):
+    for k_ in range(5):
+        dot(x_ + np.cos(k_ * 1.26) * 15, z_ + np.sin(k_ * 1.26) * 15, 4, 4, (.80, .50, .26))
 img = u8(pc)
 
 
@@ -552,6 +602,6 @@ big = np.round(big * 100) / 100
 for nm, a in (("height", big.astype("<f4")), ("cmap", cmap), ("kmap", kmap), ("biome", biome[::2, ::2].astype(np.uint8)), ("props", rows.astype("<f4"))):
     b = a.tobytes()
     open(os.path.join(OUT, nm + ".gz"), "wb").write(gzip.compress(b, 5))
-json.dump({"kinds": KIND, "biomes": BIO, "count": len(rows), "centres": {b: CEN[b][:2] for b in BIO}, "pads": {q[0]: [q[1], q[2], q[3]] for q in PADS}, "lava": LAVA, "pools": [[x, z, r, float(np.median(big[int(z) + 1024 - 2:int(z) + 1026, int(x) + 1022:int(x) + 1026])) + 1.6] for x, z, r in POOLS], "rivers": RIV, "falls": FALLS, "paths": PATHS},
+json.dump({"kinds": KIND, "biomes": BIO, "count": len(rows), "centres": {b: CEN[b][:2] for b in BIO}, "pads": {q[0]: [q[1], q[2], q[3]] for q in PADS}, "fields": FIELDS, "city": CITY, "lava": LAVA, "pools": [[x, z, r, float(np.median(big[int(z) + 1024 - 2:int(z) + 1026, int(x) + 1022:int(x) + 1026])) + 1.6] for x, z, r in POOLS], "rivers": RIV, "falls": FALLS, "paths": PATHS},
           open(os.path.join(OUT, "land.json"), "w"))
 log("saved", {f: os.path.getsize(os.path.join(OUT, f)) // 1024 for f in os.listdir(OUT)})

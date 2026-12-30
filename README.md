@@ -38,6 +38,8 @@ While flying, Space goes up and Ctrl goes down.
 
 Ingredients grow where they live: flowers in meadows, coral on shores, crystals in rock. Small animals can be caught; bigger ones and monsters drop what they carry. The wizards of Thistledown, and a few people further out, hand out quests. They also defend the village.
 
+Highmere, the walled capital, stands on the coast south of Thistledown, with its harbour in front of the south gate. Other lands have villages in their own manner: Amberfield in the autumn hills, Mossbeck in the woods, Frosthollow in the snow and Palmwell in the desert. Horses, bears, goats, monkeys and elephants live in the wild; cows and pigs stay on the farms. Bears and elephants hit back.
+
 Fire and lightning set grass, trees and houses alight, and it spreads. Water and ice put it out. Long falls hurt unless you brew something to soften them.
 
 ### The adventure

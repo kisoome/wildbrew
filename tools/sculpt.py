@@ -188,6 +188,18 @@ class Group:
         return d
 
 
+def skin(g, p, d, far=.6):
+    """from inside a shape at p, going along d: where its skin is, and which way it faces. For things that sit on it, like eyes"""
+    p, d = A(*p), A(*d)
+    d = d / np.linalg.norm(d)
+    t = np.linspace(0, far, 1200, dtype=np.float32)
+    v = g.eval(p + t[:, None] * d)
+    q = p + d * t[max(1, int(np.argmax(v > 0)))]
+    e = .004
+    n = np.array([float(g.eval((q + A(*(e * (i == j) for j in range(3))))[None])[0] - g.eval((q - A(*(e * (i == j) for j in range(3))))[None])[0]) for i in range(3)])
+    return q, n / np.linalg.norm(n)
+
+
 def surface_nets(d, lo, h):
     nx, ny, nz = d.shape
     ins = d < 0

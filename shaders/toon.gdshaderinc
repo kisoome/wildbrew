@@ -3,6 +3,11 @@
 #ifdef CUT
 #include "res://shaders/clip.gdshaderinc"
 #endif
+#ifdef MELT
+#include "res://shaders/melt.gdshaderinc"
+uniform vec4 goo : source_color = vec4(.4, 1., .5, 1.);
+varying float wet;
+#endif
 uniform float spec_amt = 0.0;
 uniform float spec_pow = 40.0;
 uniform float rim = .35;
@@ -24,6 +29,13 @@ void vertex() {
 	cwp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 #endif
 	if (wobble > 0.) VERTEX += NORMAL * wobble * sin(fx_time * 5. + VERTEX.y * 9. + VERTEX.x * 5.);
+#ifdef MELT
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	vec3 wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	wet = run_down(wp, wn);
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.)).xyz;
+	NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * wn);
+#endif
 }
 void fragment() {
 #ifdef CUT
@@ -34,7 +46,11 @@ void fragment() {
 		vec3 dc = dye.rgb * (dot(c, vec3(.2126, .7152, .0722)) / dye_ref);
 		c = mix(c, dc, mix(1., smoothstep(.69, .75, (c.r - c.g) / max(c.r, .001)) * step(c.b, c.r), dye_red));
 	}
-	c = mix(c, tint.rgb * (dot(c, vec3(.4)) + .35), tint.a);
+	float tl = dot(c, vec3(.4));      // a coat of another colour leaves eyes and noses dark
+	c = mix(c, tint.rgb * (tl + .35), tint.a * (tint.a > .65 && tint.a < .95 ? smoothstep(.012, .034, tl) : 1.));
+#ifdef MELT
+	c = mix(c, goo.rgb, smoothstep(.25, .75, wet + .25 * texture(noise_tex, op.xy * .8 + op.zz * .37).r - .12));
+#endif
 	float n = texture(noise_tex, op.xy * .8 + op.zz * .37).r;
 	if (frozen > 0.) {
 		float f = band(n + frozen * 1.3 - 1., .1, .04);

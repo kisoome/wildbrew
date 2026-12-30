@@ -26,6 +26,7 @@ var puff_i := 0
 var puff_b := PackedFloat32Array()
 var puff_d := false
 var want_t := 0.0
+var ahead_ := Vector3.FORWARD
 var rich := 1.0
 var slow_ := 16.6
 const PUFFS := 1024
@@ -300,10 +301,14 @@ func _process(dt: float) -> void:
 	for k_ in guises:
 		if guises[k_].sorted():
 			_who_is_near(cam.global_position)
+	var ahead := -cam.global_basis.z
+	if ahead.dot(ahead_) < .985:      # you are turning round
+		sort_t = 0.0
 	if sort_t <= 0:
+		ahead_ = ahead
 		sort_t = .12
 		for k_ in guises:
-			guises[k_].sort_out(cam.global_position, rich)
+			guises[k_].sort_out(cam.global_position, ahead, rich)
 	for k_ in guises:
 		guises[k_].flush(clock, 1.0 if k_.begins_with("%d " % G.net.me) and head(G.net.me).get("gold", false) else 0.0)
 

@@ -1,6 +1,6 @@
 extends "res://scripts/pages.gd"
 ## The mirror: who you are, down to the colour of your laces.
-const KIN := preload("res://scripts/kin.gd")
+const KIN = preload("res://scripts/kin.gd")
 const TABS := ["Kind", "Hair", "Face", "Clothes", "Armor", "Extras", "Body", "Outfits"]
 const FACE := [["Eyes", "eyes"], ["One eye shut", "wink"], ["Brows", "brows"], ["Mouth", "mouth"], ["Beard", "beard"], ["Marks", "marks"], ["Glasses and masks", "mask"]]
 const WEAR := [["Hat", "hat"], ["Top", "top"], ["Trousers", "pants"], ["Belt", "belt"], ["Shoes", "shoes"], ["Hands", "gloves"], ["Cape", "cape"], ["Neck", "neck"], ["On your back", "back"]]

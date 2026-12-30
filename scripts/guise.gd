@@ -37,12 +37,14 @@ var ib := []
 var bodies := []           # real ones nobody is using
 var out := 0               # and how many are out
 var tris := []
+var sizes := []
 var who := []              # place -> whose it is
 var cnt := [0, 0, 0, 0, 0, 0]
 var since := []
 var made := {}
 var near := []             # [how far, place] of the nearest few
 var eye_ := Vector3.ZERO
+var ahead_ := Vector3.FORWARD
 var job := -1
 var flat_ := false         # there is an album
 var met := false
@@ -142,7 +144,10 @@ func flush(now: float, gold: float) -> void:
 
 # ------------------------------------------------------------ who is drawn how well
 ## how near, and how many at the most: all of it, nearly all, half, plain. After that a picture
-const HOW := [[7.0, 12], [17.0, 60], [34.0, 220], [75.0, 700]]
+const HOW := [[10.0, 12], [22.0, 60], [36.0, 260], [60.0, 900]]
+const FLAT := 30.0         # no pictures any nearer than this, however many there are. Except behind your back
+const BACK := .12          # (well outside of what can be seen, so that there is time to change them as you turn)
+const GOALS := [15000, 7500, 3600, 1300]      # triangles, all told; the last is only ever a shadow
 const SHADE := 5           # the list of those with a shadow
 
 
@@ -159,8 +164,10 @@ func _put(i: int) -> void:
 	var k := 0
 	while k < 4 and (d > HOW[k][0] or cnt[k] >= HOW[k][1]):
 		k += 1
-	if k == 4 and not flat_:
+	if k == 4 and (not flat_ or d < FLAT):
 		k = 3
+	if flat_ and d > 7.0 and (Vector3(buf[i * F + 4], buf[i * F + 5], buf[i * F + 6]) - eye_).dot(ahead_) < d * BACK:
+		k = 4
 	for z in ([k, SHADE] if k < 4 and cnt[SHADE] < 700 else [k]):
 		var g: MultiMeshInstance3D = mms[z]
 		if cnt[z] >= room:
@@ -173,24 +180,25 @@ func _put(i: int) -> void:
 
 
 ## asks for new lists. They are made somewhere else, and are there a moment later
-func sort_out(eye: Vector3, rich: float) -> void:
+func sort_out(eye: Vector3, ahead: Vector3, rich: float) -> void:
 	if not ready_ or job >= 0:
 		return
 	eye_ = eye
+	ahead_ = ahead
 	since.clear()
 	made = {}
 	var b := buf.duplicate()
 	var m := made
-	var most := [HOW[0][1], int(HOW[1][1] * rich), int(HOW[2][1] * rich), int(HOW[3][1] * rich) if flat_ else 1 << 20]
-	var far := [HOW[0][0], HOW[1][0] * lerpf(.6, 1.0, rich), HOW[2][0] * lerpf(.6, 1.0, rich), HOW[3][0] * lerpf(.6, 1.0, rich) if flat_ else 1e9]
+	var most := [HOW[0][1], int(HOW[1][1] * rich), int(HOW[2][1] * rich), 1 << 20]
+	var far := [HOW[0][0], HOW[1][0] * lerpf(.7, 1.0, rich), HOW[2][0] * lerpf(.7, 1.0, rich), lerpf(FLAT, HOW[3][0], (rich - .35) / .65) if flat_ else 1e9]
 	var R := room
 	var one := PackedFloat32Array(ib[0])
 	var dark := int(700 * rich * rich)      # those with a shadow
-	job = WorkerThreadPool.add_task(func(): _lists(b, R, eye, most, far, one, m, dark))
+	job = WorkerThreadPool.add_task(func(): _lists(b, R, eye, most, far, one, m, dark, ahead if flat_ else Vector3.ZERO))
 
 
 ## (elsewhere)
-static func _lists(b: PackedFloat32Array, R: int, eye: Vector3, most: Array, far: Array, one: PackedFloat32Array, out_: Dictionary, dark: int) -> void:
+static func _lists(b: PackedFloat32Array, R: int, eye: Vector3, most: Array, far: Array, one: PackedFloat32Array, out_: Dictionary, dark: int, ahead: Vector3) -> void:
 	var keys := PackedInt64Array()
 	var box := AABB(eye, Vector3.ZERO)
 	for i in R:
@@ -214,6 +222,13 @@ static func _lists(b: PackedFloat32Array, R: int, eye: Vector3, most: Array, far
 			near.append([d, i])
 		while k < 4 and (d > far[k] or c[k] >= most[k]):
 			k += 1
+		if d > 7.0 and ahead != Vector3.ZERO and (Vector3(b[i * F + 4], b[i * F + 5], b[i * F + 6]) - eye).dot(ahead) < d * BACK:
+			l[4][c[4] * 16 + 12] = float(i)
+			c[4] += 1
+			if d < 14.0 and c[5] < dark:      # its shadow may fall where you are looking
+				l[5][c[5] * 16 + 12] = float(i)
+				c[5] += 1
+			continue
 		l[k][c[k] * 16 + 12] = float(i)
 		c[k] += 1
 		if k < 4 and c[5] < dark:
@@ -330,7 +345,7 @@ func _cook() -> void:
 			joints.append([mi])
 		for k in mi.mesh.get_surface_count():
 			var mt = mi.get_active_material(k)
-			parts.append({"a": mi.mesh.surface_get_arrays(k), "map": map, "rigid": not rig is Skeleton3D, "m": _paint(mt)})
+			parts.append({"a": mi.mesh.surface_get_arrays(k), "map": map, "name": "%s/%s" % [mi.get_parent().name, mi.name], "rigid": not rig is Skeleton3D, "big": mi.global_basis.get_scale().x, "m": _paint(mt)})
 		await get_tree().process_frame
 	var done := {}
 	var job := WorkerThreadPool.add_task(func(): _sew(parts, done))
@@ -399,7 +414,7 @@ func _cook() -> void:
 			mats.append(m)
 			me.surface_set_material(0, m)
 		else:
-			var A: Array = done.lods[mini(k, 3)]
+			var A: Array = done.lods[mini(k, 4)]
 			tris.append(A[Mesh.ARRAY_INDEX].size() / 3)
 			me = ArrayMesh.new()
 			me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, fl)
@@ -455,7 +470,7 @@ func _card() -> ArrayMesh:
 ## for the album: eight sides (across) of standing, four steps, and flying (down), on a stage of its own
 func _snap(film_: Texture2D, table: PackedVector4Array) -> void:
 	var v := SubViewport.new()
-	v.size = Vector2i(8 * 64, 6 * 88)
+	v.size = Vector2i(8 * 96, 6 * 132)
 	v.own_world_3d = true
 	v.transparent_bg = true
 	v.msaa_3d = Viewport.MSAA_4X
@@ -566,6 +581,7 @@ func _sew(parts: Array, done: Dictionary) -> void:
 	var B2 := PackedByteArray()
 	var I := PackedInt32Array()
 	var J := PackedInt32Array()      # faces, and whatever else is painted on: that goes last
+	var bits := []      # one for every piece of clothing: where it starts, its corners, how big it is, painted on or not
 	for q in parts:
 		var a: Array = q.a
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -613,71 +629,108 @@ func _sew(parts: Array, done: Dictionary) -> void:
 				B0.append_array(b)
 				B1.append_array([int(w[0] * 255), int(w[1] * 255), int(w[2] * 255), int(w[3] * 255)])
 			B2.append_array([x0, x1, x2, x3])
+		bits.append([at, a[Mesh.ARRAY_INDEX], q.big if q.rigid else 1.0, m.ink, q.name])
 		if m.ink:
 			for i in a[Mesh.ARRAY_INDEX]:
 				I.append(i + at)
 		else:
 			for i in a[Mesh.ARRAY_INDEX]:
 				J.append(i + at)
-	var A := []
-	A.resize(Mesh.ARRAY_MAX)
-	A[Mesh.ARRAY_VERTEX] = V
-	A[Mesh.ARRAY_NORMAL] = N
-	A[Mesh.ARRAY_INDEX] = I
-	var im := ImporterMesh.new()
-	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, A)
-	im.generate_lods(60.0, 25.0, [])
-	var all := [I]
-	for k in im.get_surface_lod_count(0):
-		all.append(im.get_surface_lod_indices(0, k))
-	done["sizes"] = all.map(func(q): return q.size() / 3)
+	# simpler and simpler, every piece by itself: they all have to keep their shape, however plain they are next to somebody's hair
+	var all := 0.0
+	var N1 := N
+	for q in bits:
+		N1 = _weld(q, V, C, N1)
+		for fine in [600.0, 250.0, 120.0, 70.0]:      # full of cracks, where something was cut out of it: they have to be closed before it can get any simpler
+			if q[6].size() / 3 < 1500 or _less(q, V, 400).size() / 3 < 520:
+				break
+			q.resize(5)
+			N1 = _weld(q, V, C, N1, fine)
+		all += q[5]
+		q.append(int(_less(q, V, 24).size() / 3 * 1.5))      # what cannot go any lower loses its best parts first, so it is not asked to
 	var whole := I.duplicate()
 	whole.append_array(J)
 	var lods := [_only(whole, V, N, C, B0, B1, B2)]
-	for goal in [[13000, 5000], [4200, 1700], [1250, 420]]:
-		var best: PackedInt32Array = all[0]
-		for q in all:
-			if absf(log(q.size() / 3.0 / goal[0])) < absf(log(best.size() / 3.0 / goal[0])):
-				best = q
-		if best.size() / 3 > goal[0] * 1.5:      # it would not go any further by itself
-			best = _coarse(V, C, best, goal[0], .02)
-		best = best.duplicate()
-		best.append_array(_coarse(V, C, J, goal[1], .003))
-		lods.append(_only(best, V, N, C, B0, B1, B2))
+	for goal in GOALS:
+		var on := PackedInt32Array()
+		var over := PackedInt32Array()
+		var each := []
+		for q in bits:
+			var l := _less(q, V, maxi(maxi(24, q[7] if goal > 2000 else 0), int(goal * q[5] / all)))
+			each.append("%s%s %d>%d>%d" % [q[4], "" if q[3] else "*", q[1].size() / 3, q[6].size() / 3, l.size() / 3])
+			if q[3]:
+				on.append_array(l)
+			else:
+				over.append_array(l)
+		on.append_array(over)
+		lods.append(_only(on, V, N1, C, B0, B1, B2))
+		sizes.append(each)
 	done["lods"] = lods
 
 
-## everything of one colour within a small box becomes one corner
-func _coarse(V: PackedVector3Array, C: PackedColorArray, I: PackedInt32Array, goal: int, cell: float) -> PackedInt32Array:
-	var out_ := I
+## what is one point of one colour gets to be one corner. Adds the new corners, and how much of the whole it should get
+func _weld(q: Array, V: PackedVector3Array, C: PackedColorArray, N: PackedVector3Array, fine := 20000.0) -> PackedVector3Array:
+	var first := {}
+	var sum := {}
+	var J := PackedInt32Array()
+	var area := 0.0
+	for t in range(0, q[1].size(), 3):
+		var k := [0, 0, 0]
+		for j in 3:
+			var i: int = q[1][t + j] + q[0]
+			var c := C[i]
+			var key := Vector3i((V[i] * fine).round())
+			if not first.has(key):
+				first[key] = [i]
+			var hit := -1
+			for z in first[key]:      # (shades of one colour are one colour)
+				if absf(C[z].r - c.r) + absf(C[z].g - c.g) + absf(C[z].b - c.b) < .30:
+					hit = z
+					break
+			if hit < 0:
+				hit = i
+				first[key].append(i)
+			k[j] = hit
+			sum[hit] = sum.get(hit, Vector3.ZERO) + N[i]
+		if k[0] == k[1] or k[1] == k[2] or k[0] == k[2]:
+			continue
+		area += (V[k[1]] - V[k[0]]).cross(V[k[2]] - V[k[0]]).length() * q[2] * q[2]
+		J.append(k[0]); J.append(k[1]); J.append(k[2])
+	q.append(sqrt(area * J.size()))      # by size, and by how much there was to see on it
+	q.append(J)
+	var M := N.duplicate()
+	for i in sum:
+		if sum[i].length_squared() > .0001:
+			M[i] = sum[i].normalized()
+	return M
+
+
+func _less(q: Array, V: PackedVector3Array, goal: int) -> PackedInt32Array:
+	var I: PackedInt32Array = q[6]
 	if I.size() / 3 <= goal:
 		return I
-	for turn in 9:
-		var first := {}
-		var J := PackedInt32Array()
-		var seen := {}
-		for t in range(0, I.size(), 3):
-			var k := [0, 0, 0]
-			for j in 3:
-				var v := V[I[t + j]] / cell
-				var c := C[I[t + j]]
-				var key := Vector4i(roundi(v.x), roundi(v.y), roundi(v.z), int(c.r * 15) * 256 + int(c.g * 15) * 16 + int(c.b * 15))
-				if not first.has(key):
-					first[key] = I[t + j]
-				k[j] = first[key]
-			if k[0] == k[1] or k[1] == k[2] or k[0] == k[2]:
-				continue
-			var s := k.duplicate()
-			s.sort()
-			var tag := Vector3i(s[0], s[1], s[2])
-			if seen.has(tag):
-				continue
-			seen[tag] = true
-			J.append(k[0]); J.append(k[1]); J.append(k[2])
-		out_ = J
-		if J.size() / 3 <= goal * 1.15:
-			break
-		cell *= clampf(sqrt(J.size() / 3.0 / goal), 1.08, 1.7)
+	var to := {}
+	var back := PackedInt32Array()
+	var v := PackedVector3Array()
+	var J := PackedInt32Array()
+	for i in I:
+		if not to.has(i):
+			to[i] = v.size()
+			back.append(i)
+			v.append(V[i])
+		J.append(to[i])
+	var A := []
+	A.resize(Mesh.ARRAY_MAX)
+	A[Mesh.ARRAY_VERTEX] = v
+	A[Mesh.ARRAY_INDEX] = J
+	var st := SurfaceTool.new()
+	st.create_from_arrays(A)
+	var l := st.generate_lod(1.0, goal * 3)
+	if l.is_empty():
+		return I
+	var out_ := PackedInt32Array()
+	for i in l:
+		out_.append(back[i])
 	return out_
 
 

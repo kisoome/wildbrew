@@ -9,6 +9,7 @@ var open := ""
 var panel: Control
 var hpb: ProgressBar
 var mpb: ProgressBar
+var rpb: ProgressBar          # what you are riding
 var xpb: ProgressBar
 var shb: Label
 var lvl: Label
@@ -154,7 +155,8 @@ func _hud() -> void:
 	var vv := VBoxContainer.new()
 	vv.add_theme_constant_override("separation", 4)
 	hpb = pbar(Color("ff4f6a"), 290, 24); mpb = pbar(Color("4a9cff"), 250, 18); xpb = pbar(Color("ffd23a"), 210, 9)
-	vv.add_child(hpb); vv.add_child(mpb); vv.add_child(xpb)
+	rpb = pbar(Color("ffb84a"), 270, 14)
+	vv.add_child(hpb); vv.add_child(rpb); vv.add_child(mpb); vv.add_child(xpb)
 	h.add_child(vv)
 	v.add_child(h)
 	gold_l = ol(lab("0 gold", 20, Color("ffd766")))
@@ -341,6 +343,8 @@ func _process(dt: float) -> void:
 	var p = G.player
 	hpb.value = lerpf(hpb.value, p.hp / G.max_hp(), minf(1, dt * 12))
 	mpb.value = lerpf(mpb.value, p.mana / G.max_mana(), minf(1, dt * 14))
+	rpb.visible = p.steed.on()
+	rpb.value = lerpf(rpb.value, p.steed.share(), minf(1, dt * 12)) if rpb.visible else 1.0
 	xpb.value = lerpf(xpb.value, float(G.xp) / G.need_xp(), minf(1, dt * 6))
 	lvl.text = str(G.level)
 	gold_l.text = (("Sandbox: " + ("everything free" if G.rules.mana else "real mana") + (", you can be hurt" if G.rules.hurt else "")) if G.sandbox else "%d gold" % G.gold) + ("   +%d talent" % G.points if G.points > 0 else "")
@@ -947,7 +951,7 @@ func _book() -> void:
 				c.add_child(h)
 			c.add_child(lab("\nFoes defeated %d     Brews %d     Herbs gathered %d     Biggest hit %d     Hearts cleansed %d / 4" % [G.tally.kills, G.tally.crafted, G.tally.picked, G.tally.best, G.hearts.size()], 16, Color("b8a8d8")))
 		_:
-			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nWhat your kind can do  F, V and G (choose your kind in the Wardrobe, on the title screen)     Get off whatever you ride  E\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  Z     Unmake the Hour  R, once you know it     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M (you can keep walking while you read)     Favorites  right mouse on a spell or a potion     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nTwo beams that meet head-on push against each other: left, right, left, right on the mouse, as fast as you can. Copies of yourself and very large moons cost mana for as long as you keep at them. A pact with toads, snakes or slugs depends on how long your hand stays on the ground: the longer, the bigger. Whatever comes has its own moves on the right mouse button.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
+			var l := lab("Move  WASD     Jump  Space     Sprint  Shift     Look  mouse\nCast  left mouse (hold for beams, bending and the biggest spells, then let go)     Staff swing  right mouse (restores mana)     Scoreboard  hold T, with friends\nWhat your kind can do  F, V and G (choose your kind in the Wardrobe, on the title screen or in the Pause menu of the sandbox)     Get off whatever you ride  E\nPick a spell  1 to 8 or wheel     Drink  Q     Next potion  Z     Unmake the Hour  R, once you know it     Pick, catch, talk, trade  E\nCauldron  C     Book  Tab     Map and quests  M (you can keep walking while you read)     Favorites  right mouse on a spell or a potion     Pause  Esc     Hide the HUD  H\n\nIngredients grow where they live: flowers in the meadow, coral on the shore, crystals in the rock. Walk up and pick them. Creatures carry the rest, and small ones can be caught if you creep up on them.\n\nThrow three into the cauldron: the first decides the element, the second the shape, the third the twist. Certain trios make legendary spells, whatever the order.\n\nTwo beams that meet head-on push against each other: left, right, left, right on the mouse, as fast as you can. Copies of yourself and very large moons cost mana for as long as you keep at them. A pact with toads, snakes or slugs depends on how long your hand stays on the ground: the longer, the bigger. Whatever comes has its own moves on the right mouse button.\n\nPlaying with a friend: one of you hosts (title screen, or Pause during a game), the other types in the host's Radmin address. You share the world and keep your own bag, book and quests. Friendly fire is on, so you can duel. Enter opens the chat. The game never pauses while a friend is here.\n\nThe wizards of Thistledown have work for you, and so do a few people living further out. Look for the ! over a hat. Found places can be travelled to from the map.\n\nFour seals hold the Last Door, north of the Fallen Keep. Something large sleeps on each one. The journal knows where. Traders wander the roads, the sky and the night: green marks on the compass.\n\nWet foes conduct lightning and freeze faster. Frozen foes shatter. Poisoned foes explode when lit. Fire and lightning set grass, trees and houses alight, and it spreads: water and ice put it out.\n\nLong falls hurt. Featherfall, flight and void potions do not mind. Nights are dangerous and profitable.", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.add_child(l)
 

@@ -52,6 +52,25 @@ float slit(int i, vec3 q, out float u) {
 }
 uniform int seams = 0;
 #endif
+// the streets of the capital: rings and four avenues of round cobbles. x how much street, y stone or gap, z which stone
+vec3 street(vec2 p) {
+	vec2 d = p - vec2(128., 222.);
+	float r = length(d), hb = length(d - vec2(0., 128.));
+	if (r > 118. && hb > 30.) return vec3(0.);
+	float cr = min(abs(d.x), abs(d.y));
+	float e = max(max(max(4.2 - abs(r - 57.), 3.5 - abs(r - 73.5)), max(3.0 - abs(r - 90.5), 45. - r)), max(min(5.0 - cr, 112. - r), 26. - hb));
+	if (e < -.4) return vec3(0.);
+	bool ring_ = r < 45. || cr > 5.0 || r > 112.;
+	vec2 g = ring_ ? vec2(r / .62, 0.) : (abs(d.x) < abs(d.y) ? vec2(d.y, d.x) : d) / .62;
+	float row = floor(g.x);
+	if (ring_) { float n_ = max(6., floor(6.2832 * row * .62 / .78)); g.y = atan(d.y, d.x) / 6.2832 * n_; }
+	else g.y = g.y * .8;
+	g.y += mod(row, 2.) * .5;
+	vec2 f = abs(fract(g) - .5);
+	float w = max(fwidth(r) / .62, .02);
+	float gap = smoothstep(.36, .47, max(f.x, f.y) + dot(f, f) * .22) * (1. - smoothstep(.25, .8, w));
+	return vec3(smoothstep(-.12, .12, e + (h21(vec2(floor(g.y), row)) - .5) * .5), gap, h21(vec2(floor(g.y), row + 7.)) * (1. - smoothstep(.3, .9, w)) + .5 * smoothstep(.3, .9, w));
+}
 void fragment() {
 #ifdef SLAB
 	if (only > .5 && (glow < .03 || hewn > .02 || hp > .25 + length(rp - cam_pos) * .006)) discard;
@@ -114,6 +133,12 @@ void fragment() {
 	float ledge = band(rn.y + (n2 - .5) * .2, .72, .03) * band(n.y, .34, .10) * smoothstep(.15, .5, g.a) * (1. - mes);
 	vec3 c = mix(mix(rock, g.rgb * .78, ledge), grass, steep);
 	n = normalize(mix(rn, n, max(steep, ledge * .8)));
+#ifdef SLAB
+	vec3 sy = street(rp.xz);
+#else
+	vec3 sy = street(wp.xz);
+#endif
+	if (sy.x > 0.) c = mix(c, mix(vec3(.44, .385, .34), vec3(.62, .56, .49), sy.z) * mix(1., .52, sy.y) * mix(.93, 1.06, band(n1, .5, .1)), sy.x * step(.8, bare_n.y));
 	float r1 = s1.x;	// dug earth
 	float dn = p.b + (n2 - .5) * .45 * step(.02, p.b);
 	// layers that wander, only where a layer is thicker than a pixel, over the same chiselled faces as the rock

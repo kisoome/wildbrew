@@ -5,6 +5,8 @@ var guard_ := 0
 
 
 func mid() -> Vector3:
+	if _ok() and n.steed.on() and n.steed.height() > 1.0:      # whatever they came on is easier to hit than they are
+		return n.global_position + Vector3(0, n.steed.bulk().x, 0)
 	return n.mid() if _ok() else global_position
 
 

@@ -3,17 +3,17 @@ extends Node
 
 # [kind, fewest, most, how common, 0 any time / 1 day / 2 night]
 const HERD := {
-	"meadow": [["deer", 2, 3, 3, 0], ["rabbit", 2, 4, 4, 0], ["bird", 3, 6, 4, 1], ["fox", 1, 1, 2, 0], ["sheep", 3, 6, 5, 0], ["butterfly", 4, 8, 6, 1], ["fireflies", 2, 3, 5, 2], ["tortoise", 1, 1, 1, 0]],
-	"forest": [["deer", 1, 3, 4, 0], ["fox", 1, 2, 2, 0], ["bird", 2, 5, 4, 1], ["boar", 1, 2, 3, 0], ["rabbit", 1, 3, 2, 0], ["butterfly", 3, 6, 3, 1], ["fireflies", 2, 4, 6, 2], ["tortoise", 1, 1, 1, 0]],
-	"autumn": [["fox", 1, 2, 4, 0], ["deer", 2, 3, 3, 0], ["bird", 3, 5, 3, 1], ["boar", 1, 3, 3, 0], ["sheep", 2, 5, 2, 0], ["butterfly", 3, 6, 3, 1], ["moth", 2, 3, 2, 2]],
-	"peaks": [["rabbit", 2, 4, 2, 0], ["deer", 1, 2, 2, 0], ["bird", 2, 4, 2, 1], ["penguin", 4, 8, 6, 0], ["ram", 1, 2, 3, 0]],
-	"volcano": [["lizard", 1, 3, 3, 0]], "canyon": [["lizard", 1, 3, 4, 0], ["bird", 2, 4, 2, 1], ["ram", 1, 3, 2, 0], ["camel", 1, 3, 2, 0]],
+	"meadow": [["horse", 3, 6, 4, 0], ["deer", 2, 3, 3, 0], ["rabbit", 2, 4, 4, 0], ["bird", 3, 6, 4, 1], ["fox", 1, 1, 2, 0], ["sheep", 3, 6, 5, 0], ["butterfly", 4, 8, 6, 1], ["fireflies", 2, 3, 5, 2], ["tortoise", 1, 1, 1, 0]],
+	"forest": [["bear", 1, 2, 3, 0], ["deer", 1, 3, 4, 0], ["fox", 1, 2, 2, 0], ["bird", 2, 5, 4, 1], ["boar", 1, 2, 3, 0], ["rabbit", 1, 3, 2, 0], ["butterfly", 3, 6, 3, 1], ["fireflies", 2, 4, 6, 2], ["tortoise", 1, 1, 1, 0]],
+	"autumn": [["bear", 1, 1, 2, 0], ["horse", 2, 5, 2, 0], ["fox", 1, 2, 4, 0], ["deer", 2, 3, 3, 0], ["bird", 3, 5, 3, 1], ["boar", 1, 3, 3, 0], ["sheep", 2, 5, 2, 0], ["butterfly", 3, 6, 3, 1], ["moth", 2, 3, 2, 2]],
+	"peaks": [["icebear", 1, 2, 3, 0], ["goat", 2, 5, 4, 0], ["rabbit", 2, 4, 2, 0], ["deer", 1, 2, 2, 0], ["bird", 2, 4, 2, 1], ["penguin", 4, 8, 6, 0], ["ram", 1, 2, 3, 0]],
+	"volcano": [["lizard", 1, 3, 3, 0]], "canyon": [["goat", 2, 5, 4, 0], ["horse", 3, 6, 2, 0], ["lizard", 1, 3, 4, 0], ["bird", 2, 4, 2, 1], ["ram", 1, 3, 2, 0], ["camel", 1, 3, 2, 0]],
 	"lake": [["frog", 1, 3, 3, 0], ["crab", 2, 4, 4, 0], ["heron", 2, 5, 5, 0], ["bird", 3, 6, 2, 1], ["butterfly", 3, 6, 2, 1], ["fireflies", 2, 3, 3, 2]],
 	"swamp": [["frog", 2, 5, 5, 0], ["heron", 1, 3, 3, 0], ["moth", 2, 4, 2, 0], ["fireflies", 2, 5, 6, 2]],
 	"desert": [["lizard", 1, 3, 4, 0], ["camel", 2, 5, 5, 0], ["bird", 2, 3, 1, 1]],
-	"jungle": [["bird", 3, 7, 5, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["butterfly", 4, 9, 6, 1], ["moth", 2, 5, 2, 2], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
+	"jungle": [["monkey", 3, 6, 6, 0], ["elephant", 1, 3, 3, 0], ["bird", 3, 7, 5, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["butterfly", 4, 9, 6, 1], ["moth", 2, 5, 2, 2], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
 }
-const PLACES := {"home": "Your hut", "village": "Thistledown", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door"}
+const PLACES := {"home": "Your hut", "village": "Thistledown", "capital": "Highmere, the Capital", "harbour": "Highmere Harbour", "amberfield": "Amberfield", "mossbeck": "Mossbeck", "frosthollow": "Frosthollow", "oasis": "Palmwell", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door"}
 
 # id: [name, where, magic, look, chatter]
 const FOLK := {
@@ -35,6 +35,16 @@ const FOLK := {
 	"ivo": ["Ivo Parallax", "windgate", "arcane", {"skin": 2, "hair": 0, "hairc": 2, "robe": 5, "cape": 1, "scarf": 7, "hat": 1, "hatc": 5, "specs": 1, "beard": 2, "eye": 4}, ["I had an observatory. Then winter moved in. Literally. He's twelve metres tall.", "The stars are only holes in the dark, and somebody is looking through one of them.", "Captain Pomme lands here when the wind is polite."]],
 	"bess": ["Bess Barnacle", "shellcove", "metal", {"skin": 6, "hair": 3, "hairc": 5, "robe": 6, "cape": 2, "scarf": 2, "hat": 5, "eye": 6}, ["We're not smugglers. We're surprise importers.", "If a lantern in the bog blinks at you, it isn't a lantern.", "Hush was here last night. Bought a crate of nothing. Paid double."]],
 	"ketu": ["Ketu Tallroot", "tribe", "nature", {"skin": 5, "hair": 4, "hairc": 9, "robe": 3, "cape": 4, "scarf": 3, "hat": 3, "hatc": 4, "eye": 3}, ["We don't live in the trees. The trees live with us. They pay rent in fruit.", "Step where the frogs step. Not on the frogs.", "Snapdragons only bite people who walk like food."]],
+	"aldous": ["Aldous Crane", "capital", "light", {"skin": 2, "hair": 1, "hairc": 4, "robe": 7, "cape": 1, "scarf": 9, "hat": 1, "hatc": 7, "beard": 2, "eye": 1}, ["Welcome to Highmere. Please don't detonate anything built before last spring.", "The palace has four hundred windows. I have personally cleaned eleven.", "They say the queen can hear a spell being cast from two streets away. Everyone can. It's spells."]],
+	"mirabel": ["Mirabel Quill", "cap1", "arcane", {"skin": 4, "hair": 4, "hairc": 1, "robe": 5, "cape": 4, "scarf": 7, "hat": 3, "hatc": 5, "specs": 1, "eye": 4}, ["Every street in this city is a circle. I've been late for nine years.", "I write down everything that explodes. I'm on volume six."]],
+	"tobias": ["Tobias Crumb", "cap2", "fire", {"skin": 3, "hair": 2, "hairc": 3, "robe": 2, "cape": 9, "scarf": 4, "hat": 2, "hatc": 4, "eye": 3}, ["Fresh bread! Baked by magic! Slightly alive!", "Stand upwind of the oven if you're wearing a cape."]],
+	"isolde": ["Isolde Vane", "cap3", "wind", {"skin": 1, "hair": 4, "hairc": 5, "robe": 9, "cape": 7, "scarf": 2, "hat": 5, "eye": 2}, ["The aqueduct finally has somewhere to go. We're all very proud of it.", "If you fly over the wall, wave. The guards get bored."]],
+	"bram": ["Bram Oakhand", "cap4", "earth", {"skin": 6, "hair": 3, "hairc": 1, "robe": 11, "cape": 6, "scarf": 3, "hat": 4, "hatc": 9, "beard": 1, "eye": 5}, ["I laid these cobbles. All of them. Ask me about my knees.", "The wall's thick enough to stop an army. Wizards just come in through it."]],
+	"salla": ["Salla Brine", "harbour", "water", {"skin": 5, "hair": 1, "hairc": 7, "robe": 1, "cape": 11, "scarf": 4, "hat": 4, "hatc": 1, "eye": 0}, ["Two ships in the harbour, and neither one leaks where you can see it.", "The gulls here are organised. Guard your lunch."]],
+	"hetty": ["Hetty Gourd", "amberfield", "nature", {"skin": 2, "hair": 4, "hairc": 5, "robe": 6, "cape": 4, "scarf": 4, "hat": 3, "hatc": 4, "eye": 6}, ["The pumpkins grew this big by themselves. We're not asking questions.", "Leave the cow alone. She's the mayor."]],
+	"osric": ["Osric Fernbeard", "mossbeck", "earth", {"skin": 3, "hair": 3, "hairc": 3, "robe": 3, "cape": 9, "scarf": 3, "hat": 2, "hatc": 3, "beard": 2, "eye": 3}, ["Bears? Lovely neighbours. Never knock, though.", "Moss on the roof keeps the rain out. Moss on the floor is just Tuesday."]],
+	"signe": ["Signe Snowe", "frosthollow", "ice", {"skin": 1, "hair": 4, "hairc": 7, "robe": 1, "cape": 7, "scarf": 9, "hat": 1, "hatc": 7, "eye": 1}, ["The white bears look soft. That's how they get you.", "We light the big fire every evening. The goats come to complain about the smoke."]],
+	"nadir": ["Nadir Palmwell", "oasis", "light", {"skin": 6, "hair": 2, "hairc": 1, "robe": 7, "cape": 5, "scarf": 7, "hat": 2, "hatc": 7, "beard": 1, "eye": 5}, ["The well has never run dry. We've stopped asking it how.", "White walls, blue domes. You can find us from the sky, or from thirst."]],
 	"button": ["Button", "capwell", "poison", {"skin": 1, "hair": 2, "hairc": 6, "robe": 8, "cape": 2, "scarf": 7, "hat": 2, "hatc": 2, "eye": 6}, ["My house is still growing. I'm getting a second bathroom in spring!", "Don't eat the walls. Everyone asks. Don't.", "Mother Murk used to come to tea. Then she ate the table. And tea."]],
 }
 
@@ -330,6 +340,7 @@ func tick(dt: float) -> void:
 		if not G.test:
 			_cull()
 			_herd(false)
+			_farms()
 
 
 func _places() -> void:
@@ -392,11 +403,53 @@ func _cull() -> void:
 			c.queue_free()
 
 
+## no two horses are the same
+func coat(k: String) -> Color:
+	match k:
+		"horse": return [Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(.40, .30, .34, .75), Color(1.38, 1.32, 1.28, .85), Color(1.5, 1.05, .55, .6), Color(.95, .95, 1.1, .7)].pick_random()
+		"cow": return [Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1.15, .68, .42, .7)].pick_random()
+		"icebear": return Color(1.35, 1.38, 1.50, .88)
+		"bear": return [Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(.45, .38, .45, .6)].pick_random()
+	return Color(1, 1, 1, 0)
+
+
+## streets are for people
+func in_town(p: Vector3, wild := true) -> bool:
+	if Vector2(p.x - G.world.city.x, p.z - G.world.city.z).length() < 116:
+		return true
+	for n in ["harbour", "amberfield", "mossbeck", "frosthollow", "oasis", "village"]:
+		var q: Vector3 = G.world.spots[n]
+		if Vector2(p.x - q.x, p.z - q.z).length() < (30.0 if wild else 48.0):
+			return true
+	return false
+
+
+## cows and all the others who live behind a fence: there when you are near, and back in a few minutes if something ate them
+func _farms() -> void:
+	for q in G.world.pens:
+		var on: Array = q.get("on", [])
+		for c in on.duplicate():
+			if not is_instance_valid(c) or c.dead:
+				on.erase(c)
+				if c == null or not is_instance_valid(c) or c.hp <= 0:
+					q["wait"] = G.now + 240.0
+		if on.size() > 0 or G.net.gap(q.p) > 105 or q.get("wait", 0.0) > G.now:
+			q["on"] = on
+			continue
+		for i in q.k.size():
+			var a: float = i * TAU / q.k.size()
+			var c = G.main.spawn(q.k[i], G.terrain.at(q.p + Vector3(cos(a), 0, sin(a)) * q.r * .55), {"team": 2, "scale": randf_range(.94, 1.06) * (.66 if i == q.k.size() - 1 and i > 2 else 1.0), "tint": coat(q.k[i])})
+			c.home = q.p
+			c.pen = q.r
+			on.append(c)
+		q["on"] = on
+
+
 func _herd(first: bool) -> void:
 	var pl: Vector3 = G.net.folk().pick_random().global_position
 	var n := 0
 	for c in G.creatures:
-		if c.team == 2 and c.d.has("wild"):
+		if c.team == 2 and c.d.has("wild") and c.pen == 0:
 			n += 1
 	if n > 26 + 10 * mini(3, G.net.pals.size()):
 		return
@@ -415,6 +468,8 @@ func _herd(first: bool) -> void:
 		return
 	if h < .3 or G.terrain.normal(p.x, p.z).y < .74 or p.distance_to(Vector3(0, p.y, 0)) < 16:
 		return
+	if in_town(p):
+		return
 	var night: bool = G.main.is_night()
 	var pool := []
 	for q in HERD[G.terrain.biome_at(p.x, p.z)]:
@@ -425,10 +480,11 @@ func _herd(first: bool) -> void:
 		return
 	var q: Array = pool.pick_random()
 	var s := randf_range(.92, 1.1)
-	for i in randi_range(q[1], q[2]):
+	var many := randi_range(q[1], q[2])
+	for i in many:
 		var at: Vector3 = G.terrain.at(p + G.disc(2.0 + q[2]))
 		if at.y > .25:
-			G.main.spawn(q[0], at, {"team": 2, "scale": s * (.72 if i > 1 and q[0] in ["deer", "boar", "rabbit", "sheep", "camel", "penguin", "ram"] else 1.0)})
+			G.main.spawn(q[0], at, {"team": 2, "scale": s * (.72 if i > 1 and q[0] in ["deer", "boar", "rabbit", "sheep", "camel", "penguin", "ram", "horse", "goat", "bear", "icebear", "elephant"] and i >= many - 1 - many / 3 else 1.0), "tint": coat(q[0])})
 
 
 func catch_it(c) -> void:

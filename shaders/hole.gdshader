@@ -1,18 +1,21 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled, cull_back, depth_draw_never, blend_premul_alpha;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never, blend_premul_alpha;
 uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform float strength = 1.0;
 uniform vec4 col : source_color = vec4(.6, .3, 1., 1.);
 uniform float mode = 0.0; // 0 black hole, 1 shock refraction, 2 bubble
+varying flat float within;      // whoever looks is inside of it
+void vertex() { within = step(distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz), length(MODEL_MATRIX[0].xyz) * .995); }
 void fragment() {
+	if (!FRONT_FACING && (within < .5 || mode > .5)) discard;
 	float f = max(dot(NORMAL, VIEW), 0.);
 	if (mode < .5) {
 		float pull = pow(1. - abs(f - .0), 1.) ;
 		vec2 dir = NORMAL.xy * vec2(1., -1.);
 		vec2 uv = SCREEN_UV + dir * -.16 * smoothstep(0., .75, f) * strength;
 		vec3 c = textureLod(screen, uv, 0.).rgb;
-		float hole = smoothstep(.62, .66, f);
-		float ring = smoothstep(.50, .60, f) * (1. - smoothstep(.62, .66, f));
+		float hole = FRONT_FACING ? smoothstep(.62, .66, f) : 1.;      // from in there: nothing, wherever you look
+		float ring = smoothstep(.50, .60, f) * (1. - hole);
 		ALBEDO = c * (1. - hole) + (col.rgb * 2.5 + .6) * ring;
 		ALPHA = 1.;
 	} else {

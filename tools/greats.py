@@ -131,8 +131,11 @@ def dragon():
     e = Group("#fff6a0", "#ffb020", kind="glow", h=.014, bone="head")
     pu = Group("#1c0810", h=.010, bone="head")
     for s in (1, -1):
-        e.ell((.160 * s, -2.235, 3.088), (.036, .080, .048), (18, 0, -14 * s))
-        pu.ell((.192 * s, -2.250, 3.090), (.013, .015, .042), (0, 0, -14 * s))
+        q, n = skin(b, (0, -2.24, 3.075), (s, 0, 0))      # on the skin, wherever that is: under it nobody sees them
+        yaw = math.degrees(math.atan2(n[1] * s, abs(n[0])))
+        c = q - n * .010
+        e.ell(tuple(c), (.040, .092, .058), (18, 0, yaw))
+        pu.ell(tuple(c + n * .032), (.016, .022, .050), (0, 0, yaw))
     reset()
     build("dragon", [b, f, be, h, e, pu], B, extra=[skin_of(s, n, names) for s, n in sides()] + [fan(names)])
 

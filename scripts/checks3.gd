@@ -48,7 +48,7 @@ func go(c_, M_, part: String) -> void:
 	if part.begins_with("netc"):
 		G.net.nick = "Guest"
 		await G.wait(float(c.opt("late", "0")))
-		for i in 40:
+		for i in 140:
 			if G.net.live:
 				break
 			if not G.net.joining:
@@ -81,7 +81,7 @@ func go(c_, M_, part: String) -> void:
 	if kind == "cuts":   # one that was there before the guest came
 		put(Vector3(671, 0, -135))
 		c_stroke([-.42, .16, .36, .20])
-	for i in 100:
+	for i in 200:
 		if G.net.live:
 			break
 		await G.wait(.2)
@@ -2006,8 +2006,24 @@ func locked() -> void:
 	await G.wait(.3)
 	G.ui.show_panel("style")
 	await G.wait(.2)
-	ok(G.ui.open == "pause", "shut for the host")
-	ok(await ask("try_mirror"), "shut for the guest")
+	ok(G.ui.open == "style", "open for the host, in the sandbox")
+	ok(not await ask("try_mirror"), "and for the guest")
+	var was: int = G.player.race
+	for i in [5, 8, 6, 0]:      # somebody else altogether, while the others watch
+		G.look["race"] = i
+		G.net.tell("look", [G.look])
+		G.player.restyle()
+		await G.wait(.5)
+		ok(G.player.race == i and await ask("their_race") == i, "race %d, here and there" % i)
+	G.look["race"] = was
+	G.player.restyle()
+	G.ui.close()
+	G.sandbox = false
+	G.ui.show_panel("pause")
+	G.ui.show_panel("style")
+	await G.wait(.2)
+	ok(G.ui.open == "pause", "shut outside of it")
+	G.sandbox = true
 	G.ui.close()
 	G.main.to_title()
 	await G.wait(1.0)
@@ -2016,6 +2032,10 @@ func locked() -> void:
 	G.ui.show_panel("style")
 	await G.wait(.5)
 	ok(G.ui.open == "style", "and it opens")
+
+
+func c_their_race(_a) -> int:
+	return G.net.pal.race
 
 
 func c_try_mirror(_a) -> bool:
@@ -2090,6 +2110,7 @@ func folk() -> void:
 	G.day_t = .36
 	await ask("day", [.36])
 	await ask("be", [{"v": 2, "race": 0}])
+	await G.wait(3.0)      # (no casting while the wolf is still coming or going)
 	await ask("cast", [D.leg_spell("golden"), G.player.mid()])
 	await G.wait(1.6)
 	ok(pal.has_state("golden") and pal.form == "golden", "golden, on both screens")
@@ -2299,7 +2320,19 @@ func _fire(id: String, charge: float, wait: float, clicks: float, off := Vector3
 	var x := 0.0
 	var res := "no clash"
 	var kb := 0
+	var end := 0          # and they go on clicking after it
+	var again := -1
 	while t < wait:
+		if K.last != "" and again < 0 and not P.dead:
+			if end == 0:
+				end = Time.get_ticks_msec()
+				G.bar[0] = D.from_parts("fire", "bolt", "")
+				P.last_cast = -99.0
+			P.cds.clear()
+			P.try_cast(true)
+			P.melee()
+			if P.last_cast > -50.0 or P.melee_t > 0:
+				again = Time.get_ticks_msec() - end
 		if t < charge and A.hold.has("id"):
 			A.hold["seen"] = Time.get_ticks_msec()
 		elif t >= charge and A.hold.has("id"):
@@ -2320,7 +2353,7 @@ func _fire(id: String, charge: float, wait: float, clicks: float, off := Vector3
 			res = K.last
 	K.bot = 0.0
 	M.auto_in = Vector2.ZERO
-	return {"res": res, "met": snappedf(met, .1), "x": snappedf(x, .01), "hp": snappedf(P.hp / G.max_hp(), .01), "left": K.shots.size() + K.bouts.size(), "n": kb, "gap": snappedf(P.global_position.distance_to(foe.global_position), .1)}
+	return {"res": res, "met": snappedf(met, .1), "x": snappedf(x, .01), "hp": snappedf(P.hp / G.max_hp(), .01), "left": K.shots.size() + K.bouts.size(), "again": again, "dead": P.dead, "n": kb, "gap": snappedf(P.global_position.distance_to(foe.global_position), .1)}
 
 
 func c_clash(a) -> Dictionary:
@@ -2363,6 +2396,9 @@ func clashes() -> void:
 		var opp := {"won": "lost", "lost": "won", "nobody": "nobody", "no clash": "no clash"}
 		ok(opp[mine.res] == r.res, "%s: both computers agree who won" % s)
 		ok(mine.left == 0 and r.left == 0, "%s: nothing is left over" % s)
+		for q in [mine, r]:
+			if q.res != "no clash":
+				ok(q.again > 1000 and q.again < 2200 or q.dead and q.again < 0, "%s: no casting until everybody has stopped clicking (%d ms)" % [s, q.again])
 
 
 func moves() -> void:
@@ -2604,3 +2640,260 @@ func _call_one(id: String, at_: Vector3) -> void:
 		P.kin.do_(preload("res://scripts/pals.gd").MOVE[id])
 		await G.wait(1.8)
 	P.states.clear()
+
+
+## what becomes of a friend who is drawn into something: pictures of them all the way, and what they are made of meanwhile
+func pulled() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 60.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	var H: Vector3 = Vector3(180, 0, -60)
+	for q in str(c.opt("of", "moonmake,blackhole")).split(","):
+		fix()
+		await ask("heal")
+		G.net.reset_land()
+		put(H)
+		await ask("put", [H + Vector3(0, 0, -24)])
+		await G.wait(1.0)
+		var R = G.net.pal
+		var lens := Camera3D.new()
+		M.add_child(lens)
+		lens.fov = 50
+		await cast(D.leg_spell(q), R.global_position + Vector3(0, 0, -4))
+		if c.opt("in", "") == "1":      # and somebody in there to look at
+			G.magic.legs.hold["seen"] = Time.get_ticks_msec() + 5000
+		lens.make_current()
+		var im := []
+		var t := 0.0
+		var next := 0.0
+		while t < float(c.opt("t", "9.6")):
+			if t < 8.0 and G.magic.legs.hold.has("id"):
+				G.magic.legs.hold["seen"] = Time.get_ticks_msec()
+			var m: Vector3 = R.mid()
+			lens.look_at_from_position(m + Vector3(3.2, 1.0, 3.2), m)
+			if c.opt("in", "") == "1" and G.fields.size() > 0:      # from the very middle of it
+				lens.look_at_from_position(G.fields[0].p + Vector3(2.2, .6, 0), G.fields[0].p + Vector3(-2.0, -.4, 0))
+			await RenderingServer.frame_post_draw
+			t += M.get_process_delta_time()
+			if t >= next:
+				next += float(c.opt("each", ".8"))
+				var mt = R.mats[0]
+				print("PULLED %s %.1f at %s up %.1f dead %s st %s states %s buffs %s | seen %s dis %.2f flash %.2f size %.2f sk %s" % [q, t, R.global_position.snappedf(.1), R.global_position.y - T.h(R.global_position.x, R.global_position.z), R.dead, R.st.keys(), R.states.keys(), R.buffs.keys(), R.mdl.is_visible_in_tree(), mt.get_shader_parameter("dissolve"), mt.get_shader_parameter("flash").a, R.size, R.sk.transform.basis.determinant()])
+				if DisplayServer.get_name() != "headless":
+					var g: Image = M.get_viewport().get_texture().get_image()
+					g.resize(480, 270)
+					im.append(g)
+		lens.queue_free()
+		if im.size() > 0:
+			var all := Image.create(480 * 4, 270 * ceili(im.size() / 4.0), false, im[0].get_format())
+			for i in im.size():
+				all.blit_rect(im[i], Rect2i(0, 0, 480, 270), Vector2i(480 * (i % 4), 270 * (i / 4)))
+			all.save_png("user://pulled_%s.png" % q)
+		await G.wait(1.0)
+
+
+func c_ride(a) -> void:
+	G.player.states.clear()
+	G.player.steed.call_up(a[0], 200)
+
+
+func c_steed(_a) -> Array:
+	var P = G.player
+	return [P.steed.k, P.steed.share(), T.h(P.global_position.x, P.global_position.z), P.hp / G.max_hp(), P.global_position]
+
+
+func c_leap(_a) -> void:
+	G.player.jump()
+
+
+## a friend on something large: it can be hit, it says how much is left of it, and it dies on both screens
+func summons() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 5.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	var H := Vector3(180, 0, -60)
+	var lens := Camera3D.new()
+	M.add_child(lens)
+	lens.fov = 55
+	var im := []
+	var snap := func() -> void:
+		if DisplayServer.get_name() == "headless":
+			return
+		await RenderingServer.frame_post_draw
+		var g: Image = M.get_viewport().get_texture().get_image()
+		g.resize(640, 360)
+		im.append(g)
+	for q in str(c.opt("of", "bunta,manda,wolf")).split(","):
+		fix()
+		await ask("heal")
+		G.net.reset_land()
+		put(H)
+		await ask("put", [H + Vector3(0, 0, -34)])
+		await ask("ride", [q])
+		await G.wait(1.8)
+		var R = G.net.pal
+		var S = G.net.rival
+		ok(R.steed.k == q, "%s: they are on it here as well" % q)
+		var h: float = R.steed.height()
+		lens.make_current()
+		var film := func(far := 1.0) -> void:
+			var m: Vector3 = R.global_position + Vector3(0, h * .6 + .8, 0)
+			lens.look_at_from_position(m + Vector3(h + 3, h * .3 + .5, h * 1.3 + 4) * far, m)
+		film.call()
+		var y0: float = T.h(R.global_position.x, R.global_position.z)
+		await ask("leap")
+		await G.wait(4.2)
+		var d: Array = await ask("steed")
+		print("PULLED %s: one landing, the ground went down %.2f here and %.2f there" % [q, y0 - T.h(R.global_position.x, R.global_position.z), y0 - d[2]])
+		ok(absf(T.h(d[4].x, d[4].z) - d[2]) < .15, "%s: the same hole on both sides (%.2f, %.2f)" % [q, T.h(d[4].x, d[4].z), d[2]])
+		var belly: Vector3 = R.global_position + Vector3(0, h * .3 + .3, 0)
+		look(belly)
+		await cast(D.from_parts("fire", "bolt", ""), belly)
+		await G.wait(1.6)
+		var e: Array = await ask("steed")
+		print("PULLED %s: a bolt in the belly: %.3f left there, %.3f here, rider %.2f" % [q, e[1], R.steed.share(), e[3]])
+		ok(e[1] < 1.0, "%s: hitting the body hurts it" % q)
+		ok(absf(e[1] - R.steed.share()) < .06, "%s: both know how much is left" % q)
+		film.call()
+		await snap.call()
+		var n := 0
+		var half := false
+		while R.steed.on() and n < 60:
+			n += 1
+			fix()
+			S.damage(900.0, "fire")
+			await G.wait(.45)
+			if not half and R.steed.share() < .5:
+				half = true
+				film.call()
+				await snap.call()
+		film.call()
+		for i in 5:
+			await snap.call()
+			await G.wait(.3)
+		var f: Array = await ask("steed")
+		print("PULLED %s: %d hard hits and it was dead; there on '%s', rider %.2f" % [q, n, f[0], f[3]])
+		ok(f[0] == "" and not R.steed.on(), "%s: dead on both sides" % q)
+		await G.wait(5.0)
+		ok(not R.steed.on(), "%s: and it does not come back" % q)
+		var lie: Array = G.fx.get_children().filter(func(x): return x.get_script() != null and String(x.get_script().resource_path).ends_with("fallen.gd") and not x.is_queued_for_deletion())
+		for x in lie:
+			print("PULLED still there: %s t %.2f down %.2f at %s floor %.2f v %s" % [x.k, x.t, x.down, x.p, x._floor(x.p), x.v])
+		ok(lie.is_empty(), "%s: and nothing left lying about" % q)
+	lens.queue_free()
+	G.player.cam.make_current()
+	put(H)
+	fix()
+	G.player.steed.call_up("ken", 60)
+	await G.wait(1.5)
+	G.player.steed.pool *= .4
+	await G.wait(.8)
+	await snap.call()
+	if im.size() > 0:
+		var all := Image.create(640 * 4, 360 * ceili(im.size() / 4.0), false, im[0].get_format())
+		for i in im.size():
+			all.blit_rect(im[i], Rect2i(0, 0, 640, 360), Vector2i(640 * (i % 4), 360 * (i / 4)))
+		all.save_png("user://pulled_summons.png")
+
+
+func c_farm(a) -> Array:
+	var l := []
+	for q in G.creatures:
+		if q.kind in ["horse", "cow", "pig", "goat", "bear", "icebear", "monkey", "elephant", "camel", "sheep"] and q.global_position.distance_to(a[0]) < 30:
+			l.append([q.nid, q.kind, snappedf(q.sc, .001), q.mk[1], q.global_position])
+	l.sort_custom(func(x, y): return x[0] < y[0])
+	return l
+
+
+func c_houses(_a) -> Array:
+	return [G.world.B.list.size(), G.world.B.list.reduce(func(n, b): return n + b.alive, 0), G.world.props.size()]
+
+
+func c_folks(_a) -> Array:
+	var l: Array = G.creatures.filter(func(q): return q.kind == "wizard").map(func(q): return q.nm)
+	l.sort()
+	return l
+
+
+## the capital, its houses and the animals are the same for both, and a friend's health bar looks at you from every side
+func city() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": true, "cool": true}])
+	var o: Vector3 = G.world.city + Vector3(0, 0, 40)
+	put(o)
+	await ask("put", [o + Vector3(0, 0, -7)])
+	await G.wait(1.0)
+	var a: Array = c_houses(0)
+	var b: Array = await ask("houses", [0])
+	ok(a == b, "the same city on both sides: %s, %s" % [a, b])
+	var fa: Array = c_folks(0)
+	var fb: Array = await ask("folks", [0])
+	ok(fa.size() > 25 and fa == fb, "the same people live in it (%d, %d)" % [fa.size(), fb.size()])
+	var lens := Camera3D.new()
+	M.add_child(lens)
+	lens.fov = 40
+	var im := []
+	if DisplayServer.get_name() != "headless":
+		await ask("heal")
+		G.ui.visible = false
+		for i in 8:
+			var m: Vector3 = G.net.pal.global_position + Vector3(0, 1.7, 0)
+			var an := i * PI / 4
+			lens.look_at_from_position(m + Vector3(cos(an) * 4, 0 if i % 2 else 2.2, sin(an) * 4), m)
+			lens.make_current()
+			await G.wait(.15)
+			lens.look_at_from_position(m + Vector3(cos(an) * 4, 0 if i % 2 else 2.2, sin(an) * 4), m)
+			await RenderingServer.frame_post_draw
+			var g: Image = M.get_viewport().get_texture().get_image()
+			g.resize(480, 270)
+			im.append(g)
+		var all := Image.create(480 * 4, 270 * 2, false, im[0].get_format())
+		for i in 8:
+			all.blit_rect(im[i], Rect2i(0, 0, 480, 270), Vector2i(480 * (i % 4), 270 * (i / 4)))
+		all.save_png("user://pulled_city.png")
+		G.player.cam.make_current()
+	# a blast in a street
+	var hs: Array = G.world.B.list.filter(func(q): return q.kind == "house" and q.p.distance_to(o) < 45)
+	var h: Dictionary = hs[0]
+	var i0: int = G.world.B.list.find(h)
+	var n0: int = h.alive
+	for i in 6:
+		G.world.hurt(h.p + Vector3(0, 1.0, 0), 4.0, 300, "fire")
+		await G.wait(.4)
+	await G.wait(4.0)
+	a = c_houses(0)
+	b = await ask("houses", [0])
+	print("PULLED a house of %d pieces has %d left; the city %s here, %s there" % [n0, h.alive, a, b])
+	ok(h.alive < n0, "a blast takes pieces off house %d" % i0)
+	ok(absi(a[1] - b[1]) <= 2, "and the same is standing on both sides")
+	# the farms
+	for q in G.world.pens:
+		put(q.p + Vector3(3, 0, 3))
+		await ask("put", [q.p + Vector3(-3, 0, 3)])
+		G.life._farms()
+		await G.wait(1.5)
+		var x: Array = c_farm([q.p])
+		var y: Array = await ask("farm", [q.p])
+		var same = x.size() == y.size() and x.size() >= q.k.size()
+		for i in mini(x.size(), y.size()):
+			same = same and x[i][0] == y[i][0] and x[i][1] == y[i][1] and absf(x[i][2] - y[i][2]) < .01 and x[i][3].is_equal_approx(y[i][3])
+		ok(same, "the animals in the pen at %s are the same for both: %s | %s" % [q.p, x.map(func(z): return z[1]), y.map(func(z): return z[1])])
+	var p: Dictionary = G.world.pens[0]
+	put(p.p + Vector3(0, 0, 40))
+	await G.wait(20.0)
+	var out: Array = p.on.filter(func(q): return is_instance_valid(q) and Vector2(q.global_position.x - p.p.x, q.global_position.z - p.p.z).length() > p.r + 2.5)
+	ok(out.is_empty() and p.on.size() == p.k.size(), "after a while they are all still in their pen")
+	# a bear that is hit, and one that is dead
+	put(Vector3(-30, 0, 20))
+	await ask("put", [Vector3(-26, 0, 20)])
+	for k in ["bear", "icebear", "elephant", "horse", "monkey", "goat"]:
+		var m = M.spawn(k, T.at(Vector3(-28, 0, 27)), {"team": 2, "tint": G.life.coat(k)})
+		await G.wait(.5)
+		var had: int = m.team
+		m.take(5.0, "fire", "", Vector3.ZERO, 1)
+		await G.wait(.4)
+		var want: int = 0 if k in ["bear", "icebear", "elephant"] else 2
+		ok(m.team == want, "%s, once hit: %s" % [k, "fights back" if want == 0 else "runs"])
+		await G.wait(1.6 if want == 0 else .4)
+		m.take(99999.0, "fire", "", Vector3.ZERO, 1)
+		await G.wait(.8)
+		var left: Array = await ask("farm", [Vector3(-28, m.global_position.y if is_instance_valid(m) else 0.0, 27)])
+		ok(not left.any(func(z): return z[1] == k), "%s: gone on both sides" % k)
+		fix()

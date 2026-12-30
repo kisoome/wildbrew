@@ -932,7 +932,48 @@ def bolts():
     vary("sandrush", 2, sandrush, .38, fade=.5)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts"]:
+def barn():
+    """the animals of farms and wild places"""
+    def swell(d, k=.6): return np.sin(np.pi * np.minimum(1, T(d) / d)) ** k
+    def moo():
+        d = rng.uniform(1.1, 1.5); t = T(d) / d
+        x = glottal(d, 118 * (1 + .28 * np.sin(np.pi * t ** .7)) * rng.uniform(.92, 1.08), [(330, 90, 1), (700, 140, .55 ), (240, 70, .6), (2100, 400, .08)], .03)
+        return room(unit(x) * swell(d, .5), 1.2, .18, 3000)
+    vary("moo", 3, moo, .42)
+    def neigh():
+        d = rng.uniform(1.2, 1.5); t = T(d) / d
+        f = (980 - 520 * t) * (1 + .10 * np.sin(TAU * 9.5 * T(d)) * np.minimum(1, t * 5))
+        x = glottal(d, f, [(1300, 350, 1), (2600, 500, .6), (800, 200, .5)], .22)
+        o = np.concatenate([unit(x) * swell(d, .45) * (.72 + .28 * np.sin(TAU * 9.5 * T(d))), Z(.5)])
+        return room(add(o, noise(.4, 200, 1500) * np.sin(np.pi * T(.4) / .4) * (.5 + .5 * np.sin(TAU * 24 * T(.4))), d - .05, .35), 1.2, .2, 5000)
+    vary("neigh", 3, neigh, .36)
+    def oink():
+        o = Z(.8)
+        for i in range(rng.integers(2, 4)):
+            d = rng.uniform(.13, .22); t = T(d) / d
+            add(o, unit(glottal(d, 95 * (1 + .5 * t), [(480, 130, 1), (1250, 250, .7), (2300, 400, .3)], .5)) * np.sin(np.pi * t) ** .7, i * rng.uniform(.19, .25), rng.uniform(.6, 1))
+        return o
+    vary("oink", 3, oink, .32)
+    def bleat():
+        d = rng.uniform(.6, .85); t = T(d) / d
+        x = glottal(d, 360 * (1 - .12 * t) * (1 + .05 * np.sin(TAU * 13 * T(d))), [(850, 150, 1), (1700, 250, .7), (2700, 400, .3)], .12)
+        return room(unit(x) * swell(d, .5) * (.6 + .4 * np.sin(TAU * 13 * T(d))), 1., .15, 5000)
+    vary("bleat", 3, bleat, .32)
+    def ook():
+        o = Z(1.0)
+        for i in range(rng.integers(3, 6)):
+            d = .11; t = T(d) / d
+            add(o, unit(glottal(d, (420 + 60 * i) * (1 + .5 * np.sin(np.pi * t)), [(620, 160, 1), (1200, 250, .5)], .16)) * np.sin(np.pi * t), i * .155, .5 + i * .1)
+        return room(o, .9, .2, 5000)
+    vary("ook", 3, ook, .30)
+    def trumpet():
+        d = rng.uniform(1.2, 1.6); t = T(d) / d
+        x = glottal(d, 330 * (1 + .55 * np.minimum(1, t * 5) - .25 * t ** 3) * (1 + .02 * np.sin(TAU * 21 * T(d))), [(900, 220, 1), (1750, 300, .9), (3000, 500, .5)], .2)
+        return room(np.tanh(unit(x) * 2.2) * swell(d, .35), 1.6, .3, 6000)
+    vary("trumpet", 2, trumpet, .42)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

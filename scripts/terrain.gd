@@ -426,6 +426,18 @@ func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
 	G.net.op(0, "crater_", [p, r, depth, rim])
 
 
+## where something heavy came down. It leaves its mark, once: the same feet on the same spot do not dig a well
+func dent(p: Vector3, r: float, depth: float) -> void:
+	if roofed(p):
+		return
+	var y := 0.0
+	for i in 8:
+		y += h(p.x + cos(i * TAU / 8) * r * 1.7, p.z + sin(i * TAU / 8) * r * 1.7) / 8
+	depth = minf(depth, depth * 1.4 - (y - p.y))
+	if depth > .08:
+		G.net.op(0, "crater_", [p, r, depth, .22])
+
+
 const DRY_ := -98.0
 const BLAST := 25.0      # from this size on, nothing above it stays up either
 

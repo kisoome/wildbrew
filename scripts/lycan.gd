@@ -74,6 +74,8 @@ func start(o, k) -> void:
 	if own.age_ < 1.0 or own.dead:      # you came in on it
 		t = FULL
 		_hide()
+	else:
+		visible = false      # not before its paint has been told how much of it there is
 
 
 ## copies of what they are wearing, so that it can come off this one alone
@@ -275,13 +277,14 @@ func _pose(dt: float) -> void:
 		gait += dt * (sp * .27 + 1.2) * TAU * .52
 		var c := gait
 		var stretch := sin(c)
-		_to("hips", e(1.02 + stretch * .16, 0, 0), run)
-		_to("chest", e(.22 - stretch * .20, 0, 0), run)
-		_to("head", e(-1.38 + stretch * .06, 0, 0), run)
+		_to("hips", e(1.08 + stretch * .14, 0, 0), run)
+		_to("chest", e(-.14 - stretch * .16, 0, 0), run)      # the shoulders up, and the head in front of them and over them
+		_to("head", e(-1.08 + stretch * .06, 0, 0), run)
+		sk.set_bone_pose_position(bi.head, sk.get_bone_pose_position(bi.head) + Vector3(0, .05, -.12) * run)
 		for s in [["R", 0.0, 1.0], ["L", .55, -1.0]]:
 			var f := sin(c + .6 + s[1])
 			var h := sin(c + 3.5 + s[1])
-			_to("arm" + s[0], e(-1.35 - f * .85, 0, .34 * s[2]), run)
+			_to("arm" + s[0], e(-1.00 - f * .85, 0, .34 * s[2]), run)
 			_to("fore" + s[0], e(-.25 - maxf(0.0, cos(c + .6 + s[1])) * .85, 0, .10 * s[2]), run)
 			_to("hand" + s[0], e(-.35 + f * .35), run)
 			_to("leg" + s[0], e(-.85 - h * .85, 0, 0), run)

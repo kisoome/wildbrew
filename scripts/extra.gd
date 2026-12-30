@@ -30,12 +30,6 @@ func setup() -> void:
 	age_ = 99.0
 	step_ph = randf() * TAU
 	hp = 100.0
-	if id != G.net.me and G.net.pals.has(id):      # nobody else can tell which one is real
-		plate = G.net.pals[id].node.plate.duplicate()
-		add_child(plate)
-		bar = G.net.pals[id].node.bar.duplicate()
-		bar.top_level = true
-		add_child(bar)
 
 
 func my_look() -> Dictionary:
@@ -84,6 +78,3 @@ func drive(dt: float, at: Vector3, v: Vector3, ry: float, up: bool) -> void:
 	var wat: float = G.terrain.pond(at.x, at.z, at.y)
 	var swim: bool = wat - G.terrain.walk(at.x, at.z, at.y) > .95 and at.y < wat - .3
 	_pose(dt, sp, swim, has_state("fly") and not steed.on())
-	if plate:
-		plate.position.y = 2.25 * size + .1
-		bar.global_position = at + Vector3(0, 2.02 * size + .1, 0)

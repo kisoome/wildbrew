@@ -16,6 +16,8 @@ var cam_side := 1.0
 var key_n: Control
 var key_p := 0.0
 var tell_t := 0.0
+const REST := 1200       # milliseconds after one before anybody in it casts or strikes again: everyone is still clicking
+var rest_ := 0           # when yours is over
 var last := ""          # how your latest one ended
 var bot := 0.0           # for tests: clicks a second
 
@@ -37,6 +39,11 @@ func bout(id: int):
 ## are your own hands full of it?
 func on_me() -> bool:
 	return not bouts.is_empty() and bout(G.net.me) != null
+
+
+## or have you only just stopped clicking?
+func busy() -> bool:
+	return Time.get_ticks_msec() < rest_ or on_me()
 
 
 ## a beam or a ball says where it is, every frame. o: whose hands, f: the front of it, body: how big a ball is, 0 for a beam.
@@ -344,6 +351,7 @@ func _done(b: Dictionary, w: int) -> void:
 	for q in [[b.a, b.b], [b.b, b.a]]:
 		over[q[0]] = [q[0] == w, q[1], now]
 	if G.net.me in [b.a, b.b]:
+		rest_ = now + REST
 		last = "nobody" if w == 0 else ("won" if w == G.net.me else "lost")
 	var leg = G.magic.legs
 	var p: Vector3 = b.at

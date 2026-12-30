@@ -31,6 +31,7 @@ var hop := 0.0           # how far through a hop a toad is
 var tr
 var pal                  # one of the ones that were called (pals.gd)
 var squat := 1.0
+var died := -9.0
 
 
 func mine() -> bool:
@@ -97,6 +98,35 @@ func off() -> void:
 		own.vel.y = maxf(own.vel.y, 5)
 
 
+## how much of it is left, 0 to 1
+func share() -> float:
+	return clampf(pool / KIND[k][6], 0, 1) if k != "" else 1.0
+
+
+## it dies, here and on everybody else's computer
+func perish() -> void:
+	died = t
+	if k == "":
+		return
+	if k != "cloud" and is_instance_valid(n):      # it stays where it is; you do not
+		var F: Node3D = load("res://scripts/fallen.gd").new()
+		G.fx.add_child(F)
+		F.start(n, k, KIND[k], pal, own.vel, dy)
+		n = null
+		pal = null
+	off()
+	if mine() and not own.dead:
+		_step_off()
+	_leave()
+	own.mdl.visible = true
+
+
+## where there is something to hit: the middle of the animal, and how far out from there it goes. You are on top of it
+func bulk() -> Vector2:
+	var h := height()
+	return Vector2(h * .55 + .3, clampf(h * .5, .5, 4.5))
+
+
 ## the animal is bigger than you are, and in the way
 func shield(q: float) -> float:
 	if k == "" or not mine():
@@ -111,7 +141,8 @@ func shield(q: float) -> float:
 		return q - a
 	if pool <= 0:
 		G.ui.toast("That was all it could take", Color("ffb0a0"))
-		off()
+		G.net.tell("kin", ["fall", own.global_position])
+		perish()
 		own.vel += Vector3(G.to(4), 9, G.to(4))
 	return q - a
 
@@ -179,12 +210,12 @@ func jump_v() -> float:
 	return KIND[k][5]
 
 
-func landed(v: float) -> void:   # nobody argues with that much frog
+## the answer: how fast it goes back up
+func landed(v: float) -> float:   # nobody argues with that much frog
 	if pal:
-		_landed(v)
-		return
+		return _landed(v)
 	if k != "toad" or v < 9:
-		return
+		return 0.0
 	var p: Vector3 = own.global_position
 	sq = .5
 	G.fx.ring(p, 9, "earth", .5)
@@ -194,12 +225,13 @@ func landed(v: float) -> void:   # nobody argues with that much frog
 	if mine():
 		G.net.tell("kin", ["thud", p])
 		_thud(p)
+	return 0.0
 
 
 ## each according to weight. The round one bounces
-func _landed(v: float) -> void:
+func _landed(v: float) -> float:
 	if v < 8 or not PALS.LAND.has(k):
-		return
+		return 0.0
 	var p: Vector3 = own.global_position
 	var L: Array = PALS.LAND[k]
 	pal.sq = .5
@@ -212,23 +244,24 @@ func _landed(v: float) -> void:
 		_thud(p)
 		if k == "tatsu" and pal.bounce < 2 and v > 11:
 			pal.bounce += 1
-			own.vel.y = v * .62
-			own.air = true
 			Sfx.at("jump", p, 2, .5)
-		else:
-			pal.bounce = 0
+			return v * .62
+		pal.bounce = 0
+	return 0.0
 
 
 func _thud(p: Vector3) -> void:
+	var T = own.mg.ter      # on a friend's computer: land that takes no notice. The hole arrives by itself
+	var W = own.mg.wor
 	if pal and PALS.LAND.has(k):
 		var L: Array = PALS.LAND[k]
-		G.terrain.crater(p, L[0] * .62, L[2])
-		G.world.hurt(p + Vector3(0, 1, 0), L[0] * .7, L[1] * 2.4, "earth")
+		T.dent(p, L[0] * .62, L[2])
+		W.hurt(p + Vector3(0, 1, 0), L[0] * .7, L[1] * 2.4, "earth")
 		for c in own.mg.foes(p, L[0]):
 			own.mg.strike(c, own.lg.S("earth", L[1]), 1, (c.global_position - p).normalized() * 9 + Vector3(0, 9 + L[0] * .5, 0))
 		return
-	G.terrain.crater(p, 3.6, .8)
-	G.world.hurt(p + Vector3(0, 1, 0), 4.0, 160, "earth")
+	T.dent(p, 3.6, .8)
+	W.hurt(p + Vector3(0, 1, 0), 4.0, 160, "earth")
 	for c in own.mg.foes(p, 5.5):
 		own.mg.strike(c, own.lg.S("earth", 52), 1, (c.global_position - p).normalized() * 9 + Vector3(0, 9, 0))
 
@@ -248,7 +281,7 @@ func _process(dt: float) -> void:
 			if w == "" and mine() and not own.dead:
 				_step_off()
 			_leave()
-		if w != "":
+		if w != "" and (mine() or t - died > .7):      # an old word that comes late does not bring it back
 			_arrive(w)
 	if k == "":
 		return

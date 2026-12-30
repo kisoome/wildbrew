@@ -40,7 +40,7 @@ func setup() -> void:
 
 
 func woody(k: String) -> bool:
-	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree", "stall", "stall_0", "stall_1", "wagon"] or k.begins_with("tree") and k != "tree_ash"
+	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree", "stall", "stall_0", "stall_1", "wagon", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin", "scarecrow", "trough", "bench", "ship", "flagpole"] or k.begins_with("tree") and k != "tree_ash"
 
 
 func _key(p: Vector3) -> Vector2i:
@@ -348,7 +348,7 @@ func _houses(d: float) -> void:
 			b.burn[i] += d
 			var t: float = b.burn[i]
 			q.ch = smoothstep(0.0, 4.5, t)
-			b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(q.ch, minf(1, t), 0, 0))
+			G.world.B.char_(b, q, minf(1, t))
 			if (i + int(t)) % 2 == 0 or q.k != "p_shingle":
 				var ph := fmod(i * .173, 1.0)
 				var ax: Vector3 = q.x.basis.x.normalized() * q.half.x * (ph * 1.6 - .8)

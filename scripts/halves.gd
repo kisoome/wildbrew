@@ -32,6 +32,13 @@ func setup() -> void:
 				var o := skin(m.get_active_material(i))
 				if o:
 					m.set_surface_override_material(i, o)
+	var h2: Node3D = G.model("wolf")      # and somebody made of slime, before they first run down (kin.gd)
+	warm.add_child(h2)
+	for m in h2.find_children("*", "MeshInstance3D", true, false):
+		var o := G.shader_mat("toon_melt")
+		o.next_pass = G.shader_mat("outline_melt")
+		for i in m.mesh.get_surface_count():
+			m.set_surface_override_material(i, o)
 	for m in warm.find_children("*", "GeometryInstance3D", true, false):
 		m.extra_cull_margin = 16000
 	for n in warm.get_children():

@@ -1106,7 +1106,7 @@ func _moonmake(_f: Vector3, aim: Vector3) -> void:
 	heart.scale = Vector3.ONE * .5
 	var halo := _glow(Color("a06aff"), 1.0, 2.0, core)
 	halo.scale = Vector3.ONE * 1.3
-	var inside := _ball(G.shader_mat("toon", {"tint": Color("6e665e"), "rim": .15}), Vector3.ZERO, core)      # packed earth, under the stones
+	var inside := _ball(G.shader_mat("toon_both", {"tint": Color("6e665e"), "rim": .15}), Vector3.ZERO, core)      # packed earth, under the stones. From inside as well: it closes behind whoever is drawn in
 	inside.scale = Vector3.ONE * .01
 	inside.extra_cull_margin = 200
 	const MANY := 2100

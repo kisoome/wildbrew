@@ -7,6 +7,9 @@ var B
 var rng := RandomNumberGenerator.new()
 
 
+var town               # who builds the houses
+
+
 func at(x: float, z: float) -> Vector3:
 	return T.at(Vector3(x, 0, z))
 
@@ -55,6 +58,7 @@ func build(w) -> void:
 	rng.seed = 41
 	for n in T.info.pads:
 		W.spots[n] = pad(n)
+	town = load("res://scripts/town.gd").new(self)
 	_home()
 	_village()
 	_castle()
@@ -62,6 +66,8 @@ func build(w) -> void:
 	_camps()
 	_roads()
 	_far_places()
+	town.villages()
+	town.capital()
 	_magic()
 	_lava()
 	_falls()
@@ -218,28 +224,28 @@ func _wilds() -> void:
 		P("boat", a + d * 12 + d.cross(Vector3.UP) * 3.6, 1.0, rng.randf() * TAU)
 	for q in [[60, 9], [150, 11], [270, 10]]:
 		var p := ring(c, q[0], q[1])
-		B.cottage(p, face(p, c + d * 20), 4, 4, Color(.62, .92, 1.1, 1))
+		town.house(p, face(p, c + d * 20), "plank", 6, 4, 1, {"wt": Color(.72, .95, 1.1), "lt": Color(.72, .95, 1.1), "rt": town.SLATE})
 	lamp(c)
 	P("barrel", c + Vector3(3, 0, 1)); P("barrel", c + Vector3(3.8, 0, .3)); P("crate", c + Vector3(-3, 0, 2), 1.0, .5)
 	# houses on legs in the bog
 	c = pad("stilts")
 	for i in 4:
 		var p := ring(c, i * 90 + 30, 12)
-		B.cottage(Vector3(p.x, maxf(p.y, .2), p.z), face(p, c), 4, 4, Color(.62, .85, .5, 1), 2.3)
+		town.house(Vector3(p.x, maxf(p.y, .2), p.z), face(p, c), "bog", 4, 4, 1, {"up": 2.3, "wt": Color(.66, .80, .62), "lt": Color(.66, .80, .62), "rt": Color(.48, .66, .50), "steep": 1.35, "chim": false})
 	P("campfire", c, 1.0)
 	light(c + Vector3(0, 1, 0), Color("8affa0"), 11)
 	W.add_chest(c + Vector3(2, 0, 0), 2)
 	# the smith who liked it hot
 	c = pad("forge")
 	B.tower(c, 4.2, 13, false, false, Color(.42, .38, .44))
-	B.cottage(ring(c, 120, 13), face(ring(c, 120, 13), c), 5, 4, Color(.45, .40, .46, 1))
+	town.house(ring(c, 120, 13), face(ring(c, 120, 13), c), "stone", 6, 4, 1, {"wt": Color(.42, .38, .44), "lt": Color(.36, .32, .38), "rt": town.paint("6a5a68")})
 	for i in 5:
 		P(["crate", "barrel", "pillar_b", "campfire", "statue"][i], ring(c, 30 + i * 44, 9), 1.0, rng.randf() * TAU)
 	light(ring(c, 162, 9) + Vector3(0, 1, 0), Color("ff7a2a"), 10)
 	W.add_chest(c, 3)
 	# somebody lives out in the dunes
 	c = pad("hermit")
-	B.cottage(c, .6, 5, 4, Color(1.35, .95, .55, 1))
+	town.house(c, .6, "clay", 6, 4, 1, {"dome": 1, "wt": Color(1.1, .92, .74), "rt": town.RUST})
 	P("well", c + Vector3(7, 0, 5)); P("tent", c + Vector3(-8, 0, 4), 1.0, 1.0); P("barrel", c + Vector3(3.6, 0, 4))
 	lamp(c + Vector3(3, 0, 6))
 	W.add_chest(c + Vector3(-5, 0, -4), 2)
@@ -407,7 +413,7 @@ func _far_places() -> void:
 		lamp(ring(c, a + 21, 11))
 	for q in [[35, 22], [120, 23], [255, 24], [300, 22]]:
 		var p := ring(c, q[0], q[1])
-		B.cottage(p, face(p, c), 5, 4, Color(1.5, .85, .5, 1), 0.0, 1 + int(q[0]) % 2)
+		town.house(p, face(p, c), "clay", 6, 4, 1 + int(q[0]) % 2, {"wt": Color(1.12, .78, .60), "awn": Color(1.1, .9, .5)}.merged({"dome": 1, "rt": town.GOLD} if int(q[0]) % 3 == 0 else {}))
 	W.spots["bazaar"] = ring(c, 60, 7)
 	# ---- the giant who sat down
 	c = pad("colossus")
@@ -427,15 +433,11 @@ func _far_places() -> void:
 			toro(c + ab * Vector3(e * 12.5, 0, 14 - i * 8))
 	P("statue", c + ab * Vector3(0, 0, -11), 1.6, .4)
 	W.add_chest(c + ab * Vector3(0, 0, -8), 3)
-	# ---- the aqueduct that still carries water to nobody
-	var e_: Vector3 = B.aqueduct(at(92, 206), at(196, 288), maxf(at(140, 244).y, at(92, 206).y) + 11.0, Color(1.0, .98, .92))
-	W.spots["aqueduct"] = at(150, 236)
-	_ribbon([e_, e_ + Vector3(1.6, -.4, 1.3), e_ + Vector3(2.6, -4, 2.1), Vector3(e_.x + 3.1, T.h(e_.x + 3.1, e_.z + 2.6), e_.z + 2.6)], 2.4)
 	# ---- the lighthouse
 	c = pad("lighthouse")
 	B.tower(c, 3.6, 40, false, true, Color(1.35, 1.32, 1.25), Color(1.2, .5, .5), Color(1.45, .42, .34))
 	W.beacon = _beacon(c + Vector3(0, 19.0, 0))
-	B.cottage(ring(c, 200, 10), face(ring(c, 200, 10), c), 4, 4, Color(1.2, .5, .5, 1))
+	town.house(ring(c, 200, 10), face(ring(c, 200, 10), c), "plank", 4, 4, 1, {"wt": Color(1.2, 1.15, 1.1), "lt": Color(1.2, 1.15, 1.1), "rt": town.RED})
 	var dk := ring(c, 120, 12)
 	for k in 30:
 		if T.h(dk.x, dk.z) < 1.0:
@@ -507,7 +509,7 @@ func _far_places() -> void:
 	c = pad("tribe")
 	for i in 6:
 		var p := ring(c, i * 60 + 10, 16)
-		B.cottage(p, face(p, c), 4, 4, Color(.75, 1.05, .45, 1), 2.6 + (i % 3) * .9)
+		town.house(p, face(p, c), "bamboo", 4, 4, 1, {"up": 2.6 + (i % 3) * .9, "steep": 1.25, "chim": false})
 	for i in 6:
 		P("totem", ring(c, i * 60 + 40, 11), 1.3 + (i % 2) * .4, face(ring(c, i * 60 + 40, 11), c))
 	fire_bowl(c, 1.8)

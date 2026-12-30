@@ -225,7 +225,7 @@ func _hop(dt: float, sp: float, n: Node3D) -> void:
 			G.fx.shake(minf(.30, sz * .035), p)
 			Sfx.at("boom_s", p, -8 + sz, 1.0 - sz * .06)
 			if k == "bunta" and st.mine():      # the grass will remember
-				G.terrain.crater(p, 3.2, .22)
+				G.terrain.dent(p, 3.2, .22)
 		else:
 			Sfx.at("squish", p, -9, 1.0)
 	elif g > .5 and was < .22 and u >= .22:

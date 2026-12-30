@@ -42,6 +42,8 @@ var left_at := 0.0
 var born := 0.0
 var alt: Node3D          # what you look like when you are not yourself
 var alt_k := ""
+var runny := false         # painted with something that runs
+var melt := 0.0            # 1: nothing left of you but a puddle
 var bat_sk: Node3D
 var t := 0.0
 var aura: Node3D
@@ -274,6 +276,7 @@ func heard(a: Array) -> void:   # from a friend's computer
 	match a[0]:
 		"bones": leave(a[1])
 		"thud": own.steed._thud(a[1])
+		"fall": own.steed.perish()
 		"shed":
 			if own.steed.pal:
 				own.steed.pal.spare()
@@ -507,16 +510,29 @@ func _glow_up(k: String) -> void:
 					a.set_shader_parameter("amt", air_ * (1.0 if i == 0 else .55))
 
 
-func _other(_dt: float) -> void:
+func _other(dt: float) -> void:
 	var k := ""
+	var gone: bool = not own.dead and own.has_state("puddle")
+	if gone:
+		melt = minf(1.0, melt + dt / .55)
+	elif melt > 0:      # and back out of it
+		if melt >= 1.0:
+			Sfx.at("squish", own.mid(), 1, .9)
+		melt = maxf(0.0, melt - dt / .45) if not own.dead else 0.0
+		if melt <= 0:
+			own.spring.y += 3.2
 	if not own.dead:
 		for q in ["wisp", "bat", "heap", "puddle"]:
 			if own.has_state(q):
 				k = q
+		if k == "" and melt > 0:
+			k = "puddle"
 	if k != alt_k:
+		var was := alt_k
 		alt_k = k
 		if alt:
-			G.fx.puffs(own.mid(), .7, "shadow", 7, .5, Color("3a2a48") if alt_k != "wisp" else Color("cfefff"))
+			if was != "puddle":
+				G.fx.puffs(own.mid(), .7, "shadow", 7, .5, Color("3a2a48") if alt_k != "wisp" else Color("cfefff"))
 			alt.queue_free()
 			alt = null
 		if k != "":
@@ -564,10 +580,47 @@ func _other(_dt: float) -> void:
 						if i >= 0:
 							q.set_bone_pose_rotation(i, q.get_bone_rest(i).basis.get_rotation_quaternion() * Quaternion.from_euler(Vector3(0, 0, a * n[1])))
 				bat_sk.position.y = .9 + sin(t * 22.0) * .06
-			"puddle": alt.scale = Vector3(1 + sin(t * 7) * .06, 1 + sin(t * 9) * .2, 1 - sin(t * 7) * .06)
+			"puddle":      # it runs out from under the feet while the rest comes down into it
+				var wide := smoothstep(.10, .95, melt)
+				var calm := smoothstep(.85, 1.0, melt)
+				alt.get_child(0).scale = Vector3(.95 * wide, .14 * smoothstep(.1, .6, melt), .95 * wide) + Vector3.ONE * .001
+				alt.get_child(0).position.y = lerpf(-.06, .08, smoothstep(.1, .7, melt))
+				for i in [1, 2]:
+					alt.get_child(i).scale = Vector3(.05, .09, .05) * maxf(.001, calm)
+				alt.scale = Vector3(1 + sin(t * 7) * .06 * calm, 1 + sin(t * 9) * .2 * calm, 1 - sin(t * 7) * .06 * calm) * own.size
+	_run_down()
 	if mine() and alt_k == "" and mark:
 		mark.queue_free()
 		mark = null
+
+
+## everything they are wearing and holding goes the same way
+func _run_down() -> void:
+	var on: bool = melt > 0 and melt < 1.0
+	if not on and not runny:
+		return
+	if not on and melt >= 1.0:      # nothing to be seen of them anyway
+		return
+	runny = on
+	var goo := LOOK_skin()
+	for m in own.mats + own.smats:
+		if not m is ShaderMaterial:
+			continue
+		var n: String = m.shader.resource_path.get_file()
+		if on and n == "toon.gdshader":
+			m.shader = load("res://shaders/toon_melt.gdshader")
+			if m.next_pass:
+				m.next_pass = G.shader_mat("outline_melt")
+		elif not on and n == "toon_melt.gdshader":
+			m.shader = load("res://shaders/toon.gdshader")
+			if m.next_pass:
+				m.next_pass = G.outline()
+		if on:
+			var at := Vector4(own.global_position.x, own.global_position.y, own.global_position.z, melt)
+			m.set_shader_parameter("melt", at)
+			m.set_shader_parameter("goo", goo)
+			if m.next_pass:
+				m.next_pass.set_shader_parameter("melt", at)
 
 
 ## where your bones lie, wherever you are looking

@@ -342,9 +342,17 @@ func btn(t: String, cb: Callable, sz := 17) -> Button:
 var mirror_ok := false      # only for taking pictures of it
 
 
+func mirror_here() -> bool:
+	return G.sandbox and not G.duel.on and not G.duel.lobby
+
+
 func show_panel(n: String) -> void:
-	if n == "style" and G.main.playing and not mirror_ok:      # who you are is settled before you set out
-		return
+	if n == "style" and G.main.playing and not mirror_ok:      # who you are is settled before you set out. Unless it is only the sandbox
+		if not mirror_here():
+			return
+		if G.player.form != "" or G.player.kin.gone() or G.player.dead:
+			toast("Turn back into yourself first", Color("ffb0a0"), "deny")
+			return
 	var was := open
 	mdl_view = null
 	super(n)
@@ -727,7 +735,7 @@ func _title() -> void:
 func _pause() -> void:
 	super()
 	var v: Control = panel.get_child(1).get_child(0)
-	for q in [["Map and journal   M", "map"]]:
+	for q in [["Map and journal   M", "map"]] + ([["Wardrobe", "style"]] if mirror_here() else []):
 		var b := btn(q[0], func(): show_panel(q[1]), 20)
 		v.add_child(b)
 		v.move_child(b, 2)

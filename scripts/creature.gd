@@ -46,6 +46,14 @@ const K := {
 	"penguin": {"n": "Waddler", "hp": 24, "sp": 6.5, "dmg": 0, "rad": .32, "h": .42, "m": .8, "xp": 5, "g": 0, "drop": {"silverfin": .8}, "weak": [], "res": ["ice", "water"], "s": 1.35, "snd": "squeak", "wild": "shy", "see": 7.0, "x": 1},
 	"camel": {"n": "Dromad", "hp": 110, "sp": 6.0, "dmg": 0, "rad": .65, "h": 1.1, "m": 2.6, "xp": 8, "g": 0, "drop": {"cactusfruit": .9}, "weak": [], "res": [], "s": 1.25, "snd": "hoof", "wild": "shy", "see": 5.0, "x": 1},
 	"butterfly": {"n": "Glasswing", "hp": 3, "sp": 2.2, "dmg": 0, "rad": .2, "h": .1, "m": .2, "xp": 3, "g": 0, "drop": {"mothdust": .8}, "weak": [], "res": [], "s": 1.7, "fly": .8, "snd": "", "wild": "drift", "see": 0.0, "catch": 1, "x": 1},
+	"horse": {"n": "Horse", "hp": 95, "sp": 12.5, "dmg": 0, "rad": 0.6, "h": 1.15, "m": 2.4, "xp": 9, "g": 0, "drop": {"skyfeather": .5, "goldleaf": .3}, "weak": [], "res": [], "s": 1.2, "snd": "neigh", "wild": "shy", "see": 13.0},
+	"cow": {"n": "Cow", "hp": 90, "sp": 4.5, "dmg": 0, "rad": 0.65, "h": 0.95, "m": 3.0, "xp": 7, "g": 0, "drop": {"honeycomb": .8}, "weak": [], "res": [], "s": 1.2, "snd": "moo", "wild": "shy", "see": 2.5},
+	"pig": {"n": "Pig", "hp": 45, "sp": 5.5, "dmg": 0, "rad": 0.45, "h": 0.45, "m": 1.4, "xp": 5, "g": 0, "drop": {"pixiestool": .8}, "weak": [], "res": [], "s": 1.25, "snd": "oink", "wild": "shy", "see": 3.0},
+	"goat": {"n": "Cliff Goat", "hp": 55, "sp": 7.5, "dmg": 0, "rad": 0.45, "h": 0.75, "m": 1.4, "xp": 7, "g": 0, "drop": {"rumblestone": .5, "antler": .5}, "weak": [], "res": ["earth"], "s": 1.15, "snd": "bleat", "wild": "shy", "see": 8.0},
+	"bear": {"n": "Bear", "hp": 240, "sp": 7.6, "dmg": 24, "rad": 0.85, "h": 0.95, "m": 4.5, "xp": 34, "g": 0, "drop": {"honeycomb": 1.0, "wolffang": .5}, "weak": ["poison", "fire"], "res": ["earth", "nature"], "s": 1.35, "snd": "growl", "wild": "proud", "see": 6.0},
+	"icebear": {"n": "Snow Bear", "hp": 280, "sp": 7.6, "dmg": 26, "rad": 0.9, "h": 1.0, "m": 5.0, "xp": 38, "g": 0, "drop": {"frostfern": 1.0, "wolffang": .5}, "weak": ["fire", "poison"], "res": ["ice", "water"], "s": 1.45, "snd": "growl", "wild": "proud", "see": 6.5, "mdl": "bear"},
+	"monkey": {"n": "Monkey", "hp": 28, "sp": 8.5, "dmg": 0, "rad": 0.32, "h": 0.55, "m": 0.7, "xp": 6, "g": 0, "drop": {"paradisebloom": .35, "honeycomb": .4}, "weak": [], "res": ["nature"], "s": 1.3, "snd": "ook", "wild": "shy", "see": 8.0},
+	"elephant": {"n": "Elephant", "hp": 620, "sp": 5.0, "dmg": 30, "rad": 1.5, "h": 1.9, "m": 14.0, "xp": 60, "g": 0, "drop": {"heartwood": .8, "tusk": 1.0}, "weak": ["poison"], "res": ["earth"], "s": 1.3, "snd": "trumpet", "wild": "calm", "see": 0.0},
 	"tortoise": {"n": "Old Wander", "hp": 2600, "sp": 1.1, "dmg": 0, "rad": 3.0, "h": 2.6, "m": 60.0, "xp": 60, "g": 0, "drop": {"heartwood": 1.0, "oldamber": 1.0, "moonflower": 1.0}, "weak": [], "res": ["earth", "nature"], "s": 1.25, "snd": "treefall", "wild": "giant", "see": 0.0, "x": 1},
 	# ---- the ones with names
 	"thornmother": {"n": "Thornmother, the Rose That Ate the Grove", "hp": 3300, "sp": 0.0, "dmg": 20, "rad": 1.9, "h": 3.2, "m": 900.0, "xp": 700, "g": 160, "drop": {"heartwood": 1.0, "paradisebloom": 1.0, "ghostlily": 1.0}, "weak": ["fire", "metal"], "res": ["nature", "water"], "s": 1.35, "rng": 46.0, "el": "nature", "snd": "treefall", "rooted": 1, "big": 1, "x": 1},
@@ -445,7 +453,7 @@ func take(n: float, el: String, el2: String, push: Vector3, who: int) -> void:
 		scared = t + 5.0
 	if d.has("wild") and team == 2:
 		scared = t + 7.0
-		if d.wild == "proud":
+		if d.wild in ["proud", "calm"]:
 			_angry()
 	for e in [el, el2]:
 		if e != "":
@@ -699,7 +707,7 @@ func _process(dt: float) -> void:
 			air = false
 			G.fx.dust(np, 1.4 * sc)
 			G.fx.ring(np, 2.4 * sc, "earth", .3, .2)
-			G.terrain.crater(np, 1.4 * sc, .6)
+			G.terrain.dent(np, 1.4 * sc, .6)
 			vel.y = 0
 			damage(hurt, "earth")
 			if dead:
@@ -750,7 +758,7 @@ func _looks(dt: float) -> void:
 	mp("tint", Color(1, .74, .15, 1)) if has("gold") else null
 	if st.has("gold") and not has("gold"):
 		st.erase("gold")
-		mp("tint", Color(1, 1, 1, 0))
+		mp("tint", mk[1])
 	mdl.position.x = sin(t * 70) * .05 if has("shock") or (wind > 0 and kind == "golem") else 0.0
 	mdl.scale = mdl.scale.lerp(Vector3.ONE * sc * (.28 if has("shrink") else 1.0), minf(1, dt * 8))
 	hgt = d.h * sc / d.s * (.3 if has("shrink") else 1.0)
@@ -852,6 +860,7 @@ func say(s: String, sec := 3.5) -> void:
 
 
 ## deer bolt, foxes slip away, birds take off, and boars take it personally
+var pen := 0.0          # how far from home it may go: farm animals stay on the farm
 func _wild_ai(dt: float, sp: float) -> void:
 	var w: String = d.wild
 	var pl = G.net.near_folk(global_position)
@@ -899,7 +908,12 @@ func _wild_ai(dt: float, sp: float) -> void:
 				if G.terrain.h(q.x, q.z) < .3:   # not into the lake
 					want = want.rotated(Vector3.UP, 1.6 * signf(sin(phase)))
 			elif not idle:
-				want = Vector3(cos(a), 0, sin(a)) * sp * .14
+				want = Vector3(cos(a), 0, sin(a)) * (minf(sp, 8.0) * .14)
+			if pen > 0:
+				var back := home - global_position
+				back.y = 0
+				if back.length() > pen * (1.0 if run else .8):
+					want = back.normalized() * (sp * .6 if run else 1.0)
 
 
 var wag_p := 0.0     # where a tail is in its swing
@@ -1257,7 +1271,19 @@ func _anim(dt: float, sp: float) -> void:
 
 func _pose(p: float, go: float, w: float, sp: float) -> void:
 	match kind:
-		"deer", "fox", "wolf", "boar": _quad(p, go, w, sp)
+		"deer", "fox", "wolf", "boar", "horse", "cow", "pig", "goat", "monkey": _quad(p, go, w, sp)
+		"bear", "icebear":
+			_quad(p * .72, go, w, sp)
+			var up := ws                # up on its hind legs, and down with both paws
+			if up > .02 or ats > .02:
+				b("body", -.95 * up + .15 * ats); b("legBL", .95 * up); b("legBR", .95 * up)
+				b("legFL", -.9 * up - .5 * ats, 0, .35 * up); b("legFR", -.9 * up - .5 * ats, 0, -.35 * up); b("shinFL", -.6 * up); b("shinFR", -.6 * up)
+				b("neck", .45 * up); b("head", .35 * up)
+				mdl.position.y += .32 * up * sc
+		"elephant":
+			_quad(p * .5, go * .8, w * .5, minf(sp, 4.2))
+			b("trunk", sin(t * .9 + phase) * .14 - w * .9 + graze_k * .35, 0, sin(t * .7 + phase) * .22)
+			b("earL", 0, sin(t * 1.3 + phase) * .28 + .10 + go * .1); b("earR", 0, -sin(t * 1.3 + phase) * .28 - .10 - go * .1)
 		"rabbit":
 			var up := clampf(vel.y * .12, -.6, .6) if air else 0.0
 			b("body", -up * .8); b("legBL", up * 1.6); b("legBR", up * 1.6); b("legFL", -up * 1.2); b("legFR", -up * 1.2)
@@ -1384,9 +1410,11 @@ func _feel(dt: float) -> void:
 	hold.rotation = Vector3(ln.y, 0, ln.x)
 
 ## deer, foxes, wolves and boars: one gait, from ambling to a full gallop
+const CALLS := {"horse": 1, "cow": 1, "pig": 1, "goat": 1, "monkey": 1, "elephant": 1}
+const GRAZE := {"deer": 1.0, "horse": 1.05, "cow": .85, "goat": .7, "pig": .35, "monkey": .15, "elephant": .1, "bear": .45, "icebear": .45}
 func _quad(p: float, go: float, w: float, sp: float) -> void:
 	var run := clampf((sp - 3.0) / 4.0, 0, 1)
-	var q := p * (.75 if kind == "deer" else .9)
+	var q := p * (.75 if kind in ["deer", "horse"] else .9)
 	var am := (.45 + .45 * run) * minf(go * 1.6, 1.0)
 	var off := lerpf(PI, .7, run)
 	for s in [["L", 0.0], ["R", 1.0]]:
@@ -1396,9 +1424,11 @@ func _quad(p: float, go: float, w: float, sp: float) -> void:
 		b("legB" + s[0], sin(bq) * am + .1 * run); b("shinB" + s[0], -maxf(0, cos(bq)) * .8 * am)
 	var graze := team == 2 and go < .15 and fmod(t * .5 + phase, 4.0) > 1.6
 	graze_k = lerpf(graze_k, 1.0 if graze else 0.0, .06)
-	var g := graze_k * (1.0 if kind == "deer" else .55)
+	if CALLS.has(kind) and team == 2 and randf() < get_process_delta_time() * .035 and G.player.global_position.distance_to(global_position) < 30:
+		Sfx.at(d.snd, global_position, -9, (1.0 if sc > d.s * .85 else 1.35) * randf_range(.92, 1.08))
+	var g := graze_k * float(GRAZE.get(kind, .55))
 	b("body", sin(q * 2) * .06 * run - w * .12 + ats * .2)
-	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + ats * .5 + (.35 * run if kind != "deer" else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - ats * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
+	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + ats * .5 + (.35 * run if not kind in ["deer", "horse", "goat"] else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - ats * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
 	b("tail", sin(t * 2.2 + phase) * .1 - .4 * run, sin(t * 3 + phase) * .3 * (1 - run)); b("earL", 0, 0, sin(t * 1.9 + phase) * .15 - .3 * run); b("earR", 0, 0, sin(t * 2.3 + phase) * .15 + .3 * run)
 	mdl.position.y = absf(sin(q)) * .16 * run
 

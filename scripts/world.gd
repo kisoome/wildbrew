@@ -12,6 +12,8 @@ const TREE := {
 	"wind_gate": [320, 1.0, 0.0, 380, 0], "orrery": [500, 1.0, 1.0, 380, 0], "fountain": [500, 1.0, 2.9, 260, 0], "owl": [300, 1.0, .8, 260, 0], "knight": [900, 1.0, 1.7, 420, 0], "balloon": [140, 1.0, .8, 520, 0],
 	"crag_0": [520, 1.0, 1.9, 190, 1], "crag_1": [560, 1.0, 2.0, 210, 1], "crag_2": [480, 1.0, 2.3, 190, 1],
 	"stall": [150, 1.0, 0.0, 220, 0],
+	"c_wheat": [5, 1.0, .0, 85, 0], "c_cabbage": [5, 1.0, .0, 70, 0], "c_pumpkin": [8, 1.0, .0, 80, 0], "c_corn": [5, 1.0, .0, 90, 0], "scarecrow": [18, 1.0, .1, 110, 0], "trough": [30, 1.0, .5, 100, 0],
+	"planter": [40, 1.0, .5, 110, 0], "bench": [24, 1.0, .4, 90, 0], "flagpole": [60, 1.0, .12, 260, 0], "ship": [420, 1.0, 2.2, 520, 0],
 	"redrock_0": [420, 1.0, 2.6, 190, 1], "redrock_1": [420, 1.0, 3.2, 190, 1], "redrock_arch": [600, 1.0, 0.0, 230, 1], "tree_ancient": [900, 1.35, 1.6, 260, 1],
 	"fence": [15, 1.0, .0, 110, 0], "tomb": [40, 1.0, .4, 110, 0], "lantern": [30, 1.0, .12, 130, 0], "tent": [30, 1.1, .0, 170, 0], "campfire": [40, 1.0, .5, 90, 0], "barrel": [16, 1.0, .4, 100, 0], "crate": [16, 1.0, .5, 100, 0], "sign": [18, 1.0, .1, 110, 0],
 	"statue": [200, 1.2, .8, 220, 0], "pillar": [180, 1.1, .6, 240, 0], "pillar_b": [140, 1.1, .6, 200, 0], "menhir": [220, 1.4, .8, 240, 0], "obelisk": [240, 1.4, .8, 300, 0], "totem": [70, 1.1, .4, 180, 0], "boat": [40, 1.2, .0, 170, 0], "haybale": [24, 1.0, .7, 120, 0], "well": [120, 1.0, .95, 160, 0],
@@ -42,6 +44,8 @@ var shrines := []
 var camps := []
 var hearts := []
 var pools := []
+var pens := []             # where a village keeps its animals
+var city := Vector3.INF    # the middle of the capital
 var spots := {}          # named places for people, quests and camps
 var B                    # buildings
 var fire
@@ -585,8 +589,8 @@ func fell_(e: Dictionary, dir: Vector3, cut = null) -> void:
 			scatter("p_shingle", e.p + Vector3(0, 1, 0), 6, 5.0, dir * 4.0, 1.2, cloth * dark)
 			G.fx.dust(e.p + Vector3(0, .6, 0), 2.0)
 			Sfx.at("rubble", e.p, 2, 1.3)
-		if e.k in ["barrel", "crate", "fence", "sign", "log", "stump", "boat"]:
-			scatter("p_beam", e.p + Vector3(0, .5, 0), 5, 4.0, dir * 3.0, .7, dark)
+		if e.k in ["barrel", "crate", "fence", "sign", "log", "stump", "boat", "trough", "bench", "scarecrow", "flagpole", "ship"]:
+			scatter("p_beam", e.p + Vector3(0, .5, 0), 30 if e.k == "ship" else 5, 9.0 if e.k == "ship" else 4.0, dir * 3.0, 2.0 if e.k == "ship" else .7, dark)
 			Sfx.at("bones", e.p, 2, .7)
 	else:
 		Sfx.at("rubble", e.p, 2)

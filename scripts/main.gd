@@ -577,6 +577,8 @@ func _director(dt: float) -> void:
 		return
 	if Vector2(p.x, p.z).length() < 27 or Vector2(p.x - 44, p.z - 34).length() < 55:
 		return
+	if G.life.in_town(p, false):
+		return
 	var t: Array = {
 		"meadow": ["gloop", "gloop", "shroom", "grub", "grub"] if not night else ["skeleton", "skeleton", "gloop", "wraith", "bat", "bat"],
 		"forest": ["shroom", "snapper", "grub", "weaver", "skeleton", "troll"] if not night else ["shroom", "wraith", "wolf", "bat", "weaver", "troll"],
@@ -1139,6 +1141,9 @@ func _slow() -> void:
 				fight = true
 	fight_t = 6.0 if fight else fight_t - .25
 	var town: bool = p.distance_to(G.world.spots["village"]) < (75.0 if Sfx.cur == "music_village" else 48.0)
+	for n in ["capital", "harbour", "amberfield", "mossbeck", "frosthollow", "oasis"]:
+		if p.distance_to(G.world.spots[n]) < (105.0 if n == "capital" else 42.0):
+			town = true
 	Sfx.play_music("music_fight" if fight_t > 0 else ("music_night" if is_night() else ("music_village" if town else "music_day")))
 	# the place itself: birds, crickets, surf or wind, whichever is nearest
 	var id: String = G.terrain.biome_at(p.x, p.z)

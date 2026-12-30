@@ -1,17 +1,25 @@
 extends Node3D
 ## Houses, towers, bridges and ruins, all made of loose pieces that hold each other up.
 const DCAP := 800
-const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn"]
+const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
+	"t_panel", "t_win", "t_gable", "w_gable", "t_thatch", "l_log", "l_win", "b_wall", "b_roof", "w_plank", "w_win", "t_awning"]
+const KINDS := ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
+	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top"]
+## from further off a house is one set of painted boxes: [what is painted on, colour underneath or "" for that of the real thing]
+const PAINT := {"t_panel": [1, "f4e3c4"], "t_win": [2, "f4e3c4"], "p_window": [8, ""], "t_stone": [3, ""], "r_wall": [3, ""], "t_roof": [4, ""], "l_log": [5, ""], "l_win": [8, ""], "w_plank": [6, ""], "w_win": [8, ""], "b_wall": [6, ""], "a_win": [7, "e6b27e"], "t_gable": [9, "f4e3c4"], "w_gable": [10, ""]}
+const WHOLE := ["q_dome", "q_onion", "q_cone", "p_thead", "p_thorn", "p_troof", "p_ttop", "p_twall", "p_tband"]      # never boxes: too round
+const CLOSE := 46.0      # how near you have to be for the real pieces
 var list := []
 var debris := []
 var dmm := {}
 var shapes := {}
 var spin: Node3D
 var thinking := 0
+var tones := {}
 
 
 func setup() -> void:
-	for k in ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn"]:
+	for k in KINDS:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -36,6 +44,81 @@ func _pc(b: Dictionary, k: String, xf: Transform3D, half: Vector3, col := Color.
 	var e := Vector3(absf(m.x.x) * half.x + absf(m.y.x) * half.y + absf(m.z.x) * half.z, absf(m.x.y) * half.x + absf(m.y.y) * half.y + absf(m.z.y) * half.z, absf(m.x.z) * half.x + absf(m.y.z) * half.y + absf(m.z.z) * half.z)
 	b.pc.append({"k": k, "x": xf, "half": half, "e": e, "on": true, "col": col, "ch": 0.0})
 	b.r = maxf(b.r, (xf.origin - b.p).length() + maxf(1.0, half.x))
+
+
+## the colour of a whole piece at once
+func _tone(k: String) -> Color:
+	if tones.has(k):
+		return tones[k]
+	var c := Color(1, 1, 1)
+	if PAINT.has(k) and PAINT[k][1] != "":
+		c = Color(PAINT[k][1]).srgb_to_linear()
+	else:
+		var sum := Vector3.ZERO
+		var n := 0
+		var m: Mesh = G.mesh(k)
+		for i in m.get_surface_count():
+			if m.surface_get_material(i) == G.kind_mat("glow"):
+				continue
+			for q: Color in m.surface_get_arrays(i)[Mesh.ARRAY_COLOR]:
+				sum += Vector3(q.r, q.g, q.b)
+				n += 1
+		if n > 0:
+			c = Color(sum.x / n, sum.y / n, sum.z / n)
+	tones[k] = c
+	return c
+
+
+## charred, glowing: on the piece and on its painted box
+func char_(b: Dictionary, q: Dictionary, ember := 0.0) -> void:
+	b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(q.ch, ember, 0, 0))
+	if q.has("fi"):
+		b.fm.set_instance_custom_data(q.fi, Color(q.ch, ember, q.fk, 1))
+
+
+func _box(q: Dictionary) -> Transform3D:
+	return Transform3D(q.x.basis.orthonormalized() * Basis.from_scale((q.get("fh", q.half) as Vector3) * 2.0), q.x * (q.get("fo", Vector3.ZERO) as Vector3))
+
+
+func _paint(b: Dictionary, box: AABB, see: float) -> void:
+	var l: Array = b.pc.filter(func(q): return not q.k in WHOLE)
+	if l.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	if not G.mats.has("town_box"):
+		var bm := BoxMesh.new()
+		bm.material = G.shader_mat("town", {"rim": 0.0})
+		G.mats["town_box"] = bm
+	mm.mesh = G.mats["town_box"]
+	mm.instance_count = l.size()
+	for i in l.size():
+		var q: Dictionary = l[i]
+		q["fi"] = i
+		q["fk"] = float(PAINT[q.k][0]) if PAINT.has(q.k) else 0.0
+		mm.set_instance_transform(i, _box(q))
+		mm.set_instance_color(i, _tone(q.k) * q.col)
+		mm.set_instance_custom_data(i, Color(0, 0, q.fk, 1))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.custom_aabb = box
+	n.visibility_range_begin = CLOSE + box.get_longest_axis_size() * .5
+	n.visibility_range_end = see
+	add_child(n)
+	b["fm"] = mm
+	b["fn"] = n
+	# close by it is not seen, but it still throws the shadow: a tenth of the work
+	if not G.mats.has("town_dark"):
+		G.mats["town_dark"] = G.shader_mat("town", {"rim": 0.0, "slim": .15})
+	var sh := MultiMeshInstance3D.new()
+	sh.multimesh = mm
+	sh.custom_aabb = box
+	sh.material_override = G.mats["town_dark"]
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	sh.visibility_range_end = n.visibility_range_begin
+	n.add_child(sh)
 
 
 func _finish(b: Dictionary, see := 0.0) -> void:
@@ -79,9 +162,14 @@ func _finish(b: Dictionary, see := 0.0) -> void:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.custom_aabb = box.grow(2.5)
-		n.visibility_range_end = see
+		if k in ["t_stone", "r_wall"]:
+			n.lod_bias = 3.0      # simplified, its stones turn into splinters
+		if not k in WHOLE:
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_end = see if k in WHOLE else CLOSE + box.grow(2.5).get_longest_axis_size() * .5
 		add_child(n)
 		b.mm[k] = n
+	_paint(b, box.grow(2.5), see)
 	b.alive = b.pc.size()
 
 
@@ -503,12 +591,16 @@ func tear_down(n: int) -> void:
 		b.alive = 0
 		for k in b.mm:
 			b.mm[k].visible = false
+		if b.has("fn"):
+			b.fn.visible = false
 		PhysicsServer3D.body_set_space(b.body, RID())
 		G.world.fire.forget(b.n)
 	await G.wait(1.0)   # something may still be falling out of it
 	for b in l:
 		for k in b.mm:
 			b.mm[k].queue_free()
+		if b.has("fn"):
+			b.fn.queue_free()
 		PhysicsServer3D.free_rid(b.body)
 
 
@@ -527,7 +619,7 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		var out := []
 		for i in b.pc.size():
 			var q: Dictionary = b.pc[i]
-			if q.on and q.x.origin.distance_to(p) < rr + (q.half.x * .8 if b.kind == "tent" else 0.0):
+			if q.on and q.x.origin.distance_to(p) < rr + (q.half.x * .8 if b.kind == "tent" else (.6 if q.k[0] != "p" else 0.0)):
 				out.append(i)
 		if out.is_empty():
 			continue
@@ -571,6 +663,8 @@ func _hide(b: Dictionary, i: int) -> void:
 	b.burn.erase(i)
 	# parked far underground: at zero size the ink outline alone would still draw a black dot
 	b.mm[q.k].multimesh.set_instance_transform(q.mi, Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(q.x.origin.x, -900, q.x.origin.z)))
+	if q.has("fi"):
+		b.fm.set_instance_transform(q.fi, Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(q.x.origin.x, -900, q.x.origin.z)))
 	PhysicsServer3D.body_set_shape_disabled(b.body, i, true)
 
 
@@ -750,10 +844,12 @@ func rebuild(p: Vector3, r: float) -> void:
 			var q: Dictionary = b.pc[i]
 			if q.ch > 0:
 				q.ch = 0.0
-				b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(0, 0, 0, 0))
+				char_(b, q)
 			if changed and not q.on:
 				q.on = true
 				b.mm[q.k].multimesh.set_instance_transform(q.mi, q.x)
+				if q.has("fi"):
+					b.fm.set_instance_transform(q.fi, _box(q))
 				PhysicsServer3D.body_set_shape_disabled(b.body, i, false)
 				if i % 9 == 0 and r < 500:
 					G.fx.burst(q.x.origin, "time", 3, 1.0, .25, .6)
@@ -775,7 +871,7 @@ func catch_up(n: int, on: PackedByteArray) -> void:
 			_hide(b, i)
 		q.ch = (on[i] >> 1) / 100.0
 		if q.on and q.ch > 0:
-			b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(q.ch, 0, 0, 0))
+			char_(b, q)
 
 
 # ------------------------------------------------------------ flying rubble

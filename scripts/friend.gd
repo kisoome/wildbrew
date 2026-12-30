@@ -20,6 +20,7 @@ var bub: Label3D
 var bub_t := 0.0
 var busy := false        # writing something
 var bar: MeshInstance3D
+var bar2: MeshInstance3D      # what they ride, while they ride it
 var first := true
 var was_dead := false
 var shown_hp := 1.0
@@ -54,6 +55,10 @@ func setup() -> void:
 	m.shader = load("res://shaders/bar.gdshader")
 	bar.material_override = m
 	add_child(bar)
+	bar2 = bar.duplicate()
+	bar2.material_override = m.duplicate()
+	bar2.material_override.set_shader_parameter("col", Color("ffb84a"))
+	add_child(bar2)
 
 
 func my_look() -> Dictionary:
@@ -78,6 +83,8 @@ func take(a: Array) -> void:
 	ns = a[14]; qs = a[15]; glide = a[16]; shield = a[17]; pw = a[18]
 	wn = a[21]
 	wall_on = fl & 32 > 0
+	if a.size() > 22 and steed.k != "":
+		steed.pool = clampf(float(a[22]), 0, 1) * steed.KIND[steed.k][6]
 	age = 0.0
 	if first:
 		first = false
@@ -218,12 +225,18 @@ func _physics_process(dt: float) -> void:
 	if G.main.stopped() and not G.main.stop_held and G.rules.ff:
 		return
 	ghost_t -= dt; cast_t -= dt; melee_t -= dt; land_t -= dt; whirl_t -= dt
-	plate.position.y = 2.25 * size + .1
-	bar.global_position = global_position + Vector3(0, 2.02 * size + .1, 0)
+	var on_ = steed.on()
+	var up = steed.height() + .18 if on_ else 0.0      # up where they are sitting
+	plate.position.y = 2.25 * size + .1 + up
+	bar.global_position = global_position + Vector3(0, 2.02 * size + .1 + up, 0)
+	bar2.global_position = bar.global_position - Vector3(0, .17, 0)
 	visible = not hidden() or dead      # you, your animal, your glow and your name: none of it is there for anybody else
 	var seen := not hidden() and not dead
 	plate.visible = seen
 	bar.visible = seen
+	bar2.visible = seen and on_
+	if on_:
+		bar2.material_override.set_shader_parameter("v", steed.share())
 	bub_t -= dt
 	bub.position.y = plate.position.y + .32
 	if bub_t <= 0:

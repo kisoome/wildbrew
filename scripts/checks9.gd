@@ -39,6 +39,9 @@ func _one() -> void:
 	G.ui.hud.visible = _o("hud", "0") == "1"
 	G.day_t = float(_o("day", ".36"))
 	G.look = {"v": 2, "hat": 0, "cape": 0, "held": int(_o("held", "1")), "hair": 29, "top": 8, "pants": 7, "topc": "f4f4f8", "pantsc": "3a4a80", "neck": 1, "race": int(_o("race", "0"))}
+	if _o("look", "") == "mine":      # whoever plays here
+		G.look = JSON.parse_string(FileAccess.get_file_as_string("user://look.json"))
+		job.erase("look")
 	for q in _o("look", "").split("+", false):
 		var kv: PackedStringArray = q.split(":")
 		G.look[kv[0]] = kv[1].to_int() if kv[1].is_valid_int() else kv[1]
@@ -143,6 +146,7 @@ func _do(q: String) -> void:
 		"speed": P.gold_v = float(a[1])
 		"soar": _soar(float(a[1]), float(a[2]), float(a[3]))      # looking how far up, turning how fast, for how long
 		"state": P.states[a[1]] = G.now + 60
+		"perish": _perish(float(a[1]))
 		"armed": P.armed_t = P.t; P.calm_t = 0.0
 		"swing": _later(float(a[1]))
 		"stroll": await _stroll()
@@ -181,6 +185,10 @@ func _do(q: String) -> void:
 		"team": await _team(int(a[1]), float(a[2]))
 		"blink": await _blink(int(a[1]))
 		"bye": await _bye()
+		"levels": await _levels()
+		"hop": _hop(float(a[1]))
+		"face": P.face_y = P.yaw + PI + float(a[1])
+		"facing": _facing()
 		"twice": await _twice(float(a[1]))
 
 
@@ -564,3 +572,67 @@ func _twice(secs: float) -> void:
 				if b.visible or b.mdl.is_visible_in_tree():
 					n["idle body seen"] = n.get("idle body seen", 0) + 1
 	print("TWICE %d frames, %d clones, %d looks, %d bodies used: %s" % [frames, H.all.size(), H.guises.size(), H.real.size(), n])
+
+
+## every way of drawing one of them, side by side: standing in front, running behind
+func _levels() -> void:
+	var H = M.horde
+	var P = G.player
+	var g = H._guise(0, P)
+	var t0 := Time.get_ticks_msec()
+	while not g.ready_ or not g.flat_:
+		await M.get_tree().process_frame
+	print("LEVELS ready after %d ms, triangles %s, by itself %s" % [Time.get_ticks_msec() - t0, g.tris, g.get("sizes")])
+	var f: Vector3 = P.facing()
+	var s := Vector3(-f.z, 0, f.x)
+	for k in 5:
+		for z in 2:
+			var i: int = g.free_[g.free_.size() - 1]
+			g.free_.resize(g.free_.size() - 1)
+			var at: Vector3 = G.terrain.at(P.global_position + s * ((k - 2) * 1.35 + z * .4) - f * (z * 1.6 - 1.2))
+			var y := atan2(f.x, f.z) + (.35 if z == 0 else PI + .5)
+			g.write(i, 0.0, at, at, 1.0, y, y, 1.0, 0.0, g.clip.idle if z == 0 else g.clip.run, .3, 0.0, -9.0, 0, 0.0, 0.0, -9.0)
+			var q := MultiMeshInstance3D.new()
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = g.mms[k].multimesh.mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			mm.set_instance_custom_data(0, Color(i, 0, 0, 0))
+			q.multimesh = mm
+			q.custom_aabb = AABB(Vector3(-1100, -300, -1100), Vector3(2200, 900, 2200))
+			M.add_child(q)
+	g.flush(H.clock, 0.0)
+	P.global_position -= f * 1.0
+	P.mdl.visible = false
+
+
+func _hop(s: float) -> void:
+	await G.wait(s)
+	G.player.jump()
+
+
+## which way the body looks, next to the camera, before and after a change
+func _facing() -> void:
+	var P = G.player
+	for i in 12:
+		await G.wait(.3)
+		print("FACING %.2f form %s cast %.2f armR %s" % [wrapf(P.mdl.rotation.y - P.yaw - PI, -PI, PI), P.form, P.cast_t, P.sk.get_bone_pose_rotation(P.bi.armR).get_euler().snappedf(.01)])
+
+
+func _perish(at: float) -> void:
+	var o: Vector3 = G.player.global_position
+	var e := Node3D.new()
+	M.add_child(e)
+	e.global_position = o + Vector3(0, G.player.steed.height() * .5 + .5, 0)
+	O["eye"] = e
+	await G.wait(at)
+	print("FILM before %.2f, hp %.0f" % [G.player.steed.share(), G.player.hp])
+	G.player.steed.shield(200.0)
+	print("FILM after 200: %.2f on '%s'" % [G.player.steed.share(), G.player.steed.k])
+	G.player.steed.shield(99999.0)
+	if G.player.steed.k == "manda":      # out of its skin first
+		print("FILM shed: %.2f" % G.player.steed.share())
+		G.player.steed.shield(99999.0)
+	print("FILM after the rest: on '%s', at %s, vel %s" % [G.player.steed.k, G.player.global_position - o, G.player.vel])
