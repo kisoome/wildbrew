@@ -550,7 +550,7 @@ func _engine() -> void:
 		return
 	if body.eng.is_empty():
 		mag = load("res://scripts/magic.gd").new()
-		legs = load("res://scripts/scrolls.gd").new()
+		legs = load("res://scripts/drums.gd").new()
 		for z in [mag, legs]:
 			z.ghost = body.id != G.net.me
 			z.actor = body

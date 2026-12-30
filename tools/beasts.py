@@ -413,7 +413,7 @@ def penguin():
     build("penguin", [b, w, o] + eyes((.068, -.148, .735), .020), B, 1800, 700)
 
 
-def camel():
+def camel(name="camel", saddle=True):
     def ex(G, g):
         g.ell((0, -1.06, 1.80), (.10, .17, .11), bone="head").tube([(0, -1.12, 1.78), (0, -1.28, 1.72), (0, -1.36, 1.71)], [.095, .085, .07], n=5, bone="head", k=.05)
         g.ell((0, .06, 1.52), (.20, .28, .26), bone="body", k=.12).ell((0, -.24, 1.46), (.18, .20, .18), bone="body", k=.12)
@@ -425,8 +425,13 @@ def camel():
         y = Group("#ffd25a", "#e8963a", h=.018, bone="body").torus((0, .05, 1.06), .345, .028, sq=(1, .95, 1)).torus((0, .05, 1.24), .335, .020, sq=(1, .95, 1))
         for i in range(10):
             y.cap((C(i * 36) * .345, .05 + S(i * 36) * .33, 1.04), (C(i * 36) * .355, .05 + S(i * 36) * .34, .92), .022, .012)
-        G += [r, y] + eyes((.082, -1.14, 1.85), .022)
-    beast("camel", ("#e8b878", "#b07a50"), (1.18, .48, .25), [(0, -.42, 1.18), (0, -.72, 1.22), (0, -.86, 1.52), (0, -1.0, 1.76)], [(0, -.96, 1.74), (.08, -.98, 1.88)], (.15, -.34, .36, .045), [(0, .52, 1.18)], ex, h=.024, belly="#f6dcae", sock="#8a5a42")
+        G += ([r, y] if saddle else []) + eyes((.082, -1.14, 1.85), .022)
+    beast(name, ("#e8b878", "#b07a50"), (1.18, .48, .25), [(0, -.42, 1.18), (0, -.72, 1.22), (0, -.86, 1.52), (0, -1.0, 1.76)], [(0, -.96, 1.74), (.08, -.98, 1.88)], (.15, -.34, .36, .045), [(0, .52, 1.18)], ex, h=.024, belly="#f6dcae", sock="#8a5a42")
+
+
+def camel_bare():
+    """nobody has asked it to carry anything"""
+    camel("camel_bare", False)
 
 
 def butterfly():
@@ -803,7 +808,7 @@ def elephant():
     characters.build = old
 
 
-ALL = {f.__name__: f for f in (horse, cow, pig, goat, bear, monkey, elephant, grub, troll, snapper, shark, sprite, snail, bat, weaver, lurker, sentry, squire, ram, heron, tortoise, sheep, penguin, camel, butterfly, whale, thornmother, hoar, wyrm, murk, nocturne)}
+ALL = {f.__name__: f for f in (camel_bare, horse, cow, pig, goat, bear, monkey, elephant, grub, troll, snapper, shark, sprite, snail, bat, weaver, lurker, sentry, squire, ram, heron, tortoise, sheep, penguin, camel, butterfly, whale, thornmother, hoar, wyrm, murk, nocturne)}
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     for n in args if args[0] in ALL else args[1:]:

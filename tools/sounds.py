@@ -973,7 +973,53 @@ def barn():
     vary("trumpet", 2, trumpet, .42)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn"]:
+def taiko():
+    """a drum you can play: the skin, the rim, the very big one, and what else it can be talked into"""
+    def skin(f=92, d=.75, hard=.9):
+        t = T(d)
+        f = f * rng.uniform(.985, 1.015)
+        x = np.sin(TAU * np.cumsum(f * (1 + .55 * np.exp(-t * 42))) / R) * np.exp(-t * 8.0)
+        for r, a, k in ((1.59, .42, 13), (2.14, .30, 17), (2.65, .20, 22), (3.5, .12, 30)):
+            x += a * np.sin(TAU * f * r * t + rng.random() * 6) * np.exp(-t * k)
+        x += filt(rng.normal(size=len(t)), 120, 700) * np.exp(-t * 46) * 1.1 + filt(rng.normal(size=len(t)), 900, 5200) * np.exp(-t * 150) * hard
+        return np.tanh(x * 1.25) * np.minimum(1, t / .0008)
+    vary("taiko_don", 3, lambda: room(skin(), .7, .10, 3000), .82)
+    def rim():
+        d = .22; t = T(d)
+        x = struck(np.array([612, 987, 1540, 2310, 3370]) * rng.uniform(.985, 1.015), [1, .85, .6, .38, .2], [.030, .022, .015, .010, .006], d, .0005)
+        x += noise(d, 1200, 7000) * np.exp(-t * 240) * 1.3 + .35 * np.sin(TAU * 205 * t) * np.exp(-t * 38)
+        return room(np.tanh(x * 1.1), .5, .09, 5000)
+    vary("taiko_ka", 3, rim, .62)
+    def big():
+        d = 2.2; t = T(d)
+        x = np.sin(TAU * np.cumsum(47 * (1 + .9 * np.exp(-t * 26))) / R) * np.exp(-t * 2.6) * 1.2
+        for f, a, k in ((75, .5, 4.0), (101, .34, 5.5), (126, .24, 7), (166, .16, 9)):
+            x += a * np.sin(TAU * f * t + rng.random() * 6) * np.exp(-t * k)
+        x += noise(d, 60, 420) * np.exp(-t * 15) * 1.7 + noise(d, 700, 4200) * np.exp(-t * 85) * .9
+        return room(np.tanh(x * 1.3) * np.minimum(1, t / .001), 2.4, .22, 2600)
+    vary("taiko_big", 2, big, .95)
+    vary("block_lo", 2, lambda: room(wood(430, .20, 1.7), .5, .10, 5000), .6)
+    vary("block_hi", 2, lambda: room(wood(690, .18, 1.5), .5, .10, 6000), .55)
+    save("koto", room(string(440, 1.9, .75, .85, .13), .9, .12, 6000), .6)
+
+
+def wolf():
+    """a chest full of wolf: opens the mouth, lets it go, closes it again"""
+    def roar():
+        d = rng.uniform(1.05, 1.2); t = T(d); u = t / d
+        env = np.minimum(1, t / .07) * np.minimum(1, (1 - u) / .55) ** 1.3
+        f = rng.uniform(88, 100) * (.80 + .42 * np.sin(np.pi * np.minimum(1, u * 1.25)) ** .8) * (1 + .05 * drift(d, 18, -1, 1))
+        shut = glottal(d, f, [(300, 110, 1.), (620, 150, .5), (2300, 300, .05)], .30)
+        open_ = glottal(d, f, [(560, 150, 1.), (1050, 190, .75), (2500, 380, .22)], .42)
+        m = np.sin(np.pi * np.minimum(1, u * 1.15)) ** .7
+        x = unit(shut) * (1 - m) + unit(open_) * m
+        x = np.tanh(x * (1.6 + 1.4 * m)) * (.72 + .28 * np.sin(TAU * np.cumsum(f * .5) / R)) * drift(d, 30, .7, 1.05)
+        x += unit(glottal(d, f * .5, [(130, 60, 1.), (260, 80, .5)], .1)) * .55 + noise(d, 700, 3200) * .22 * m
+        return room(filt(x * env, 60, 3600, 2), 1.3, .20, 2800)
+    vary("wolfroar", 3, roar, .50, fade=.2)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

@@ -2783,3 +2783,171 @@ func _herds() -> void:
 		await G.wait(.1)
 		top = maxf(top, Vector2(hs.vel.x, hs.vel.z).length())
 	print("rooms herds: a horse bolts at %.1f" % top)
+
+
+## the festival: every one of them does what it says, and the drum plays what is played on it
+func _fest() -> void:
+	G.sandbox = true
+	G.god = false
+	var P = G.player
+	var A = G.magic.legs
+	var bad := [0]
+	var say := func(ok: bool, s: String):
+		print("rooms fest %s %s" % ["ok" if ok else "WRONG", s])
+		if not ok: bad[0] += 1
+	var go := func(id: String, k := "", n := 1, far := 8.0) -> Array:
+		M.clear_mobs()
+		A._release()
+		P.states.clear()
+		P.cds.clear()
+		P.global_position = G.terrain.at(Vector3(-30, 0, 20))
+		P.hp = G.max_hp()
+		P.mana = 9999
+		var l := []
+		for i in (n if k != "" else 0):
+			var c = M.spawn(k, G.terrain.at(P.global_position + P.facing().rotated(Vector3.UP, (i - (n - 1) * .5) * .3) * far), {"team": 0})
+			c.maxhp = 99999.0
+			c.hp = c.maxhp
+			c.put("root", 60)
+			l.append(c)
+		await G.wait(.4)
+		G.bar[0] = D.leg_spell(id)
+		P.sel = 0
+		P.aim = P.mid() + P.facing() * far
+		P.try_cast(true)
+		return l
+	var eye := [null]
+	var keep := func(s: float):
+		var t := 0.0
+		while t < s:
+			if eye[0] != null:
+				var to_: Vector3 = (eye[0].mid() - P.cam.global_position).normalized()
+				P.yaw = atan2(-to_.x, -to_.z)
+				P.pitch = asin(to_.y)
+			if A.hold.has("id"): A.hold["seen"] = Time.get_ticks_msec()
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+		A._release()
+	# the drum
+	await go.call("drum")
+	await G.wait(.3)
+	say.call(P.drumming() and not A.kit.is_empty(), "the drum is on")
+	var m0: float = P.mana
+	P.try_cast(true); await G.wait(.2); P.melee(); await G.wait(.2)
+	say.call(A.kit.get("run", 0) == 2 and P.melee_t <= 0, "two buttons, two beats: %s, sword %.1f" % [A.kit.get("run", 0), P.melee_t])
+	P.unmake()
+	say.call(A.voice == 1, "another sound: %s" % A.VOICE[A.voice][0])
+	A.voice = 0
+	for i in 120:      # as fast as anybody can
+		P.try_cast(true); P.melee()
+		await M.get_tree().process_frame
+	say.call(A.flown < 100, "a storm of notes: %d in the air" % A.flown)
+	P.sel = 1
+	await G.wait(.4)
+	say.call(A.kit.is_empty() and not P.has_state("drum") and P.beat.is_empty(), "put away with the slot")
+	P.sel = 0
+	await G.wait(2.5)
+	say.call(A.flown <= 0, "and nothing left over: %d" % A.flown)
+	# the big one, each size
+	for q in [[.1, 0], [1.0, 1], [1.8, 2], [2.8, 3]]:
+		var l: Array = await go.call("bigdon", "gloop", 3, 7.0)
+		await keep.call(q[0])
+		await G.wait(1.0)
+		print("rooms fest    front row, size %d: %s" % [q[1], l.map(func(c): return int(c.maxhp - c.hp))])
+		say.call(l.all(func(c): return c.hp < c.maxhp) and A.hold.is_empty(), "front row, size %d" % q[1])
+	# the ones for everybody
+	var pw: float = P.kin.power()
+	await go.call("redbeat")
+	await G.wait(2.0)
+	say.call(P.kin.power() > pw * 1.3, "louder: %.2f to %.2f" % [pw, P.kin.power()])
+	await go.call("bluebeat")
+	await G.wait(2.0)
+	say.call(P.kin.hurt(100, "arcane") < 70, "steady: 100 becomes %.0f" % P.kin.hurt(100, "arcane"))
+	await go.call("lullbeat")
+	P.hp = G.max_hp() * .2
+	await G.wait(3.4)
+	say.call(P.hp > G.max_hp() * .75, "slow song: from a fifth to %.0f %%" % (100 * P.hp / G.max_hp()))
+	var l: Array = await go.call("halfbeat", "gloop", 3, 12.0)
+	await G.wait(4.6)
+	say.call(l.all(func(c): return c.st.has("slow")), "half time: %s" % [l.map(func(c): return snappedf(c.st.get("slow", 0.0), .1))])
+	l = await go.call("autobeat", "gloop", 1, 12.0)
+	await G.wait(6.0)
+	print("rooms fest    by itself, six seconds: %d" % (l[0].maxhp - l[0].hp))
+	say.call(l[0].hp < l[0].maxhp - 500, "plays itself")
+	P.states.erase("autobeat")
+	l = await go.call("fever", "gloop", 1, 7.0)
+	eye[0] = l[0]
+	await keep.call(5.0)
+	eye[0] = null
+	await G.wait(1.5)
+	print("rooms fest    drumroll, five seconds: %d" % (l[0].maxhp - l[0].hp))
+	say.call(l[0].hp < l[0].maxhp - 1500 and A.hold.is_empty() and P.beat.is_empty(), "drumroll")
+	await G.wait(1.5)
+	say.call(A.flown <= 0, "nothing left in the air: %d" % A.flown)
+	# a good wall, and dying in the middle of it
+	await go.call("bigdon")
+	await G.wait(.3)
+	P.damage(99999, "arcane")
+	await G.wait(.6)
+	say.call(P.beat.is_empty() and P.dead, "falling over mid-roll")
+	print("rooms fest: %d wrong" % bad[0])
+
+
+## standing in a ship, standing in a boat, and not swimming through either
+func _boats() -> void:
+	G.sandbox = true
+	G.god = true
+	var P = G.player
+	for k in ["ship", "boat"]:
+		var n := 0
+		var ok := 0
+		for e in G.world.props:
+			if e.k != k or not e.on: continue
+			n += 1
+			if n > 4: break
+			var b := Basis(Vector3.UP, e.ry)
+			P.global_position = e.p + b * Vector3(.0 if k == "ship" else .15, 4.6 if k == "ship" else 2.0, 1.4 if k == "ship" else .25) * e.s
+			P.vel = Vector3.ZERO
+			await G.wait(1.8)
+			var at_: Vector3 = (b.inverse() * (P.global_position - e.p)) / e.s
+			var side: Vector3 = b * Vector3(1, 0, 0)
+			var o: Vector3 = e.p + side * 5.0 * e.s
+			P.global_position = Vector3(o.x, maxf(G.terrain.pond(o.x, o.z, 0) - .5, G.terrain.h(o.x, o.z) + .05), o.z)
+			var t := 0.0
+			while t < 1.6:
+				P.vel = -side * 5.0
+				await M.get_tree().physics_frame
+				t += 1.0 / 60
+			var x: float = (b.inverse() * (P.global_position - e.p)).x / e.s
+			var good: bool = at_.y > (2.2 if k == "ship" else .08) and at_.y < (3.6 if k == "ship" else 1.2) and x > (.9 if k == "ship" else .3)
+			ok += int(good)
+			print("rooms boats %s at %s: stands %.2f above the keel, stopped %.2f from the middle %s" % [k, Vector3i(e.p), at_.y, x, "" if good else "WRONG"])
+		print("rooms boats: %s, %d of %d right" % [k, ok, mini(n, 4)])
+
+
+## the wolf, skimming the ground: one way of moving, not two
+func _skim() -> void:
+	G.sandbox = true
+	G.god = true
+	var P = G.player
+	P.global_position = G.terrain.at(Vector3(-30, 0, 20))
+	P.kin.do_("wolf")
+	await G.wait(4.5)
+	P.states["fly"] = G.now + 60
+	var hi := 0.0
+	var flips := 0
+	var was: bool = P.air
+	for i in 180:
+		P.vel = P.facing() * 15.0 + Vector3(0, -1.5, 0)
+		await M.get_tree().physics_frame
+		hi = maxf(hi, P.kin.lyc.run_)
+		if P.air != was:
+			flips += 1
+			was = P.air
+	print("rooms skim: touched the ground %d times; most of it on all fours: %.2f %s" % [flips, hi, "" if hi < .05 else "WRONG"])
+	P.states["golden"] = G.now + 20
+	await G.wait(1.0)
+	print("rooms skim: golden %.2f, aura %s %s" % [P.kin.lyc.gold, P.kin.aura_k, "" if P.kin.lyc.gold > .99 and P.kin.aura_k == "golden" else "WRONG"])
+	P.states.erase("golden")
+	await G.wait(1.2)
+	print("rooms skim: and back %.2f, aura '%s'" % [P.kin.lyc.gold, P.kin.aura_k])

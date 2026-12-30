@@ -32,7 +32,7 @@ var typing := false
 var join_bad := false
 var vendor := ""          # whose cart you are leaning on
 var my_ip := []          # looked up once, when the door opens
-const STATE := {"fly": ["Flying", "wind"], "titan": ["Titan strength", "earth"], "giant": ["Giant", "nature"], "quick": ["Quicksilver", "storm"], "invis": ["Unseen", "shadow"], "phoenix": ["Phoenix ward", "fire"], "feather": ["Featherfall", "wind"], "mist": ["Red mist", "blood"], "ambush": ["Next spell x3", "shadow"]}
+const STATE := {"redbeat": ["Louder", "fire"], "bluebeat": ["Steady", "water"], "autobeat": ["It plays itself", "arcane"], "fly": ["Flying", "wind"], "titan": ["Titan strength", "earth"], "giant": ["Giant", "nature"], "quick": ["Quicksilver", "storm"], "invis": ["Unseen", "shadow"], "phoenix": ["Phoenix ward", "fire"], "feather": ["Featherfall", "wind"], "mist": ["Red mist", "blood"], "ambush": ["Next spell x3", "shadow"]}
 
 
 # ------------------------------------------------------------ the frame around the game

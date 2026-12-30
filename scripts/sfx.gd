@@ -133,6 +133,14 @@ func at(n: String, pos: Vector3, v := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
+## a note: as high as it was asked for, and as often as anybody likes
+func note(n: String, pos: Vector3, v := 0.0, pitch := 1.0) -> void:
+	last.erase(n)
+	at(n, pos, v, pitch)
+	if lib.has(n):
+		pool[i3].pitch_scale = pitch
+
+
 var round_ := {}         # name -> its looping copy
 
 

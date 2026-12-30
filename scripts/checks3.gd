@@ -2897,3 +2897,124 @@ func city() -> void:
 		var left: Array = await ask("farm", [Vector3(-28, m.global_position.y if is_instance_valid(m) else 0.0, 27)])
 		ok(not left.any(func(z): return z[1] == k), "%s: gone on both sides" % k)
 		fix()
+
+
+# ------------------------------------------------------------ the festival, with company
+func c_play(a) -> void:
+	G.bar[0] = D.leg_spell(a[0])
+	G.player.sel = 0
+	G.player.mana = 9999
+	G.player.cds.clear()
+	if a.size() > 1:
+		var to_: Vector3 = (G.net.rival.mid() - G.player.cam.global_position).normalized()
+		G.player.yaw = atan2(-to_.x, -to_.z)
+		await G.wait(.15)
+		to_ = (G.net.rival.mid() - G.player.cam.global_position).normalized()
+		G.player.yaw = atan2(-to_.x, -to_.z)
+		G.player.pitch = asin(to_.y)
+	G.player.aim = G.net.rival.mid() if a.size() > 1 else G.player.mid() + G.player.facing() * 20
+	G.player.try_cast(true)
+	if a.size() > 2:      # held down for so long
+		var A = G.magic.legs
+		var t := 0.0
+		while t < float(a[2]):
+			if A.hold.has("id"): A.hold["seen"] = Time.get_ticks_msec()
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+		A._release()
+
+
+func c_tap(a) -> void:
+	for q in a[0]:
+		if q == "r":
+			G.player.unmake()
+			continue
+		G.magic.legs.tap(q == "k")
+		await G.wait(.12)
+
+
+func c_drop(_a) -> void:
+	G.player.sel = 1
+
+
+func c_hears(_a) -> void:
+	Sfx.heard = []
+
+
+## [what was heard, is the other one's drum there, their run, my states, my health in tenths]
+func c_heard(_a) -> Array:
+	var n := {}
+	for q in Sfx.heard:
+		n[q] = n.get(q, 0) + 1
+	var L = G.net.pals[G.net.pals.keys()[0]].gleg
+	return [n, not L.kit.is_empty(), L.kit.get("run", 0), ["redbeat", "bluebeat"].filter(func(s): return G.player.has_state(s)), int(10 * G.player.hp / G.max_hp())]
+
+
+func fest() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": false}])
+	M.clear_mobs()
+	fix()
+	await ask("heal")
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -6)])
+	await G.wait(.5)
+	# somebody plays, the other one listens; then the other way round
+	await ask("hears")
+	c_play(["drum"])
+	await G.wait(.6)
+	await c_tap(["ddkddk"])
+	await c_tap(["rdk"])
+	await G.wait(.5)
+	var r = await ask("heard")
+	ok(r[1] and r[2] == 8, "they see my drum, and every beat: %s" % [r])
+	ok(r[0].get("taiko_don", 0) >= 4 and r[0].get("taiko_ka", 0) >= 2 and r[0].get("block_lo", 0) == 1 and r[0].get("block_hi", 0) == 1, "and hear which sound it was")
+	G.player.sel = 1
+	await G.wait(1.0)
+	r = await ask("heard")
+	ok(not r[1], "and I put it away")
+	c_hears(0)
+	ask("play", ["drum"])
+	await G.wait(.8)
+	ask("tap", ["dkdk"])
+	await G.wait(1.2)
+	r = c_heard(0)
+	ok(r[1] and r[2] == 4, "I see theirs: %s" % [r])
+	ask("drop")
+	await G.wait(1.0)
+	# a rhythm is for both, whoever plays it
+	for q in [["redbeat", 2.2], ["bluebeat", 2.2]]:
+		c_play([q[0]])
+		await G.wait(q[1])
+		r = await ask("heard")
+		ok(G.player.has_state(q[0]) and r[3].has(q[0]), "%s from me: %s" % [q[0], r[3]])
+		fix()
+		ask("play", [q[0]])
+		await G.wait(q[1])
+		ok(G.player.has_state(q[0]), "%s from them" % q[0])
+		await ask("heal")
+		fix()
+	G.player.hp = G.max_hp() * .2
+	ask("play", ["lullbeat"])
+	await G.wait(3.2)
+	ok(G.player.hp > G.max_hp() * .75, "their slow song does me good: %.0f %%" % (100 * G.player.hp / G.max_hp()))
+	# and the ones that hurt, both ways
+	for q in [["bigdon", 1.8, 4.0], ["fever", 3.0, 5.0], ["autobeat", 0.0, 5.0], ["halfbeat", 0.0, 5.0]]:
+		fix()
+		await ask("heal")
+		G.net.reset_land()
+		put(spot)
+		await ask("put", [spot + Vector3(0, 0, -6)])
+		await G.wait(.6)
+		await ask("meter", [q[2]])
+		c_play([q[0], 1, q[1]])
+		await G.wait(q[2] + .2)
+		var there: float = (await ask("metered"))[0]
+		fix()
+		await ask("heal")
+		put(spot)
+		await ask("put", [spot + Vector3(0, 0, -6)])
+		await G.wait(.6)
+		_meter(q[2])
+		ask("play", [q[0], 1, q[1]])
+		await G.wait(q[2] + .2)
+		ok(there > 0 and lost_ > 0, "%s: %.0f from me, %.0f from them" % [q[0], there, lost_])

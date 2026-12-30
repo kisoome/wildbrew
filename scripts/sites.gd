@@ -23,6 +23,12 @@ func P(k: String, p: Vector3, s := 1.0, ry := 0.0) -> void:
 	W.add_prop(k, T.at(p) - Vector3(0, .06, 0), s * W.TREE[k][1], ry)
 
 
+## a boat: on the water where there is some, else pulled up on the sand
+func afloat(p: Vector3, s := 1.0, ry := 0.0) -> void:
+	var q: Vector3 = T.at(p)
+	W.add_prop("boat", Vector3(q.x, maxf(q.y - .06, .05), q.z), s * W.TREE.boat[1], ry)
+
+
 func ring(c: Vector3, a: float, r: float) -> Vector3:
 	return T.at(c + Vector3(cos(a * D3), 0, sin(a * D3)) * r)
 
@@ -221,7 +227,7 @@ func _wilds() -> void:
 			a += d
 		a = Vector3(a.x, maxf(T.h(a.x, a.z), .8) + .1, a.z)
 		B.dock(a, d, 17 + i * 3)
-		P("boat", a + d * 12 + d.cross(Vector3.UP) * 3.6, 1.0, rng.randf() * TAU)
+		afloat(a + d * 12 + d.cross(Vector3.UP) * 3.6, 1.0, rng.randf() * TAU)
 	for q in [[60, 9], [150, 11], [270, 10]]:
 		var p := ring(c, q[0], q[1])
 		town.house(p, face(p, c + d * 20), "plank", 6, 4, 1, {"wt": Color(.72, .95, 1.1), "lt": Color(.72, .95, 1.1), "rt": town.SLATE})
@@ -503,7 +509,7 @@ func _far_places() -> void:
 		P("tent", ring(c, a, 9), 1.0, face(ring(c, a, 9), c))
 	for i in 8:
 		P(["crate", "barrel", "pots", "crate"][i % 4], ring(c, i * 45 + 9, 5.5 + i % 3), 1.0, rng.randf() * TAU)
-	P("boat", ring(c, 200, 13), 1.2, 1.2); P("campfire", c, 1.0); light(c + Vector3(0, 1, 0), Color("ff9a4a"), 10)
+	afloat(ring(c, 200, 13), 1.2, 1.2); P("campfire", c, 1.0); light(c + Vector3(0, 1, 0), Color("ff9a4a"), 10)
 	W.add_chest(ring(c, 85, 5), 3)
 	# ---- people of the tall trees
 	c = pad("tribe")

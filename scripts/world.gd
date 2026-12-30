@@ -27,7 +27,10 @@ const GROW := {
 const FAR := 256.0
 ## things with room to walk through: they are hit wherever they really are, not at the middle of the hole
 const WIDE := ["stall", "moon_gate", "wind_gate", "dragon_rib", "redrock_arch"]
+## and things you can stand in. Solid wherever there is wood, and nowhere else
+const HULL := ["boat", "ship"]
 var wide := []
+var hulls := []
 var kinds := []
 var props := []
 var grid := {}
@@ -139,6 +142,10 @@ func add_prop(k: String, p: Vector3, s := 1.0, ry := 0.0, live := false, id := -
 		late[id] = e
 	if k in WIDE:
 		wide.append(e)
+	elif k in HULL:
+		hulls.append(e)
+		if live:
+			_frame(e)
 	var c := _cell(p)
 	if not grid.has(c):
 		grid[c] = []
@@ -215,7 +222,7 @@ func _flush() -> void:
 		_build_mm(k, false)
 	for k in fmms:
 		_build_mm(k, true)
-	for e in wide:
+	for e in wide + hulls:
 		_frame(e)
 
 
@@ -234,7 +241,7 @@ func near(p: Vector3, r: float) -> Array:
 ## solid push-out for walkers
 func push_out(p: Vector3, r: float) -> Vector3:
 	for e in near(p, r):
-		if e.r > 0 and p.y < e.p.y + 3.0 * e.s + e.r and p.y > e.p.y - 3.0:
+		if e.r > 0 and e.k not in HULL and p.y < e.p.y + 3.0 * e.s + e.r and p.y > e.p.y - 3.0:
 			var d := Vector2(p.x - e.p.x, p.z - e.p.z)
 			var l := d.length()
 			var m: float = e.r + r
@@ -491,7 +498,7 @@ func vanish(e: Dictionary) -> void:
 func vanish_(e: Dictionary) -> void:
 	e.on = false
 	upd(e)
-	if e.k in WIDE:
+	if e.k in WIDE or e.k in HULL:
 		_frame(e)
 
 
@@ -633,7 +640,7 @@ func regrow_(e: Dictionary, show := true) -> void:
 	burning.erase(e)
 	e.hp = float(TREE[e.k][0]) * e.s
 	cust(e)
-	if e.k in WIDE:
+	if e.k in WIDE or e.k in HULL:
 		_frame(e)
 	if not show:
 		upd(e)

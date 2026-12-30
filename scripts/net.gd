@@ -323,7 +323,7 @@ func _make_pal(id: int, n: String, look) -> void:
 	node.looks = look if look is Dictionary else {}
 	q["node"] = node
 	q["gmag"] = load("res://scripts/magic.gd").new()
-	q["gleg"] = load("res://scripts/scrolls.gd").new()
+	q["gleg"] = load("res://scripts/drums.gd").new()
 	for z in [q.gmag, q.gleg]:
 		z.ghost = true
 		z.actor = node

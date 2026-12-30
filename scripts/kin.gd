@@ -124,6 +124,7 @@ func power() -> float:
 	if own.has_state("wolf"): k *= .88
 	if own.has_state("golden"): k *= 1.5
 	if own.has_state("gates"): k *= 1.35
+	if own.has_state("redbeat"): k *= 1.35
 	return k
 
 
@@ -134,6 +135,7 @@ func girth() -> float:
 
 ## what a blow comes to
 func hurt(n: float, el: String) -> float:
+	if own.has_state("bluebeat"): n *= .65
 	match race():
 		5: n *= .55 if el == "fire" else 1.0
 		7: n *= .86
@@ -395,7 +397,7 @@ func _process(dt: float) -> void:
 			G.fx.dome(own.mid(), 3.0, Color("ffe23a"), .4)
 			G.fx.ring(own.global_position, 5, "light", .5)
 			Sfx.at("whoosh_big", own.mid(), 4, .8)
-	_glow_up("" if own.dead or gone() else "golden" if f == "golden" else "gates" if own.has_state("gates") else "charge" if own.has_state("charge") else "")
+	_glow_up("" if own.dead or gone() else "golden" if f == "golden" or own.has_state("golden") else "gates" if own.has_state("gates") else "charge" if own.has_state("charge") else "")
 	_other(dt)
 
 
@@ -445,6 +447,7 @@ func _mine(dt: float) -> void:
 ## the colours of somebody who has had enough
 const KI := {"golden": [Color("fffbd0"), Color("ffd83a"), Color("ff9a1a")], "gates": [Color("ffe0d0"), Color("ff4a3a"), Color("b80a1a")], "charge": [Color("ffffff"), Color("bfe8ff"), Color("5aa8ff")]}
 var aura_k := ""
+var beast_ := 1.0
 var flow := Vector3.UP       # which way it streams
 
 
@@ -477,8 +480,9 @@ func _glow_up(k: String) -> void:
 		if to.length() < .05:
 			to = own.mdl.global_basis.z
 		flow = flow.lerp(to.normalized(), minf(1.0, get_process_delta_time() * 9.0)).normalized()
-		aura.position = Vector3(0, .92 * own.size + (own.steed.height() if own.steed.k != "" else 0.0), 0)
-		aura.global_basis = Basis(Quaternion(Vector3.UP, flow) if flow.y > -.999 else Quaternion(Vector3.RIGHT, PI)).scaled(Vector3.ONE * own.size * (1.0 + .02 * sin(t * 31.0)))
+		beast_ = lerpf(beast_, 1.5 if own.has_state("wolf") else 1.0, minf(1.0, get_process_delta_time() * 4.0))      # there is more to a wolf
+		aura.position = Vector3(0, .92 * own.size * beast_ + (own.steed.height() if own.steed.k != "" else 0.0), 0)
+		aura.global_basis = Basis(Quaternion(Vector3.UP, flow) if flow.y > -.999 else Quaternion(Vector3.RIGHT, PI)).scaled(Vector3.ONE * own.size * beast_ * (1.0 + .02 * sin(t * 31.0)))
 		var air_ := 0.0
 		if k == "golden" and own.has_state("fly") and own.steed.k == "":
 			air_ = smoothstep(.12, .55, fast)

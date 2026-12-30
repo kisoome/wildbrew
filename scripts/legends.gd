@@ -17,7 +17,7 @@ const FIRST := {
 	"phoenix": [["burst", 3, .9], ["fire", 5, .7], ["chirp", 2, .4]], "mist": [["shadow", 3, .8], ["squeak", 2, 1.5], ["wings", 0, 1.6]], "swords": [["shing", 5, .8], ["metal", 3, .5]],
 	"golem": [["rubble", 5, .6], ["earth", 3, .6]], "bouncy": [["stretch", 5, .7], ["squish", 3, .7]], "swapworld": [["chime", 2, .8], ["time", -2, 1.5]], "feather": [["wind", 2, 1.3], ["chime", -3, 1.4]],
 	"punch": [["suck", -2, .8]], "raise": [["shadow", 2, .6]],
-	"k_maul": [["roar", 0, 1.7], ["whoosh", 2, .8]], "k_ribs": [["bones", 4, .7]], "k_heap": [["bones", 5, .8]], "k_tide": [["water", 4, .8]], "k_teeth": [["earth", 3, .9]], "k_pounce": [["whoosh", 3, 1.1], ["squeak", -4, .6]]}
+	"k_maul": [["wolfroar", -2, 1.0]], "k_ribs": [["bones", 4, .7]], "k_heap": [["bones", 5, .8]], "k_tide": [["water", 4, .8]], "k_teeth": [["earth", 3, .9]], "k_pounce": [["whoosh", 3, 1.1], ["squeak", -4, .6]]}
 
 
 func S(el: String, dmg := 40.0, size := 1.0, tw := [], el2 := "") -> Dictionary:
@@ -830,7 +830,7 @@ func _held(H: Dictionary) -> bool:
 
 
 ## mana a second, and for how many seconds, on top of what it costs to begin
-const DRAIN := {"sandstream": [6.0, 1e9], "ridetoad": [17.0, 5.0], "ridesnake": [16.0, 5.0], "rideslug": [16.0, 5.0], "moonmake": [13.0, 1e9], "nuke": [12.0, 2.6], "supernova": [13.0, 2.4], "everyone": [12.0, 3.0], "oneaday": [11.0, 3.0], "creation": [12.0, 2.8], "greatball": [11.0, 2.4], "cometstream": [11.0, 1.6], "windstar": [12.0, 1.6], "blackvow": [11.0, 2.6], "promise": [11.0, 2.6]}
+const DRAIN := {"sandstream": [6.0, 1e9], "ridetoad": [17.0, 5.0], "ridesnake": [16.0, 5.0], "rideslug": [16.0, 5.0], "moonmake": [13.0, 1e9], "nuke": [12.0, 2.6], "supernova": [13.0, 2.4], "everyone": [12.0, 3.0], "oneaday": [11.0, 3.0], "creation": [12.0, 2.8], "fever": [9.0, 1e9], "greatball": [11.0, 2.4], "cometstream": [11.0, 1.6], "windstar": [12.0, 1.6], "blackvow": [11.0, 2.6], "promise": [11.0, 2.6]}
 
 
 func _tidebind(from: Vector3, _aim: Vector3) -> void:

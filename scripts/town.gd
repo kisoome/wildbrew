@@ -384,7 +384,7 @@ func villages() -> void:
 		S.P("palm", S.ring(c, i * 40 + 12, 9.5 + (i % 2) * 3), rng.randf_range(.8, 1.15), rng.randf() * TAU)
 	for i in 4:
 		S.P(["stall_0", "stall_1"][i % 2], S.ring(c, i * 90 + 30, 12.5), 1.0, S.face(S.ring(c, i * 90 + 30, 12.5), c)); S.P("pots", S.ring(c, i * 90 + 50, 11.5), 1.0, i); S.lamp(S.ring(c, i * 90 + 70, 13.5))
-	pen(S.ring(c, 70, 31), 10, 9, 1.2, ["camel", "camel"])
+	pen(S.ring(c, 70, 31), 10, 9, 1.2, ["packcamel", "packcamel"])
 	W.spots["oasis"] = c
 
 

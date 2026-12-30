@@ -1470,7 +1470,7 @@ func _pose(p: float, go: float, w: float, sp: float) -> void:
 				b("legL", -1.5); b("shinL", 1.5); b("legR", .1); b("shinR", 1.5); b("chest", .45, 0, 0); b("head", .6); b("armR", -.9, 0, .1); b("foreR", -.2); b("armL", -.5, 0, .3)
 		"ram": _quad(p, go, w, sp)
 		"sheep": _quad(p, go, w, sp)
-		"camel": _quad(p * .7, go, w, sp)
+		"camel", "packcamel": _quad(p * .7, go, w, sp)
 		"heron":
 			var fl := sin(t * 7 + phase)
 			if perch > .3:

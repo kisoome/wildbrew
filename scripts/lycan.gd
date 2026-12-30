@@ -18,6 +18,9 @@ var from := {}             # where a person has the same joint
 var pain := []
 var said := {}
 var gait := 0.0
+var run_ := 0.0            # how much of it is on all fours
+var dyes := []             # [paint, its own colour, how bright that was]
+var gold := 0.0            # angry enough
 var howl_ := 0.0
 var leap_ := 0.0
 ## when each part comes through the skin, and when it starts to grow
@@ -58,6 +61,7 @@ func start(o, k) -> void:
 						continue
 					var shade := fur.lerp(Color(.55, .52, .56), .22) if fur.get_luminance() < .10 else fur * .30      # a step away from the fur, or it cannot be told from it
 					a.set_shader_parameter("dye", Vector4(shade.r, shade.g, shade.b, 1.0))
+					dyes.append([a, shade, .55])
 					a.set_shader_parameter("dye_ref", .62)
 					a.set_shader_parameter("dissolve_col", Color(.55, .10, .06))
 					mt["hair"] = a
@@ -65,6 +69,7 @@ func start(o, k) -> void:
 				mt[w[1]] = a
 				if w[1] in ["body", "jaw", "arms", "legs", "tail"]:
 					a.set_shader_parameter("dye", Vector4(fur.r, fur.g, fur.b, 1.0))
+					dyes.append([a, fur, 1.0])
 					a.set_shader_parameter("dye_ref", .46 if w[1] == "tail" else .62)
 				elif w[1] == "pants":
 					a.set_shader_parameter("dye", Vector4(cloth.r, cloth.g, cloth.b, 1.0))
@@ -146,7 +151,24 @@ func _process(dt: float) -> void:
 			_dis(mt[p], 0.0)
 	if t > 1.12:
 		_hide()
+	_gild(dt)
 	_pose(dt)
+
+
+## fur is hair: when the hair would turn to gold, all of it does
+func _gild(dt: float) -> void:
+	var want := float(own.has_state("golden") and not own.dead)
+	if gold == want:
+		return
+	if gold == 0.0 and t > 1.2:
+		G.fx.dome(own.mid(), 3.4, Color("ffe23a"), .4)
+		G.fx.ring(own.global_position, 5, "light", .5)
+		Sfx.at("whoosh_big", own.mid(), 4, .8)
+	gold = move_toward(gold, want, dt * (3.5 if want > 0 else 1.6))
+	var c := Color("ffc93a").srgb_to_linear()
+	for q in dyes:
+		var d: Color = (q[1] as Color).lerp(Color(c.r * q[2], c.g * q[2], c.b * q[2]), smoothstep(0, 1, gold))
+		q[0].set_shader_parameter("dye", Vector4(d.r, d.g, d.b, 1.0))
 
 
 ## what can be seen of it from outside
@@ -257,10 +279,12 @@ func _pose(dt: float) -> void:
 		sk.set_bone_pose_position(bi.hips, sk.get_bone_pose_position(bi.hips) + Vector3(0, y, 0))
 	var wolf := clampf(g.body, 0, 1)
 	var sp := Vector2(own.vel.x, own.vel.z).length()
-	var run := smoothstep(6.6, 8.2, sp) * float(not own.air and own.cast_t <= 0 and own.melee_t <= 0 and not own.steed.on()) * smoothstep(1.7, 2.2, t)
+	var up: bool = own.air or own.has_state("fly")      # flying close to the ground is still flying
+	run_ = lerpf(run_, smoothstep(6.6, 8.2, sp) * float(not up and own.cast_t <= 0 and own.melee_t <= 0 and not own.steed.on()) * smoothstep(1.7, 2.2, t), minf(1, dt * 14))
+	var run := run_
 	var br := sin(time * 2.3)
 	# loose arms, a back that is never quite straight, weight from one foot to the other
-	var ease_ := wolf * (1.0 - run) * float(own.cast_t <= 0 and own.melee_t <= 0) * (1.0 - clampf(sp / 5.0, 0, 1)) * float(not own.air)
+	var ease_ := wolf * (1.0 - run) * float(own.cast_t <= 0 and own.melee_t <= 0) * (1.0 - clampf(sp / 5.0, 0, 1)) * float(not up)
 	if ease_ > .01:
 		var sw := sin(time * .9)
 		_to("chest", e(.13 + br * .025, sw * .07, 0), ease_)
@@ -270,9 +294,11 @@ func _pose(dt: float) -> void:
 		_to("foreR", e(-.34, 0, .06), ease_); _to("foreL", e(-.34, 0, -.06), ease_)
 		_to("handR", e(-.10 + br * .08, 0, .12), ease_); _to("handL", e(-.10 - br * .08, 0, -.12), ease_)
 		_to("legL", e(-.10, 0, .05), ease_); _to("legR", e(.02, 0, -.05), ease_); _to("shinL", e(.10), ease_); _to("shinR", e(.02), ease_)
-	elif wolf > .5 and run < .5 and not own.air:
+	elif wolf > .5 and run < .5 and not up:
 		_to("chest", sk.get_bone_pose_rotation(bi.chest) * e(.18), 1.0)
 		_to("head", sk.get_bone_pose_rotation(bi.head) * e(-.16), 1.0)
+	if own.lie > .01:      # nose first
+		_to("head", sk.get_bone_pose_rotation(bi.head) * e(-.55 * own.lie), wolf)
 	if run > .01:      # why use two when you have four
 		gait += dt * (sp * .27 + 1.2) * TAU * .52
 		var c := gait
@@ -311,9 +337,9 @@ func _pose(dt: float) -> void:
 	b("jaw", e(mouth))
 	var fl := pow(maxf(0.0, sin(time * 1.7)), 40)
 	b("earR", e(-.25 * run - .2 * fl, 0, -.3 * fl)); b("earL", e(-.25 * run, 0, .25 * pow(maxf(0.0, sin(time * 1.3 + 2.0)), 40)))
-	b("mane1", e(own.cape.x * .05, 0, own.cape.z * .06)); b("mane2", e(own.cape.x * .30 + br * .02 + .75 * run, 0, own.cape.z * .25))      # (only long hair has anything on the second one)
+	b("mane1", e(own.cape.x * .05, 0, own.cape.z * .06)); b("mane2", e(own.cape.x * .30 + br * .02 + .75 * run + .8 * own.trail, 0, own.cape.z * .25))      # (only long hair has anything on the second one)
 	var wag := sin(time * 1.6)
-	b("tail1", e(-.10 + own.cape.x * .45 - .75 * run, wag * .14, 0)); b("tail2", e(own.cape.x * .2 + .1 * br, sin(time * 1.6 - .8) * .20, 0)); b("tail3", e(-.10 + .12 * sin(time * 2.0 - .9), sin(time * 1.6 - 1.6) * .28, 0))
+	b("tail1", e(-.10 + own.cape.x * .45 - .75 * run - .95 * own.lie, wag * .14, 0)); b("tail2", e(own.cape.x * .2 + .1 * br, sin(time * 1.6 - .8) * .20, 0)); b("tail3", e(-.10 + .12 * sin(time * 2.0 - .9), sin(time * 1.6 - 1.6) * .28, 0))
 
 
 func _to(n: String, q: Quaternion, w: float) -> void:

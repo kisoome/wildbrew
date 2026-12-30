@@ -10,7 +10,7 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug"]   # hold, aim, let go
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
@@ -35,6 +35,7 @@ var mdl: Node3D
 var sk: Skeleton3D
 const KATA := preload("res://scripts/kata.gd")
 const WIELD := preload("res://scripts/wield.gd")
+var beat := {}         # drumming: where both hands are, for as long as somebody keeps saying so (see drums.gd)
 var pose_u := 0.0      # how far along a pose that has two halves is
 var pose_low := 0.0
 var posed := false
@@ -100,6 +101,8 @@ var flip_t := 0.0
 var flip_s := 1.0
 var soar_x := 0.0           # how far they lie forwards
 var soar := 0.0             # flying, and properly
+var lie := 0.0              # how much of them is stretched out on the wind
+var trail := 0.0            # how far the hair has to turn to lie along the back again, when the head looks up from it
 var arm_x := .3
 var arm_z := .5
 var jelly := false           # made of slime: all of them in one piece, standing on their feet
@@ -714,6 +717,11 @@ func gated() -> bool:
 	return has_state("gates") and not dead and spell() != null and spell().leg == "gates"
 
 
+## a drum round your neck: then both buttons are the drum
+func drumming() -> bool:
+	return has_state("drum") and not dead and spell() != null and spell().leg == "drum"
+
+
 func art(id: String, el := "wind") -> void:
 	var s := {"id": "A" + id, "leg": "k_" + id, "name": "", "el": el, "el2": "", "form": "", "tw": [], "mana": 0, "cd": 0, "dmg": 60, "rar": 3, "desc": "", "rec": [], "seed": 0, "pot": false, "size": 1.0, "pose": "point"}
 	gesture(s)
@@ -762,6 +770,9 @@ func _fists(dt: float) -> void:
 
 ## R: everything back as it was, wherever it is on the bar and even if it is not
 func unmake() -> void:
+	if drumming():
+		lg.next_voice()
+		return
 	if not (G.sandbox or G.found.has("Lrewind")):
 		Sfx.ui("deny", -8)
 		G.ui.toast("You do not know how to unmake the hour yet", Color("b5fff2"))
@@ -784,6 +795,10 @@ func try_cast(first: bool, tick := false) -> void:
 		return
 	var L = lg
 	if gated() and quick_s == null:      # (see _fists)
+		return
+	if drumming() and quick_s == null:
+		if first:
+			lg.tap(false)
 		return
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
@@ -851,6 +866,8 @@ func _wide(s: Dictionary) -> void:
 
 ## a dart is flicked, a boulder is heaved, a storm is called down with both arms
 func gesture(s: Dictionary) -> void:
+	if s.leg in ["k_beat", "drum"]:
+		return
 	cast_n = .38
 	if s.has("pose"):
 		cast_k = s.pose
@@ -877,6 +894,9 @@ func melee() -> void:
 		return
 	if steed.on() and steed.k != "cloud":
 		steed.bite()
+		return
+	if drumming() and not stuck():
+		lg.tap(true)
 		return
 	if melee_t > 0 or has_state("quick") or stuck() or kin.idle_hands():
 		return
@@ -1942,6 +1962,25 @@ func _reach_to(h: Dictionary, q: float) -> void:
 		sk.set_bone_pose_rotation(bi[n], sk.get_bone_pose_rotation(bi[n]).slerp(o.rot[n], q))
 
 
+## both sticks, and the rest of you keeps time
+func _drum_pose(dt: float, k: float, go: float) -> void:
+	var nod: float = beat.get("nod", 0.0)
+	var q := minf(1.0, dt * 30.0)
+	if beat.get("big", false):
+		b("chest", .02 + nod, 0, 0, q)
+		b("head", -.12 - nod * .5, 0, 0, q)
+		if go < .35 and not air:
+			var l: Array = KATA.WIDE
+			for i in 4:
+				b(["legL", "shinL", "legR", "shinR"][i], l[i].x - (.06 if i % 2 == 0 else -.14), l[i].y, l[i].z * 1.2, k)
+			pose_low = lerpf(pose_low, .035, k)
+	else:
+		b("chest", .06 + nod * .6, 0, 0, q)
+		b("head", .10 + nod, 0, sin(t * 3.0) * .03, q)
+	posed = true
+	_reach_to(beat, minf(1.0, dt * 48.0))
+
+
 ## the arm with the weapon in it, or without
 func _carry(k: float, dt: float, go: float, sn: float, cs: float, fly: bool, swim: bool) -> void:
 	var paw := form == "wolf"      # nothing in it, and nothing to hold on to
@@ -2055,6 +2094,8 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 			fc = mdl.rotation.y
 	elif t < strike_t and not steed.on():      # the arm goes out at whoever you ran into
 		fc = strike_y
+	elif t < beat.get("till", -9.0) and beat.has("face") and not steed.on():
+		fc = beat.face
 	elif cast_t > 0 and cast_k in ["ninja", "sparks", "carryR"] and sp > 1.5 and not steed.on():      # running with it: the way your feet go, not the way you look
 		var way := Quaternion(wn, Vector3.UP) * vel if wall_on and wn.y > -.95 else vel
 		if Vector2(way.x, way.z).length() > .6:
@@ -2128,7 +2169,9 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 			sk.set_bone_pose_position(bi["arm" + s], was_.lerp(ps, k))
 			posed = posed or was_.distance_to(ps) > .001 or absf(sk.get_bone_pose_rotation(bi["hand" + s]).w) < .9999
 		pose_low = lerpf(pose_low, 0.0, k)
-	if cast_t > 0:
+	if t < beat.get("till", -9.0) and beat.has("R") and beat.has("L"):
+		_drum_pose(dt, k, go)
+	elif cast_t > 0:
 		_gesture_pose(clampf(1.0 - cast_t / cast_n, 0, 1), minf(1, dt * 28), k, go)
 	elif melee_t > 0:
 		var a := 1.0 - melee_t / .42
@@ -2146,7 +2189,13 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	var loc := mdl.global_basis.orthonormalized().inverse() * vel
 	if fly:      # lying on the wind: it streams along the back, not away from it
 		loc = Basis(Vector3.RIGHT, soar_x).inverse() * loc
-	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, 1.15) + maxf(0, -loc.y) * .07, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))
+	var loose := 1.0 - smoothstep(.2, .8, soar) if fly else 1.0      # at speed the wind holds it down: it lifts a little, never on end
+	cape = cape.lerp(Vector3(clampf(loc.z * .085 - minf(loc.y, 0) * -.02, -.2, lerpf(.22, 1.15, loose)) + maxf(0, -loc.y) * .07 * loose, 0, clampf(-loc.x * .05, -.4, .4)), minf(1, dt * 7))
+	lie = lerpf(lie, soar if fly else 0.0, minf(1, dt * 8))
+	var bend := 0.0
+	if fly:
+		bend = -Basis(sk.get_bone_pose_rotation(bi.head)).get_euler().x * smoothstep(.2, .8, soar)
+	trail = lerpf(trail, clampf(bend + .10 * float(bend > .1), 0, 1.35), minf(1, dt * 9))
 	var fl := sin(t * 7) * .06 * (1 + go)
 	b("cape1", cape.x * .75 + fl, 0, cape.z, 1); b("cape2", cape.x * .55 + sin(t * 7 - 1) * .10 * (1 + go), 0, cape.z * .7 + sin(t * 4) * .03, 1)
 	tail_go = lerpf(tail_go, minf(go, 1.0), minf(1, dt * 5))
@@ -2157,8 +2206,8 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	if rope:
 		rope.goal = 1.0 if calm_t > 20.0 else 0.0      # nothing to fight: a monkey tail goes round the waist
 	var wag := sin(wag_ph)
-	b("mane1", cape.x * .45 + fl * .5, 0, cape.z * .6, 1); b("mane2", cape.x * .55 + sin(t * 6 - 1.4) * .07 * (1 + go), 0, cape.z * .8 + sin(t * 3.1) * .03, 1)
-	b("tail1", cape.x * .35 - .10 * tail_go, wag * .16, cape.z * .3, 1); b("tail2", cape.x * .22 + sin(t * 2.0) * .07, wag * .20 + sin(t * 1.3) * .08, 0, 1); b("tail3", sin(t * 2.0 - .9) * .13, sin(wag_ph - .9) * .30, 0, 1)
+	b("mane1", cape.x * .45 + fl * .5 + trail, 0, cape.z * .6, 1); b("mane2", cape.x * .55 + sin(t * 6 - 1.4) * .07 * (1 + go), 0, cape.z * .8 + sin(t * 3.1) * .03, 1)
+	b("tail1", cape.x * .35 - .10 * tail_go - .75 * lie, wag * .16, cape.z * .3, 1); b("tail2", cape.x * .22 + sin(t * 2.0) * .07, wag * .20 + sin(t * 1.3) * .08, 0, 1); b("tail3", sin(t * 2.0 - .9) * .13, sin(wag_ph - .9) * .30, 0, 1)
 	flap += dt * (14.0 if fly else 9.0 if air and vel.y > 0 else 2.0)
 	var wo := (.10 + sin(flap) * (.55 if fly else .40)) if fly or air else .55 + sin(flap) * .06
 	if glide > 0 or air and vel.y < 0 and not fly:

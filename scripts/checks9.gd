@@ -24,6 +24,7 @@ func go(b) -> void:
 		for q in l.strip_edges().split(" ", false):
 			job[q.get_slice("=", 0)] = q.substr(q.find("=") + 1)
 		press = []
+		driving += 1
 		for k in O:
 			if O[k] is Node and is_instance_valid(O[k]):
 				O[k].queue_free()
@@ -144,6 +145,10 @@ func _do(q: String) -> void:
 			P.global_position.y += float(a[1])
 			P.states["fly"] = G.now + 60
 		"speed": P.gold_v = float(a[1])
+		"flying": P.states["fly"] = G.now + 60
+		"golden": P.states["golden"] = G.now + 60
+		"vel": _keep_vel(float(a[1]), float(a[2]))      # how fast ahead, how fast up
+		"taps": _taps(a[1], float(a[2]), int(a[3]) if a.size() > 3 else 0)      # d: skin, k: rim, b: both
 		"soar": _soar(float(a[1]), float(a[2]), float(a[3]))      # looking how far up, turning how fast, for how long
 		"state": P.states[a[1]] = G.now + 60
 		"perish": _perish(float(a[1]))
@@ -202,6 +207,29 @@ func _soar(up: float, turn: float, secs: float) -> void:
 		P.yaw += turn * M.get_process_delta_time()
 		M.auto_in = Vector2(0, -1)
 	M.auto_in = Vector2.ZERO
+
+
+var driving := 0
+func _keep_vel(v: float, up: float) -> void:
+	driving += 1
+	var me := driving
+	var t := 0.0
+	while t < 12.0 and me == driving:
+		await M.get_tree().physics_frame
+		t += 1.0 / 60
+		G.player.vel = G.player.facing() * v + Vector3(0, up, 0)
+
+
+func _taps(s: String, gap: float, voice: int) -> void:
+	await G.wait(.5)
+	var A = G.magic.legs
+	A.voice = voice
+	for q in s:
+		if q == "d" or q == "b":
+			A.tap(false)
+		if q == "k" or q == "b":
+			A.tap(true)
+		await G.wait(gap)
 
 
 func _act_later(id: String, s: float) -> void:

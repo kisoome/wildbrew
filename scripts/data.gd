@@ -134,6 +134,7 @@ const SAGA := {
 	"Grand Voyage": ["elephant", "skyfist", "gatling", "oni", "firefist", "quake", "room", "conqueror"],
 	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
 	"Seven Wishes": ["promise", "blackvow", "creation", "thornspear", "petals", "bladehill", "swallow", "treasury"],
+	"The Drum Festival": ["drum", "bigdon", "redbeat", "bluebeat", "lullbeat", "halfbeat", "autobeat", "fever"],
 	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream"],
 	"Wildbrew's Own": [],
 }
@@ -275,6 +276,14 @@ var LEG := {
 	"oneaday": ["Once a Day", "embercap magmabloom jestercap", 120, 55, "fire", "Hold it while a tower of red circles stacks up over them, then let go. You will want a lie-down.", "Fire, more fire, and somebody who only ever learned the one spell."],
 	"riverwyrm": ["River With Teeth", "tidecoral dragonscale dewbell", 65, 14, "water", "A dragon made of river. It goes where you look and bites what it meets.", "Sea, scale and dew. Forty-four hand signs, or three ingredients."],
 	"cometstream": ["A Comet, Held Open", "moonflower starshard frostfern", 75, 18, "ice", "A river of starlight out of your hand, for as long as you held it.", "Moon, star and frost. A sorcerer with a stone head swore by it."],
+	"drum": ["Boom, Tak", "heartwood honeycomb rabbitcharm", 5, 1, "wind", "A drum to wear. Left mouse is the skin, right mouse is the rim, both at once is showing off. R swaps the sound. It hurts nobody, depending on how you play.", "Good wood, something sticky, and a foot that cannot keep still."],
+	"bigdon": ["Front Row Seats", "heartwood golemcore rumblestone", 60, 15, "earth", "Hold, and the drum grows, three sizes in all. Let go, and everybody within earshot finds out.", "Wood, stone, and the heart of something that never whispered."],
+	"redbeat": ["Louder, Louder", "heartwood wolffang embercap", 35, 24, "fire", "A rhythm with its sleeves rolled up. You and everyone near you hit a good deal harder while it lasts.", "Wood, a tooth and a flame. Clap along."],
+	"bluebeat": ["Steady, Steady", "heartwood ironroot dewbell", 35, 24, "water", "The other rhythm, the one with its feet apart. You and everyone near you take a third less harm while it lasts.", "Wood, iron and cold water, in that order, for as long as it takes."],
+	"lullbeat": ["The Slow Song", "heartwood honeycomb paradisebloom", 50, 28, "light", "Seven soft beats, and everyone near you is a little better after each. The last one takes away whatever else was wrong.", "Wood, honey, and a flower from a warm place. Everybody knows the words."],
+	"halfbeat": ["Half Time", "heartwood clocksnail toadspittle", 50, 22, "time", "You play slower and slower. So does everyone who can hear it.", "Wood, a snail with a clock, and something that sticks to your boots."],
+	"autobeat": ["It Plays Itself", "heartwood jestercap fireflies", 45, 28, "arcane", "A drum hangs over your shoulder and gets on with it. Every beat goes looking for somebody. Your hands are free.", "Wood, a silly hat, and a few small lights that know the tune."],
+	"fever": ["Drumroll, Please", "heartwood emberleaf salamander", 40, 10, "fire", "Hold, and do not stop. Every beat flies where you look, faster and faster, until the drum catches fire. The last one is the loud one.", "Wood, and two things that burn. Stay on the beat."],
 	"ridedragon": ["A Seat on the Old Flame", "dragonscale antler skyfeather", 80, 60, "fire", "A dragon lands, and lets you climb on. Space and Ctrl for up and down, right mouse for fire, E to get off.", "A scale, something to hold on to, and a feather for the way up."],
 	"ridewolf": ["Moon Runner", "wolffang antler moonflower", 35, 30, "ice", "A white wolf as tall as a horse. Shift to run, right mouse to bite.", "A fang, something to hold on to, and the moon."],
 	"ridetoad": ["The Boss of the Pond", "toadspittle antler gloopjelly", 40, 30, "poison", "Hold: the longer your hand stays on the ground, the more important the toad. Let go too soon and you get what you deserve. Each has its own way with the right mouse button.", "A toad's best, something to hold on to, and plenty of jelly."],
@@ -293,6 +302,7 @@ const PRICE := {
 	"domain": 4, "everyone": 4, "oneaday": 4, "skyfist": 4, "moonmake": 3, "promise": 3, "finalflash": 3, "windstar": 3, "golden": 3, "ridedragon": 3, "giantself": 3,
 	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
+	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
 	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 2,
 }
 

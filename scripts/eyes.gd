@@ -1,6 +1,6 @@
 extends "res://scripts/storms.gd"
 ## Somebody else's eyes. One pair sees what you are about to do, and does it first. The other pair only has to be looked at.
-const NO_APE := ["mirroreye", "redmoon", "rewind", "k_gpunch", "k_gkick", "ridedragon", "ridewolf", "ridetoad", "ridecloud", "ridesnake", "rideslug", "golden", "gates"]
+const NO_APE := ["mirroreye", "redmoon", "rewind", "k_gpunch", "k_gkick", "ridedragon", "ridewolf", "ridetoad", "ridecloud", "ridesnake", "rideslug", "golden", "gates", "drum", "k_beat"]
 var peek := {}      # while your eyes are open: when the button was last felt, and what they are busy with
 
 
