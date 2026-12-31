@@ -143,6 +143,8 @@ const ASK := {
 	],
 }
 var folk := {}           # id -> creature
+var crickets = null
+var crowd = null         # everybody else who lives here (crowd.gd)
 var back := {}           # id -> when they are on their feet again
 var gone := {}           # id -> where and when. Killed by one of you
 const FAR_OFF := 260.0
@@ -157,6 +159,13 @@ func who(id: String) -> Array:
 
 
 func begin() -> void:
+	if crowd == null:
+		crowd = load("res://scripts/crowd.gd").new()
+		add_child(crowd)
+		crickets = load("res://scripts/crickets.gd").new()
+		add_child(crickets)
+	crowd.reset()
+	crickets.reset()
 	folk.clear()
 	back.clear()
 	gone.clear()
@@ -211,6 +220,11 @@ func _clear(p: Vector3) -> bool:
 func folk_down(c) -> void:
 	var id: String = c.get_meta("id", "")
 	if id == "":
+		return
+	if c.by != -1 and not G.net.client:
+		crowd.harm(c, c.by, 99.0)
+	if c.kind == "local":
+		crowd.down(c)
 		return
 	folk.erase(id)
 	G.main.saga.men.erase(id)
@@ -281,7 +295,8 @@ func revive(id: String, show := false) -> void:
 		if id == "mog":
 			put_up_stand()
 		else:
-			S.sellers[id].cart = 160.0
+			if S.sellers.has(id):
+				S.sellers[id].cart = 160.0
 		S.hire(id)
 	if show:
 		var c = folk[id] if FOLK.has(id) else G.main.saga.men[id]
@@ -298,6 +313,8 @@ func all_back() -> void:
 			W.vanish(W.stand)
 		W.stand["gone"] = true
 		W.stand = W.stand0
+	crowd.all_back()
+	crickets.gone.clear()
 	for id in back:
 		gone[id] = {"p": Vector3.ZERO, "t": 0.0}
 	back.clear()
@@ -322,6 +339,7 @@ func _returns() -> void:
 
 # ------------------------------------------------------------ every moment
 func tick(dt: float) -> void:
+	crowd.tick(dt)
 	if G.net.client:
 		pt -= dt
 		if pt < 0:

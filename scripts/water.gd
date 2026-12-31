@@ -42,6 +42,9 @@ var lvl: RID                 # how high lakes and streams stand
 var live := {}               # places lava has been brought to: 64 m tile -> when
 var on := true
 var hiss := 0.0
+var spouts := []             # where streams come down a step. The water there is set going before anybody sees it
+var warm := {}               # which of them has been running for how many turns
+const WARM := 420
 
 
 func setup(t) -> void:
@@ -269,6 +272,9 @@ func _process(dt: float) -> void:
 		rd.compute_list_bind_uniform_set(cl, uset, 0)
 		for q in fresh:
 			_run(cl, q.position, q.size, 4, 0.0, Vector4(0, 0, 9999, 1))
+			for i in warm.keys():
+				if Rect2(q).grow(60).has_point(Vector2(spouts[i].x + H, spouts[i].z + H)):
+					warm.erase(i)
 		fresh.clear()
 		for q in todo:
 			var r := ceili(q[2]) + 1
@@ -284,6 +290,8 @@ func _process(dt: float) -> void:
 			_run(cl, org, Vector2i(WIN, WIN), 1, st)
 			_run(cl, org, Vector2i(WIN, WIN), 2, st)
 			_run(cl, org, Vector2i(WIN, WIN), 5, st)
+		if not hot:
+			_warm_up(cl, c, w0, st)
 		rd.compute_list_end()
 	if asked and Time.get_ticks_msec() - ask_t > 1500:      # an answer that got lost must not freeze the water for good
 		asked = false
@@ -297,6 +305,32 @@ func _process(dt: float) -> void:
 			if q[1] > q[0] and q[3] > q[2]:
 				rd.texture_copy(flow, back, Vector3((a.x + q[0]) & (WN - 1), (a.y + q[2]) & (WN - 1), 0), Vector3(q[0], q[2], 0), Vector3(q[1] - q[0], q[3] - q[2], 1), 0, 0, 0, 0)
 		rd.texture_get_data_async(back, 0, _came)
+
+
+## a stream on a staircase needs a few seconds to find its way down. It gets them while you are still on your way, and all at once if you drop out of the sky
+func _warm_up(cl: int, c: Vector2i, w0: Vector2i, st: float) -> void:
+	var best := -1
+	var bd := 900.0
+	for i in spouts.size():
+		if warm.get(i, 0) >= WARM:
+			continue
+		var d := Vector2(spouts[i].x + H - c.x, spouts[i].z + H - c.y).length()
+		if d < bd:
+			var o := Vector2i(int(spouts[i].x + H), int(spouts[i].z + H)) - Vector2i(64, 64)
+			if o.x >= w0.x and o.y >= w0.y and o.x + 128 <= w0.x + WN - 128 and o.y + 128 <= w0.y + WN - 128:
+				bd = d
+				best = i
+	if best < 0:
+		return
+	var a := Vector2i(int(spouts[best].x + H), int(spouts[best].z + H)) - Vector2i(64, 64)
+	var many := 14 if bd < 270.0 else 5
+	for k in many:
+		_run(cl, a, Vector2i(128, 128), 1, st)
+		_run(cl, a, Vector2i(128, 128), 2, st)
+		_run(cl, a, Vector2i(128, 128), 5, st)
+	for i in spouts.size():      # those next to it had their share
+		if absf(spouts[i].x - spouts[best].x) < 44 and absf(spouts[i].z - spouts[best].z) < 44:
+			warm[i] = warm.get(i, 0) + many
 
 
 func _came(b: PackedByteArray) -> void:

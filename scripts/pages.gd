@@ -670,7 +670,7 @@ func _map() -> void:
 	h.add_child(rv)
 	if G.duel.on:
 		rv.add_child(lab("The duel", 24, Color("8af0ff"), true))
-		var l := lab("Gold marks are legendary scrolls. The stronger a legendary, the more of them it takes. One is yours alone. The others are guarded, and go to whoever gets there first.\n\nShards show up on the compass when you are close, and glow blue.\n\nNo shortcuts: you walk." if G.duel.phase == "wilds" else "Nothing to find in here except each other.", 16, Color("cfc4e4"))
+		var l := lab("Gold marks are chests with a legendary scroll. The stronger a legendary, the more of them it takes. One is yours alone. The others are guarded, and go to whoever gets there first.\n\nShards show up on the compass when you are close, and glow blue.\n\nNo shortcuts: you walk." if G.duel.phase == "wilds" else "Nothing to find in here except each other.", 16, Color("cfc4e4"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(l)
 		return
@@ -1212,13 +1212,24 @@ func _stall() -> void:
 					G.save()), 15))
 			if left.is_empty() and v.get_child_count() < 5:
 				v.add_child(lab("You know every one of them already. She is a little annoyed about it.", 16, Color("cfc4e4")))
+			var sold: bool = G.done.get("quill_scroll", 0) == G.day
+			var sb_ := btn("Sold out. One legendary scroll a day, and that was it" if sold else "A legendary scroll, blank and humming. One a day     %d gold" % SCROLL, func(): _pay(SCROLL, func():
+				G.scrolls += 1
+				G.done["quill_scroll"] = G.day
+				Sfx.ui("pickup_rare")
+				G.changed.emit()
+				G.save()), 16)
+			sb_.disabled = sold
+			v.add_child(sb_)
 			var rec_: Array = some.call(3, 1, 3)
-			v.add_child(btn("A sealed scroll: a finished spell nobody has dared to try     90 gold", func():
-				var no: String = G.duel.short_of(rec_, false)   # in a match a spell has its price, wherever it comes from
+			v.add_child(btn("A sealed scroll: a finished spell nobody has dared to try     110 gold", func():
+				var no: String = G.duel.short_of(rec_, false) if G.duel.on or D.brew(rec_, false).leg != "" else ""   # in a match a spell has its price, wherever it comes from
 				if no != "":
 					toast(no, Color("ffb0a0"), "deny")
 					return
-				_pay(90, func():
+				_pay(110, func():
+					if not G.duel.on and not G.sandbox and D.brew(rec_, false).leg == "":      # the crystal is in there already
+						G.crystals += 1
 					for i in rec_:
 						G.bag[i] = G.bag.get(i, 0) + 1
 					close()

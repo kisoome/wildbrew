@@ -4,6 +4,7 @@
 #endif
 uniform float sway = .10;
 uniform float lod = 0.0;
+uniform float bake = 0.0;
 varying vec4 cu;
 varying vec3 op;
 varying vec3 vn;
@@ -21,7 +22,7 @@ void vertex() {
 	cwp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 #endif
 	cu = INSTANCE_CUSTOM;
-	if (lod > 0. && distance(MODEL_MATRIX[3].xz, cam_pos.xz) > lod) VERTEX = vec3(0.);
+	if (lod > 0. && distance(MODEL_MATRIX[3].xyz, cam_pos) > lod) VERTEX = vec3(0.);
 }
 void fragment() {
 #ifdef CUT
@@ -47,5 +48,9 @@ void fragment() {
 	float thru = pow(max(dot(-VIEW, normalize((VIEW_MATRIX * vec4(sun_vec, 0.)).xyz)), 0.), 3.);
 	EMISSION += c * thru * .55 * (1. - night);
 	EMISSION += vec3(2.0, .6, .08) * glow;
+	if (bake > .5) {
+		ALBEDO = vec3(0.);
+		EMISSION = bake < 1.5 ? COLOR.rgb : vec3(n.xy * .5 + .5, 0.);
+	}
 }
 #include "res://shaders/toonlight.gdshaderinc"

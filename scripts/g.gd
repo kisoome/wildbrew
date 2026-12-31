@@ -31,12 +31,18 @@ const DUEL := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": f
 var rules: Dictionary = FREE.duplicate()
 var rules_set := false
 var test := false
+var folk_on := false         # a test that wants people in the streets
 var shot := false
 var mats := {}
-const NPC := ["wizard", "trader"]
+const NPC := ["wizard", "trader", "local"]
 
 
 ## can a spell of yours touch this one? Everybody but you and yours, and that includes people who only wanted to sell you a frog
+## the part of c that is closest to p. For everybody of a sensible size that is simply their middle
+func body(c, p: Vector3) -> Vector3:
+	return c.near(p) if c.kind == "whale" else c.mid()
+
+
 func prey(c) -> bool:
 	return c.team != 1 or c.kind in NPC
 
@@ -85,6 +91,12 @@ func _ready() -> void:
 	reset()
 
 
+var crystals := 3     # a spell takes one
+var scrolls := 0      # a legend takes some
+var kettles := 1      # cauldrons you carry
+var spots := []       # and those you have set down
+
+
 func reset() -> void:
 	bag = {"embercap": 2, "dewbell": 2, "sunpetal": 2, "skyfeather": 2, "oakheart": 2}
 	known = {}
@@ -93,6 +105,7 @@ func reset() -> void:
 	bar = [null, null, null, null, null, null, null, null]
 	potions = []
 	gold = 0; level = 1; xp = 0; points = 0; tut = 0; day = 1; day_t = .30
+	crystals = 3; scrolls = 0; kettles = 1; spots = []
 	stats = {"hp": 0, "mana": 0, "power": 0, "luck": 0}
 	hearts = {}; hints = {}; quests = []; seen_ing = {}; done = {}; seals = {}; places = {"home": true}
 	tally = {"kills": 0, "crafted": 0, "picked": 0, "best": 0}
@@ -143,7 +156,9 @@ func save() -> void:
 	var ps := []
 	for p in potions:
 		ps.append([p.spell.rec, p.n])
-	var d := {"v": 1, "bag": bag, "known": known, "book": bk, "bar": ids, "pots": ps, "gold": gold, "level": level, "xp": xp, "points": points, "stats": stats, "hearts": hearts, "hints": hints, "tally": tally, "tut": tut, "day": net.own_day if net.client else day, "day_t": day_t, "seen": seen_ing, "quests": quests, "done": done, "places": places, "seals": seals}
+	if world and world.kettles:
+		world.kettles.keep()
+	var d := {"v": 1, "crystals": crystals, "scrolls": scrolls, "kettles": kettles, "spots": spots, "bag": bag, "known": known, "book": bk, "bar": ids, "pots": ps, "gold": gold, "level": level, "xp": xp, "points": points, "stats": stats, "hearts": hearts, "hints": hints, "tally": tally, "tut": tut, "day": net.own_day if net.client else day, "day_t": day_t, "seen": seen_ing, "quests": quests, "done": done, "places": places, "seals": seals}
 	var f := FileAccess.open(path(), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))
@@ -281,6 +296,7 @@ func load_save() -> bool:
 		stats[k] = int(d.stats[k])
 	hearts = d.hearts; hints = d.hints; seen_ing = d.get("seen", {}); quests = d.get("quests", [])
 	seals = d.get("seals", {})
+	crystals = int(d.get("crystals", 5)); scrolls = int(d.get("scrolls", 2)); kettles = int(d.get("kettles", 1)); spots = d.get("spots", [])   # (older adventures get a little to begin with)
 	done = d.get("done", {}); places = d.get("places", {"home": true})
 	for k in d.tally:
 		tally[k] = int(d.tally[k])
@@ -468,7 +484,7 @@ func mesh(n: String) -> Mesh:
 
 
 ## forest and house meshes: one draw call per clump, with a cheap copy for the distance
-const FINE := ["t_roof", "s_roof", "t_thatch", "b_roof", "b_wall", "t_stone", "r_wall", "l_log", "w_plank", "p_shingle", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin"]
+const FINE := ["t_roof", "s_roof", "s_roofb", "s_roofp", "s_rooft", "s_roofr", "t_thatch", "b_roof", "b_wall", "t_stone", "r_wall", "l_log", "w_plank", "p_shingle", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin"]
 func prop_mesh(n: String, lod: float) -> Mesh:
 	var k := "prop_%s_%d" % [n, int(lod)]
 	if mats.has(k):
@@ -536,6 +552,8 @@ func _prop_mat(kind: String, lod: float) -> Material:
 			m.next_pass = shader_mat("outline", {"thin": 30.0})
 		_: m = kind_mat(kind)
 	mats[k] = m
+	if world != null and world.flats != null and world.flats.ready_ and m is ShaderMaterial:
+		m.set_shader_parameter("till", absf(lod) + world.flats.TILL)
 	return m
 
 

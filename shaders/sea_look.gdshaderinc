@@ -25,7 +25,8 @@ void fragment() {
 	float away = distance(wp.xz, cam_pos.xz);
 	float dusk = smoothstep(.45, .05, abs(sun_vec.y));
 	vec3 hor = mix(mix(vec3(.82, .90, .95), vec3(.13, .12, .34), night), vec3(1.15, .52, .25), dusk * .75);
-	FOG = vec4(mix(hor, mood.rgb * .8, mood.a * .75), 1. - exp(-away * away / (2. * 5200. * 5200.)));
+	hor = mix(hor, haze.rgb, max(weather.x * .8, weather.z));
+	FOG = vec4(mix(hor, mood.rgb * .8, mood.a * .75), 1. - exp(-away * away / (2. * 5200. * 5200.) - away * haze.a));
 	vec2 q = wp.xz;
 	float n1 = texture(noise_tex, q * .05 + fx_time * vec2(.012, .018)).r;
 	float n2 = texture(noise_tex, q * .07 - fx_time * vec2(.016, .009) + n1 * .12).r;

@@ -134,6 +134,7 @@ func _build() -> void:
 	cl.add_child(pr)
 	add_child(cl)
 	G.fx.post = pr.material
+	G.world.flats.bake()
 
 
 func _lap(s: String) -> void:
@@ -487,7 +488,7 @@ func begin(mode: String) -> void:
 	offer_day = -1
 	G.ui.stock_day = -1
 	G.ui.rec = []; G.ui.last_made = null; G.ui.last_rec = []
-	G.ui.hud.get_node("keys").text = "C cauldron   Tab book   M map   Q potion   E use" + ("   X sandbox   N random spell   [ ] step" if G.sandbox else "")
+	G.ui.hud.get_node("keys").text = "C cauldron   Tab book   M map   Q potion   E use\nX sandbox   N random spell   [ ] step" if G.sandbox else "C cauldron   K set one down   Tab book\nM map   Q potion   E use"
 	G.ui.hud.visible = true
 	G.ui.close()
 	saga.begin()
@@ -534,6 +535,8 @@ func reset_world() -> void:
 	W.halves.clear()
 	W.rebuild_(Vector3.ZERO, 20000)
 	W.riddles.restore()
+	W.gems.reset()
+	W.kettles.restore()
 	for c in W.chests:
 		if not c.on:
 			c.on = true
@@ -552,6 +555,8 @@ func reset_world() -> void:
 func apply_world() -> void:
 	_blight_back()
 	clear_mobs()
+	G.world.gems.reset()
+	G.world.kettles.restore()
 	for id in G.world.late:   # nothing planted in another game
 		if G.world.late[id].on:
 			G.world.vanish_(G.world.late[id])
@@ -741,6 +746,8 @@ func cleanse_(h: Node3D) -> void:
 	for i in 6:
 		G.world.drop(G.world.rare_ing(.6), p + Vector3(0, 2, 0))
 	G.world.drop_gold(60, p + Vector3(0, 2, 0))
+	if not G.sandbox:
+		G.world.drop("scroll", p + Vector3(0, 2, 0))
 	var n: int = G.hearts.size()
 	if mine:
 		if n == 1:
@@ -771,6 +778,8 @@ func boss_down(c) -> void:
 		G.world.drop(G.world.rare_ing(.9), c.mid())
 	for i in (3 if c.kind == "dragon" else 1):
 		G.give_hint()
+		if not G.sandbox:
+			G.world.drop("scroll", c.mid())
 	if c.kind == "dragon":
 		G.hints["dragon"] = true
 	G.quest_tick("boss", c.kind)
@@ -831,7 +840,7 @@ func craft(rec: Array, pot: bool) -> Dictionary:
 		G.ui.banner(s.name, "%s spell discovered!" % D.RAR[s.rar] if s.leg == "" else "A legendary spell! " + s.desc, c)
 		Sfx.ui("legend" if s.rar >= 4 else "discover", -2)
 		G.fx.flash(c, .25 + s.rar * .08)
-		G.fx.burst(G.world.cauldron.global_position + Vector3(0, 1.4, 0), s.el, 40 + s.rar * 15, 7, .35, 1.4)
+		G.fx.burst(G.world.kettles.spot(G.player.global_position) + Vector3(0, 1.4, 0), s.el, 40 + s.rar * 15, 7, .35, 1.4)
 		G.add_xp(20 + s.rar * 25)
 		G.quest_tick("brew", "legend" if s.leg != "" else s.el)
 	tut_next(3)
@@ -867,7 +876,7 @@ func goal_text() -> String:
 				tut_next(1)
 			return "Pick flowers, mushrooms and other odd things (E)  %d/3" % mini(3, G.tally.picked)
 		1: return "Left-click to cast your first spell"
-		2: return "Press C and throw three ingredients in the cauldron"
+		2: return "Go up to a cauldron, press E, and throw three ingredients in"
 		3:
 			var k: int = G.tally.kills - kills0
 			if k >= 3:
@@ -900,8 +909,19 @@ func _near_use() -> Array:
 	var p: Vector3 = G.player.global_position
 	if saga.here("mog") and saga.where("mog").distance_to(p) < 4.2:
 		return ["shop", null, "E   Trade with Mogwort"]
-	if G.world.cauldron.global_position.distance_to(p) < 3.4:
-		return ["cauldron", null, "E   Brew"]
+	if G.duel.on and G.duel.phase == "wilds":
+		for i in G.duel.things:
+			var z: Dictionary = G.duel.things[i]
+			if z.kind == 1 and z.p.distance_to(p) < 3.2:
+				return ["prize", i, "E   Open"]
+		if G.duel.stand(p):
+			return ["shop", null, "E   See what the toad left here for sale"]
+	var pot: int = G.world.kettles.near(p, 3.4)
+	if pot > 0:
+		return ["cauldron", null, "E   Brew" if pot == 2 or G.sandbox else "The fire is out. A fire spell lights it again"]
+	var lo: int = saga.at_loon(p)
+	if lo >= 0:
+		return ["loon", lo, "E   Fly the balloon"]
 	var sl = saga.seller(p)
 	if sl != null:
 		return ["stall", sl, "E   Trade with " + saga.SELLER[sl][0]]
@@ -922,10 +942,12 @@ func _near_use() -> Array:
 		if c.dead or c.team == 0 or c.kind == "player" or not c.visible:
 			continue
 		var dd: float = c.global_position.distance_to(p)
-		if (c.kind == "wizard" or c.team == 2 and c.d.has("catch") and dd < 2.5) and dd < cd_:
+		if (c.kind in ["wizard", "local"] or c.team == 2 and c.d.has("catch") and dd < 2.5) and dd < cd_:
 			cr = c
 			cd_ = dd
 	if cr:
+		if cr.kind == "local":
+			return ["chat", cr, "E   Talk to " + cr.nm]
 		return ["talk", cr, "E   Talk to " + cr.nm] if cr.kind == "wizard" else ["catch", cr, "E   Catch " + cr.d.n]
 	var w = G.world.pickable(p)
 	if w:
@@ -954,11 +976,14 @@ func use() -> void:
 			Sfx.at("voice", saga.where(u[1]), -2, {"joss": .8, "quill": 1.1, "pomme": 1.25, "hush": .6}[u[1]])
 			G.ui.show_panel("stall")
 		"door": saga.knock()
+		"loon": saga.board(u[1])
 		"chest": G.world.open_chest(u[1])
+		"prize": G.duel.want(u[1])
 		"riddle": G.world.riddles.use(u[1])
 		"pick": G.world.pluck(u[1])
 		"catch": G.life.catch_it(u[1])
 		"talk": G.life.talk(u[1])
+		"chat": G.life.crowd.chat(u[1])
 		"shrine":
 			var s: Node3D = u[1]
 			s.set_meta("used", G.now)
@@ -1036,7 +1061,7 @@ func _input(e: InputEvent) -> void:
 		return
 	if G.ui.typing and not e is InputEventMouseMotion:
 		return
-	if e is InputEventKey and o == "sandbox" and get_viewport().gui_get_focus_owner() is LineEdit and e.physical_keycode != KEY_ESCAPE:   # looking for a spell by name
+	if e is InputEventKey and o in ["sandbox", "cauldron"] and get_viewport().gui_get_focus_owner() is LineEdit and e.physical_keycode != KEY_ESCAPE:   # looking for a spell by name
 		return
 	if e is InputEventMouseButton and e.pressed and o != "":      # a click anywhere else, and you are done writing
 		var w := get_viewport().gui_get_focus_owner()
@@ -1094,6 +1119,7 @@ func _input(e: InputEvent) -> void:
 						G.player.psel = posmod(G.player.psel + 1, G.potions.size())
 						G.ui.toast(G.potions[G.player.psel].spell.name, Color("ffe07a"))
 				KEY_E: use()
+				KEY_K: G.world.kettles.set_down()
 				KEY_F: G.player.kin.use(0)
 				KEY_V: G.player.kin.use(1)
 				KEY_G: G.player.kin.use(2)
@@ -1271,6 +1297,13 @@ func _slow() -> void:
 	var goal := {"amb_shore": shore * .8, "amb_night": life * nk * (.55 if id in ["canyon", "desert"] else .9)}
 	goal[BED[id]] = life * (1.0 - nk)
 	goal["amb_wind"] = maxf(goal.get("amb_wind", 0.0), high * .6)
+	var w: Dictionary = sky.wx.v
+	var hid := .35 if sky.wx.roof > .5 or p.y < G.terrain.h(p.x, p.z) - 1.5 else 1.0      # indoors it is far away
+	for q in goal:
+		goal[q] *= 1.0 - clampf(maxf(w.rain, maxf(w.bank, w.sand)) * 1.1, 0, .85)
+	goal["amb_rain"] = clampf(w.rain * 1.1, 0, 1) * hid
+	goal["amb_gale"] = clampf((w.wind - 1.35) * .5, 0, 1) * hid
+	goal["amb_sand"] = clampf(maxf(w.sand - .2, 0.0) * 1.2, 0, 1) * hid
 	Sfx.nature(goal)
 
 func _light() -> void:
@@ -1301,10 +1334,20 @@ func _light() -> void:
 	sun.light_energy *= 1.0 - ma * .55
 	var dusk := smoothstep(.45, .05, absf(sv.y))
 	var fog: Color = sky.fog_c.lerp(Color(.10, .11, .30), night).lerp(Color(1.0, .55, .34), dusk * .6 * (1 - night))
+	var w = sky.wx
+	var th: float = w.tint_k
+	fog = fog.lerp(w.tint.lerp(Color(w.tint.r * .20, w.tint.g * .22, w.tint.b * .34), night), th)
+	fog = fog.lerp(Color(.80, .86, 1.0), w.flash * .5)
+	sun.light_energy *= 1.0 - w.v.dark
+	sun.shadow_opacity = 1.0 - .72 * maxf(w.v.cover, w.v.veil)
+	env.adjustment_saturation = 1.10 - .30 * w.v.dark
+	env.adjustment_brightness = 1.0 - .13 * w.v.dark * (1.0 - night * .6) + w.flash * .10
 	env.fog_light_color = fog.lerp(mc * .8, ma * .8)
+	var hz: Color = env.fog_light_color.srgb_to_linear()
+	RenderingServer.global_shader_parameter_set("haze", Vector4(hz.r, hz.g, hz.b, w.v.add))
 	env.fog_light_energy = 1.0
-	env.fog_density = sky.fog_d * lerpf(1.0, 1.5, maxf(night, dusk * .6)) + ma * .0012
+	env.fog_density = sky.fog_d * lerpf(1.0, 1.5, maxf(night, dusk * .6)) + ma * .0012 + w.v.add
 	sky_m.set_shader_parameter("eclipse", ma)
 	for l in get_tree().get_nodes_in_group("lamps"):
 		l.light_energy = 2.6 * smoothstep(.15, .6, maxf(night, dusk * .7))
-	RenderingServer.global_shader_parameter_set("wind_amt", 1.0 + ma * 1.2)
+	RenderingServer.global_shader_parameter_set("wind_amt", w.v.wind + ma * 1.2)

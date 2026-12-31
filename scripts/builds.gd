@@ -4,7 +4,7 @@ const DCAP := 800
 const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
 	"t_panel", "t_win", "t_gable", "w_gable", "t_thatch", "l_log", "l_win", "b_wall", "b_roof", "w_plank", "w_win", "t_awning", "m_hedge", "m_rack"]
 const KINDS := ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
-	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top", "m_hedge", "m_rack", "m_jar"]
+	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "s_roofb", "s_roofp", "s_rooft", "s_roofr", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top", "m_hedge", "m_rack", "m_jar"]
 ## from further off a house is one set of painted boxes: [what is painted on, colour underneath or "" for that of the real thing]
 const PAINT := {"t_panel": [1, "f4e3c4"], "t_win": [2, "f4e3c4"], "p_window": [8, ""], "t_stone": [3, ""], "r_wall": [3, ""], "t_roof": [4, ""], "l_log": [5, ""], "l_win": [8, ""], "w_plank": [6, ""], "w_win": [8, ""], "b_wall": [6, ""], "a_win": [7, "e6b27e"], "t_gable": [9, "f4e3c4"], "w_gable": [10, ""], "m_hedge": [0, "5c9142"], "m_rack": [0, "6e4c3c"], "m_jar": [0, "c08a62"]}
 const WHOLE := ["q_dome", "q_onion", "q_cone", "p_thead", "p_thorn", "p_troof", "p_ttop", "p_twall", "p_tband"]      # never boxes: too round
@@ -72,6 +72,8 @@ func _tone(k: String) -> Color:
 ## charred, glowing: on the piece and on its painted box
 func char_(b: Dictionary, q: Dictionary, ember := 0.0) -> void:
 	b.mm[q.k].multimesh.set_instance_custom_data(q.mi, Color(q.ch, ember, 0, 0))
+	if b.has("pic") and q.ch > .2:
+		G.world.flats.worn(b)
 	if q.has("fi"):
 		b.fm.set_instance_custom_data(q.fi, Color(q.ch, ember, q.fk, 1))
 
@@ -248,6 +250,7 @@ func cottage(p: Vector3, ry: float, w: int, d: int, tint := Color(0, 0, 0, 0), u
 		for i in 2:
 			_pc(b, "p_stone%d" % (c % 3), R * Transform3D(Basis(Vector3.UP, PI / 2 * (c % 2)) * Basis.from_scale(Vector3(.85, 1, .85)), Vector3(hw - .7, 3.4 + rise * .4 + c * .48, -.8) + Basis(Vector3.UP, PI / 2 * (c % 2)) * Vector3(0, 0, (i - .5) * .42)), Vector3(.42, .24, .22))
 	b["smoke"] = R * Vector3(hw - .7, 3.4 + rise * .4 + 2.5, -.8)
+	G.world.homes.append([p + Vector3(0, up, 0) + Basis(Vector3.UP, ry) * Vector3(0, 0, d * .5 + 1.7), ry])
 	_finish(b, 520.0)
 	return b
 
@@ -549,6 +552,7 @@ func bridge(a: Vector3, c: Vector3, wood: bool) -> void:
 
 func dock(p: Vector3, f: Vector3, L: float) -> void:
 	bridge(p, p + f * L, true)
+	G.world.piers.append([p, f, L])
 
 
 ## rows of seats all the way round, an arcade on top and four gates. Only there while a duel is on
@@ -661,6 +665,8 @@ func _hide(b: Dictionary, i: int) -> void:
 	var q: Dictionary = b.pc[i]
 	q.on = false
 	b.alive -= 1
+	if b.has("pic"):
+		G.world.flats.worn(b)
 	G.net.broke(b.n, i)
 	b.burn.erase(i)
 	# parked far underground: at zero size the ink outline alone would still draw a black dot

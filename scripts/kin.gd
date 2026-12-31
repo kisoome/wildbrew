@@ -405,7 +405,7 @@ func _process(dt: float) -> void:
 			G.fx.dome(own.mid(), 3.0, Color("ffe23a"), .4)
 			G.fx.ring(own.global_position, 5, "light", .5)
 			Sfx.at("whoosh_big", own.mid(), 4, .8)
-	_glow_up("" if own.dead or gone() else "golden" if f == "golden" or own.has_state("golden") else "gates" if own.has_state("gates") else "charge" if own.has_state("charge") else "")
+	_glow_up("" if own.dead or gone() else "golden" if f == "golden" or own.has_state("golden") else "gates" if own.has_state("gates") else "brawn" if own.has_state("brawn") and own.has_state("rush") else "charge" if own.has_state("charge") else "")
 	_other(dt)
 
 
@@ -453,7 +453,7 @@ func _mine(dt: float) -> void:
 
 
 ## the colours of somebody who has had enough
-const KI := {"golden": [Color("fffbd0"), Color("ffd83a"), Color("ff9a1a")], "gates": [Color("ffe0d0"), Color("ff4a3a"), Color("b80a1a")], "charge": [Color("ffffff"), Color("bfe8ff"), Color("5aa8ff")]}
+const KI := {"golden": [Color("fffbd0"), Color("ffd83a"), Color("ff9a1a")], "gates": [Color("ffe0d0"), Color("ff4a3a"), Color("b80a1a")], "brawn": [Color("fff0d0"), Color("ff9a3a"), Color("d8480a")], "charge": [Color("ffffff"), Color("bfe8ff"), Color("5aa8ff")]}
 var aura_k := ""
 var beast_ := 1.0
 var flow := Vector3.UP       # which way it streams

@@ -71,8 +71,8 @@ func go(c_, M_, part: String) -> void:
 		G.ui.show_panel("friend")
 		await G.wait(.3)
 		await c.snap(M, "net_menu")
-	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee"] else "arena" if kind == "loop" else "sandbox")   # the same buttons a player presses
-	if kind in ["story", "saga"]:   # nothing wanders into the test
+	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee", "update25"] else "arena" if kind == "loop" else "sandbox")   # the same buttons a player presses
+	if kind in ["story", "saga", "update25"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
 	if kind == "luna":
@@ -1347,11 +1347,20 @@ func c_go_to(a) -> void:
 	G.player.vel = Vector3.ZERO
 
 
+func c_open(a) -> void:
+	G.duel.want(int(a[0]))
+
+
 ## what brewing costs, tried on the guest
 func c_brewing(_a) -> Array:
 	var U = G.duel
 	var o := []
 	G.bag = {"embercap": 9, "sunpetal": 9, "skyfeather": 9, "dewbell": 9, "oakheart": 9, "jestercap": 1}
+	G.ui.show_panel("cauldron")
+	G.ui.rec = ["embercap", "embercap", "skyfeather"]
+	G.ui.brew()
+	if U.shards != 2 or not G.world.kettles.set_down():      # not without a cauldron
+		return ["brewed on nothing", U.shards]
 	G.ui.show_panel("cauldron")
 	G.ui.rec = ["embercap", "embercap", "skyfeather"]
 	G.ui.brew()
@@ -1501,6 +1510,11 @@ func match() -> void:
 			for id in l:
 				ask_.rpc_id(id, "go_to", [p])
 			c_go_to([p])
+			for id in l:
+				await back
+			for id in l:
+				ask_.rpc_id(id, "open", [i])
+			c_open([i])
 			for id in l:
 				await back
 			break
@@ -1832,7 +1846,7 @@ func weigh() -> void:
 	var of := int(c.opt("of", "3"))
 	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
 	M.clear_mobs()
-	var skip := ["fly", "rewind", "feather", "turnsky", "blink", "rainbow", "wildwood", "bouncy", "keep", "swapworld", "phoenix", "invis", "haste"]
+	var skip := ["fly", "rewind", "feather", "turnsky", "fairsky", "blink", "rainbow", "wildwood", "bouncy", "keep", "swapworld", "phoenix", "invis", "haste"]
 	var l: Array = D.LEG.keys().filter(func(q): return not q in skip)
 	for i in l.size():
 		if i % of != k:
@@ -3663,3 +3677,180 @@ func corks() -> void:
 		dug += int(was[i] - mine[i] > 1.0)
 		off = maxf(off, absf(mine[i] - theirs[i]))
 	ok(dug > 2 and off < .3, "the window's hole is the same for both (%d places dug, %.2f m apart at most)" % [dug, off])
+
+
+func c_all25(_a) -> Dictionary:
+	var X = M.sky.wx
+	var P = G.player
+	var other = G.net.rival.n
+	var K = G.world.kettles
+	return {"back": G.world.gems.back.keys(), "crystals": G.crystals, "pots": K.list.map(func(q): return [q.p, q.left]), "hot": K.near(P.global_position), "force": X.force, "fair": X.fair > G.now, "slides": X.slides.on.size(),
+		"whales": G.creatures.filter(func(w): return w.kind == "whale").map(func(w): return w.global_position), "arms": other != null and other.has_state("arms") and other.more != null, "folk": G.creatures.filter(func(w): return w.kind == "local" and not w.dead).size(), "p": P.global_position, "hp": P.hp, "clock": X.clock()}
+
+
+func c_hit25(a) -> void:
+	G.world.hurt(a[0], a[1], a[2], a[3])
+
+
+func c_pot25(_a) -> bool:
+	G.kettles += 1
+	return G.world.kettles.set_down()
+
+
+func c_cold25(_a) -> void:
+	for q in G.world.kettles.list:
+		q.left = minf(q.left, .1)
+
+
+func c_leg25(a) -> void:
+	G.bar[0] = D.leg_spell(a[0])
+	G.player.sel = 0
+	G.player.cds.clear()
+	G.player.mana = 9999
+	G.player.aim = G.player.mid() + G.player.facing() * 10
+	G.player.try_cast(true)
+	for i in 20:
+		G.player.lg.touch(a[0])
+		await M.get_tree().process_frame
+
+
+## stones, cauldrons, weather, avalanches, four arms, whales and townspeople, as both of them see it
+func update25() -> void:
+	var W = G.world
+	var Z = W.gems
+	var K = W.kettles
+	var X = M.sky.wx
+	for x in range(-3, 4):
+		for z in range(-3, 4):
+			Z._square(Vector2i(x, z))
+	var ids: Array = Z.at.keys().filter(func(i): return i >= 0 and Z.at[i].amt == 1)
+	for k in 2:
+		var q: Dictionary = Z.at[ids[k]]
+		put(q.p + Vector3(2.2, .2, 0))
+		await ask("put", [q.p + Vector3(-2.2, .2, 0)])
+		await G.wait(1.5)
+		var mine: int = G.crystals
+		var theirs: int = (await ask("all25")).crystals
+		if k == 0:
+			for i in 4: W.hurt(q.p + Vector3(0, .5, 0), 1.0, 30, "")
+		else:
+			for i in 4: await ask("hit25", [q.p + Vector3(0, .5, 0), 1.0, 30.0, ""])
+		await G.wait(3.0)
+		var w: Dictionary = await ask("all25")
+		ok(ids[k] in w.back and Z.back.has(ids[k]) and G.crystals + w.crystals == mine + theirs + 1, "stone %d breaks for both, one crystal: mine %d to %d, theirs %d to %d. Broken here %s, there %s, %.1f m away, %d things about" % [k, mine, G.crystals, theirs, w.crystals, Z.back.has(ids[k]), ids[k] in w.back, q.p.distance_to(G.player.global_position), W.items.size()])
+	# cauldrons
+	var c0: Vector3 = T.at(W.spots["stable"] + Vector3(-34, 0, 26))
+	put(c0)
+	await ask("put", [c0 + Vector3(5, 0, 0)])
+	await G.wait(.6)
+	G.kettles = 1
+	ok(K.set_down(), "one of mine")
+	await G.wait(.5)
+	var u: Dictionary = await ask("all25")
+	ok(u.pots.size() == 1 and u.pots[0][0].distance_to(K.list[0].p) < .2 and absf(u.pots[0][1] - K.list[0].left) < 3.0, "is there for the other one")
+	ok(await ask("pot25"), "and one of theirs")
+	await G.wait(.5)
+	ok(K.list.size() == 2, "for me")
+	await ask("cold25")
+	c_cold25(null)
+	await G.wait(.6)
+	ok(K.list.all(func(z): return z.left == 0.0), "both cold")
+	await ask("hit25", [K.list[0].p, 2.0, 10.0, "fire"])
+	await G.wait(.6)
+	u = await ask("all25")
+	ok(K.list[0].left > 290.0 and u.pots[0][1] > 290.0, "the other one's fire lights mine, here and there: %.0f %.0f" % [K.list[0].left, u.pots[0][1]])
+	# weather
+	X.force = "storm"
+	await G.wait(9.5)
+	u = await ask("all25")
+	ok(u.force == "storm" and absf(u.clock - X.clock()) < 1.5, "the same weather: %s, clocks %.1f %.1f" % [u.force, u.clock, X.clock()])
+	await ask("leg25", ["fairsky"])
+	await G.wait(3.0)
+	u = await ask("all25")
+	ok(X.fair > G.now and u.fair, "and the spell clears it for both")
+	# four arms
+	await ask("put", [c0 + Vector3(4, 0, 0)])
+	await ask("leg25", ["fourarms"])
+	await G.wait(4.0)
+	ok(G.net.rival.n.has_state("arms") and G.net.rival.n.more != null, "I see their four arms")
+	# people and whales
+	G.folk_on = true
+	G.life.crowd.reset()
+	G.rules.mobs = true
+	G.net.tell("rules", [G.rules])
+	put(T.at(W.spots["village"] + Vector3(4, 0, 6)))
+	await ask("put", [T.at(W.spots["village"] + Vector3(8, 0, 6))])
+	await G.wait(7.0)
+	u = await ask("all25")
+	var n0: Dictionary = c_all25(null)
+	var CR = G.life.crowd
+	print("UPDATE25 crowd: %d towns, village %s, cooked %d, day %.2f, moment %.2f, dead %d, wait %d" % [CR.towns.size(), CR.towns.village.who.size() if CR.towns.has("village") else -1, CR.cooked.size(), G.day_t, M.saga.moment(), CR.dead.size(), CR.wait.size()])
+	print("UPDATE25 people %d and %d, whales %s and %s" % [n0.folk, u.folk, n0.whales, u.whales])
+	ok(n0.folk > 3 and absi(n0.folk - u.folk) <= 2, "the same townspeople: %d %d" % [n0.folk, u.folk])
+	if n0.whales.size() > 0 and u.whales.size() > 0:
+		ok(n0.whales[0].distance_to(u.whales[0]) < 12.0, "the whale is in the same place")
+	# snow
+	var S = X.slides
+	var way := PackedVector3Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for t in 60:
+		var l: PackedVector3Array = S.path(T.random_spot("peaks", rng))
+		if l.size() > way.size() and l.size() < 70 and l[0].y - l[-1].y > 30:
+			way = l
+	ok(way.size() > 12, "a slope")
+	if way.size() > 12:
+		put(way[way.size() / 2] + Vector3(0, .3, 0))
+		await ask("put", [way[way.size() / 2] + Vector3(3, .3, 0)])
+		await ask("heal")
+		await G.wait(1.5)
+		var h0: float = (await ask("all25")).hp
+		S.go(way, 18.0)
+		await G.wait(1.0)
+		u = await ask("all25")
+		ok(u.slides == 1 and S.on.size() == 1, "it comes down for both")
+		await G.wait(12.0)
+		u = await ask("all25")
+		print("UPDATE25 avalanche: guest %.0f to %.0f, I have %.0f" % [h0, u.hp, G.player.hp])
+		ok(u.hp > h0 * .3, "and spares half of them")
+
+
+## the friend sees my copies turn golden as well
+func gold25() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": false, "hp": 1.0, "mana": false}])
+	M.clear_mobs()
+	fix()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -30)])
+	for i in 60:
+		var a := i * 2.4
+		G.magic.legs._spawn("clone", G.terrain.at(spot + Vector3(cos(a), 0, sin(a)) * (2.0 + i * .12)), {"team": 1, "life": 120.0, "prop": [[D.leg_spell("golden"), D.leg_spell("fly")]]})
+	await G.wait(14.0)
+	var r0 = await ask("gold_is")
+	G.player.states["golden"] = G.now + 60
+	G.player.states["fly"] = G.now + 60
+	G.player.global_position.y += 12
+	await G.wait(5.0)
+	var r = await ask("gold_is")
+	await G.wait(4.0)
+	print("GOLD later ", (await ask("gold_is"))[1])
+	var mine: Array = c_gold_is(null)
+	var A: Array = await ask("gold_why")
+	var B_: Array = c_gold_why(null)
+	for z in B_:
+		for y in A:
+			if y[0] == z[0] and str(y) != str(z):
+				print("GOLDWHY here %s there %s" % [z, y])
+	print("GOLD before %s, after %s, here %s" % [r0, r, mine])
+	ok(r0[0] == 60 and r0[1] == 0 and r[1] > 25 and absi(r[1] - mine[1]) < 3, "golden copies here %d and over there %d" % [mine[1], r[1]])
+
+
+func c_gold_is(_a) -> Array:
+	return [M.horde.all.size(), M.horde.all.filter(func(z): return z.guise != null and z.guise.gilt or z.whole and z.body.has_state("golden")).size(), M.horde.guises.values().map(func(g): return [g.gilt, g.ready_]), M.horde.all.filter(func(z): return z.golden and z.flies).size(), M.horde.all.filter(func(z): return z.d.get("fly", 0.0) > 0).size(), M.horde.all.filter(func(z): return z.air).size(), M.horde.all[0].own_, M.horde.head(M.horde.all[0].own_).get("gold"), M.horde.head(M.horde.all[0].own_).get("can")]
+
+
+func c_gold_why(_a) -> Array:
+	var o := []
+	for z in M.horde.all:
+		o.append([z.nid, snappedf(z.phase, .001), z.flies, z.golden, z.whole, z.d.get("fly", 0.0) > 0, z.guise.gilt, z.visible, z.cloud])
+	return o

@@ -12,6 +12,7 @@ var cam_k := 0.0         # how far the camera has gone over to it
 var cam_at := Vector3.ZERO
 var cam_dir := Vector3.FORWARD
 var cam_side := 1.0
+var wide := 0.0          # further back, for something enormous
 var key_n: Control
 var key_p := 0.0
 var tell_t := 0.0
@@ -20,10 +21,23 @@ var rest_ := 0           # when yours is over
 var last := ""          # how your latest one ended
 var bot := 0.0           # for tests: clicks a second
 var bot_n := 0.0
+var brace              # and what somebody with four arms can do about something enormous (brace.gd)
 
 
 const STEP := .034        # how far one click moves it. There is no fastest: each one counts, whoever does more of them wins
 const LONG := 16.0        # by then whoever is ahead has won
+
+
+func _ready() -> void:
+	brace = load("res://scripts/brace.gd").new()
+	brace.clash = self
+	add_child(brace)
+
+
+## the one you are in, of either kind
+func mine():
+	var h = brace.mine()
+	return h if h != null else (bout(G.net.me) if G.net.live else null)
 
 
 func number(leg) -> int:
@@ -39,7 +53,7 @@ func bout(id: int):
 
 ## are your own hands full of it?
 func on_me() -> bool:
-	return not bouts.is_empty() and bout(G.net.me) != null
+	return brace.mine() != null or not bouts.is_empty() and bout(G.net.me) != null
 
 
 ## or have you only just stopped clicking?
@@ -50,7 +64,13 @@ func busy() -> bool:
 ## a beam or a ball says where it is, every frame. o: whose hands, f: the front of it, body: how big a ball is, 0 for a beam.
 ## The answer: {} go on; at, line: held up there, pushing that way; lost: it is gone; to: you won, that is where they stand
 func meet(leg, o: Vector3, f: Vector3, d: Vector3, R: float, pw: float, cols: Array, body := 0.0, hand := false) -> Dictionary:
-	if leg.copy or not G.net.live:
+	if leg.copy:
+		return {}
+	if body >= brace.BIG:
+		var h: Dictionary = brace.met(leg, f, d, body, pw, cols)
+		if not h.is_empty():
+			return h
+	if not G.net.live:
 		return {}
 	var id := number(leg)
 	var now := Time.get_ticks_msec()
@@ -79,6 +99,9 @@ func _process(dt: float) -> void:
 			for b in bouts:
 				b.n.queue_free()
 			bouts.clear(); shots.clear(); over.clear(); push.clear()
+		_clicks(minf(dt, .05))
+		if not G.main.stopped():
+			brace.step(minf(dt, .05))
 		return
 	if G.main.stopped():
 		for q in shots.values():
@@ -93,6 +116,7 @@ func _process(dt: float) -> void:
 		if now - shots[id].ms > 450 and bout(id) == null:
 			shots.erase(id)
 	_clicks(dt)
+	brace.step(dt)
 	if shots.size() > 1 and G.rules.ff:
 		var me: int = G.net.me
 		for id in shots.keys():
@@ -109,7 +133,7 @@ func _process(dt: float) -> void:
 
 ## click, click, click. Every press is heard as it comes in, however many of them fall into one frame
 func _input(e: InputEvent) -> void:
-	if not e is InputEventMouseButton or not e.pressed or bouts.is_empty() or not on_me():
+	if not e is InputEventMouseButton or not e.pressed or not on_me():
 		return
 	var i: int = {MOUSE_BUTTON_LEFT: 0, MOUSE_BUTTON_RIGHT: 1}.get(e.button_index, -1)
 	if i < 0 or side == 1 - i or not G.ui.walks() or G.ui.open != "":      # the same one twice is worth nothing
@@ -130,10 +154,11 @@ func _clicks(dt: float) -> void:
 			_beat()
 	mash *= exp(-1.6 * dt)
 	tell_t -= dt
-	var b = bout(G.net.me)
-	if tell_t <= 0 and b.a != G.net.me:
+	var b = mine()
+	var to: int = b.a if b.has("a") else brace.judge(b)
+	if tell_t <= 0 and to != G.net.me:
 		tell_t = .066
-		G.net.tell_to(b.a, "clash", [2, push.get(G.net.me, 0)])
+		G.net.tell_to(to, "clash", [2, push.get(G.net.me, 0)])
 
 
 func _beat() -> void:
@@ -145,7 +170,9 @@ func _beat() -> void:
 
 ## your camera, for once: it goes far enough to one side to have the place where they meet in the middle, and you beside it
 func _lens(dt: float) -> void:
-	var b = bout(G.net.me) if G.net.live else null
+	var b = mine()
+	if b != null:
+		wide = lerpf(wide, minf(16.0, float(b.get("R", 0.0)) * .45), minf(1.0, dt * 3.0))
 	if b != null and b.at != Vector3.INF:
 		var me: Vector3 = G.player.mid()
 		var to: Vector3 = b.at - me
@@ -204,7 +231,7 @@ func lens() -> Transform3D:
 	var me: Vector3 = G.player.mid()
 	var flat := Vector3(cam_dir.x, 0, cam_dir.z)
 	flat = flat.normalized() if flat.length() > .1 else G.player.facing()
-	var L := clampf(me.distance_to(cam_at), 1.0, 60.0)
+	var L := clampf(me.distance_to(cam_at) + wide * 2.2, 1.0, 60.0)
 	var s := Vector3(-flat.z, 0, flat.x) * cam_side
 	var p := me - flat * (2.6 + .20 * L) + s * (2.6 + .30 * L) + Vector3(0, 1.0 + .10 * L, 0)
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(me, p, 1))
@@ -428,6 +455,9 @@ func _draw(b: Dictionary, dt: float) -> void:
 ## what the others say about it
 func heard(by_: int, a: Array) -> void:
 	if a.is_empty() or not a[0] is int:
+		return
+	if a[0] >= 10:
+		brace.heard(by_, a)
 		return
 	if a[0] == 2:
 		if a.size() == 2 and (a[1] is float or a[1] is int):

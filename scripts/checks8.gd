@@ -2443,6 +2443,10 @@ func _vows() -> void:
 	_save("vows_" + str(C.opt("spell", "promise")).replace("+", "_"))
 
 
+func _air() -> void:
+	await load("res://scripts/checks10.gd").new().go(self)
+
+
 func _film() -> void:
 	await load("res://scripts/checks9.gd").new().go(self)
 
@@ -2650,6 +2654,8 @@ func _views() -> void:
 	var shots := []
 	var W := int(C.opt("w", "960"))
 	var vp: Viewport = M.get_viewport()
+	while G.world.flats.mat != null and not G.world.flats.ready_ and C.opt("flat", "1") == "1":
+		await M.get_tree().process_frame
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 	for q in C.opt("v", "").split("+"):
 		var p: Vector3
@@ -2673,6 +2679,16 @@ func _views() -> void:
 		G.player.global_position = G.terrain.at(p + (p - to).normalized() * 6.0) + Vector3(0, .2, 0)
 		M.foot = p
 		G.player.vel = Vector3.ZERO
+		var sk = C.opt("skies", "").split("+")      # what the weather is in each
+		if sk[0] != "":
+			var s: PackedStringArray = sk[shots.size() % sk.size()].split("@")
+			M.sky.wx.force = s[0]
+			M.sky.wx.fresh = true
+			if s[0] in ["storm", "ashstorm"] and C.opt("flash", "") != "":
+				M.sky.wx.bolt_t = float(C.opt("flash", "9"))
+			M.sky.wx.wet = 1.0 if s[0] in ["rain", "storm"] else 0.0
+			if s.size() > 1:
+				G.day_t = float(s[1])
 		G.life._farms()
 		if shots.size() < C.opt("row", "").split("/", false).size():      # one of each, side by side, across the first view
 			var L = C.opt("row", "").split("/")[shots.size()].split(",")

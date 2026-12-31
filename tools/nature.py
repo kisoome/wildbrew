@@ -68,6 +68,45 @@ def tree_tall():
     crown("tree_tall", t, blobs, ("#1f5c3e", "#3d8a44", "#8cc65a"), 620, .50, 9, droop=.5)
 
 
+def great_oak(name="great_oak", cols=("#1f5f34", "#469a3c", "#a6da5a"), bark=("#7a5a44", "#483228"), seed=12):
+    """an old one: 24 m high, and as wide. One sees it from three valleys away"""
+    t = Group(*bark, h=.21, tris=3600)
+    tips = branchy(t, 0, 12.5, 1.35, seed, n=12, twist=1.5, spread=7.4, lean=.8, root=9, bark_k=.5)
+    for i in range(6):      # old bark runs up it in ropes
+        a = i * 60
+        t.tube([(C(a + q * 26) * (1.62 - q * .13), S(a + q * 26) * (1.62 - q * .13), -.2 + q * 1.7) for q in range(6)], [.46, .36, .32, .28, .20, .10], n=12, k=.4)
+    rng = random.Random(seed)
+    blobs = [((x, y, z + 1.0), (3.9 * rng.uniform(.8, 1.15), 3.9 * rng.uniform(.8, 1.15), 2.0)) for x, y, z in tips]
+    blobs += [((x * .5, y * .5, z + 2.6), (3.4, 3.4, 1.9)) for x, y, z in tips[3::2]] + [((tips[0][0], tips[0][1], tips[0][2] + 3.6), (4.6, 4.4, 2.6))]
+    m = Group("#8fb04a", "#567238", h=.16, tris=500)
+    for i in range(7):
+        a, z = i * 51 + 20, 1.0 + (i * 3 % 7) * .8
+        m.ell((C(a) * 1.42, S(a) * 1.42, z), (.62, .62, .20), k=.1)
+    crown(name, t, blobs, cols, 2500, 1.15, seed, k=1.1, h=.62, core_t=1500, more=[m], droop=.4)
+
+
+def great_pine(name="great_pine", cols=("#17503f", "#2a7f52", "#7cc070"), seed=5):
+    """32 m of it"""
+    t = Group("#7a5238", "#472e24", h=.22, tris=1900)
+    t.tube([(0, 0, -.8), (.15, 0, 9), (-.1, .2, 19), (0, 0, 31)], [1.25, .86, .52, .08], n=22)
+    for i in range(7):
+        a = i * 51.4
+        t.tube([(0, 0, 2.6), (C(a) * 1.05, S(a) * 1.05, .9), (C(a) * 2.7, S(a) * 2.7, -.35)], [.60, .50, .14], n=6, k=.5)
+    for i in range(9):      # dead stubs below the green
+        a, z = i * 137, 4.2 + i * .62
+        t.cap((0, 0, z), (C(a) * 1.9, S(a) * 1.9, z + .35), .15, .05, k=.1)
+    core = Group(cols[0], h=.46, kind="leafcore", tris=2200)
+    blobs = []
+    for i in range(11):
+        z, r = 7.6 + i * 2.15, 6.1 - i * .52
+        core.lathe((0, 0, z), [(r * .96, 0), (r * .70, 1.0), (r * .34, 2.3), (.10, 3.5)], folds=11, amp=.10, phase=i * 1.3, k=.12)
+        n = 13 if i < 5 else 9
+        for a in range(n):
+            q = a * 360 / n + i * 23
+            blobs.append(((C(q) * r * .76, S(q) * r * .76, z + .45), (1.35, 1.35, .60)))
+    build(name, [t, core], extra=[leaves(name + "L", blobs, 2300, 1.15, cols, seed, droop=1.1)])
+
+
 def willow():
     t = Group("#7c6a4e", "#4a3c34", h=.08, tris=2200)
     tips = branchy(t, 0, 2.7, .36, 41, n=8, twist=.6, spread=1.5, lean=.3)
@@ -211,6 +250,24 @@ def icerock():
         g.rock((x, y, z), (r, r, H), 30 + i, cuts=11, depth=.55, k=.01)
     s = Group("#ffffff", "#c8dcf4", h=.08, tris=500).ell((0, 0, 0), (1.35, 1.25, .32)).ell((.7, -.5, .02), (.6, .5, .22), k=.2)
     build("icerock", [g, s])
+
+
+def manastone():
+    """a dark round boulder that split open, with blue crystal growing out of it on every side"""
+    g = Group("#6e6a86", "#3a3650", h=.055, tris=1300).rock((0, 0, .26), (.74, .66, .48), 61, k=.02, cuts=12, depth=.7).rock((-.6, .34, .12), (.36, .34, .28), 62, k=.01).rock((.58, -.40, .10), (.32, .30, .22), 63, k=.01)
+    c = Group("#a8f0ff", "#1a8ce8", kind="crystal", h=.05, tris=1100)
+    for i in range(9):
+        a, t = i * 137.5, (i / 8.) ** .8
+        r = .10 + t * .58
+        lean = t * .75
+        H = (1.0 - t * .55) * (1.0 if i % 3 else .78)
+        p0 = A(C(a) * r * .8, S(a) * r * .72, .34 - t * .14)
+        d = A(C(a) * lean, S(a) * lean, 1.0)
+        d = d / np.linalg.norm(d)
+        p1 = p0 + d * H
+        w = .22 - t * .07
+        c.tube([tuple(p0), tuple(p0 + d * H * .72), tuple(p1)], [w, w * .92, .012], n=1, k=.004)
+    build("manastone", [g, c])
 
 
 def mushrock():
@@ -541,15 +598,18 @@ def far(name, tris=170):
     raw_export("far_" + name, bpy.context.view_layer.objects.active)
 
 
-TREES = ["tree_oak", "tree_oak2", "birch", "birch_gold", "maple", "tree_tall", "tree_pine", "tree_snow", "tree_autumn", "tree_blossom", "tree_dead", "tree_ash", "palm", "mushtree", "willow", "mangrove", "kapok", "fernpalm", "acacia", "cactus", "redrock_0", "redrock_1", "redrock_arch", "tree_ancient"]
-FUN = dict(tree_oak2=tree_oak2, birch=birch, birch_gold=lambda: birch("birch_gold", ("#b8781e", "#f0b832", "#fff08a"), 4), maple=maple, tree_tall=tree_tall, willow=willow, mangrove=mangrove, kapok=kapok, fernpalm=fernpalm, acacia=acacia,
-           cactus=cactus, cactus_b=cactus_b, tree_ash=tree_ash, basalt=basalt, icerock=icerock, mushrock=mushrock, log=log_, stump=stump, bush_red=bush_red, bush_dry=bush_dry, reeds=reeds, bones=bones, camp=camp, ruins=ruins, clouds=clouds)
+TREES = ["great_oak", "great_gold", "great_pine", "great_snow", "tree_oak", "tree_oak2", "birch", "birch_gold", "maple", "tree_tall", "tree_pine", "tree_snow", "tree_autumn", "tree_blossom", "tree_dead", "tree_ash", "palm", "mushtree", "willow", "mangrove", "kapok", "fernpalm", "acacia", "cactus", "redrock_0", "redrock_1", "redrock_arch", "tree_ancient"]
+FUN = dict(great_oak=great_oak, great_gold=lambda: great_oak("great_gold", ("#8a2a1c", "#e07a26", "#ffd05a"), ("#6e4a40", "#3e2a2c"), 31), great_pine=great_pine, great_snow=lambda: great_pine("great_snow", ("#336470", "#a2d2de", "#ffffff"), 8), tree_oak2=tree_oak2, birch=birch, birch_gold=lambda: birch("birch_gold", ("#b8781e", "#f0b832", "#fff08a"), 4), maple=maple, tree_tall=tree_tall, willow=willow, mangrove=mangrove, kapok=kapok, fernpalm=fernpalm, acacia=acacia,
+           cactus=cactus, cactus_b=cactus_b, tree_ash=tree_ash, basalt=basalt, icerock=icerock, manastone=manastone, mushrock=mushrock, log=log_, stump=stump, bush_red=bush_red, bush_dry=bush_dry, reeds=reeds, bones=bones, camp=camp, ruins=ruins, clouds=clouds)
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     for n in args[1:]:
         if n == "far":
             for t in TREES:
-                far(t, 260 if t.startswith("redrock") or t in ("kapok", "tree_ancient") else 170)
+                far(t, 300 if t.startswith("great") else 260 if t.startswith("redrock") or t in ("kapok", "tree_ancient") else 170)
+        elif n.startswith("far="):
+            for t in n[4:].split(","):
+                far(t, 300)
         elif n.startswith("view="):
             preview(args[0], n[5:].split(","))
         else:

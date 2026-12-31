@@ -208,7 +208,7 @@ func _slugs(g: Vector3) -> void:
 			var to: Vector3 = pp() + Vector3(cos(q[1] + t * .3), 0, sin(q[1] + t * .3)) * 1.1
 			var d := (to - n.global_position) * Vector3(1, 0, 1)
 			var p := n.global_position + d.limit_length(3.2 * dt)
-			p.y = ter.walk(p.x, p.z, p.y + 1.0)
+			p.y = ter.foot(p + Vector3(0, 1, 0), 6.0)
 			n.global_position = p
 			if d.length() > .05:
 				n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z), minf(1, dt * 7))
@@ -439,7 +439,7 @@ func _under(P, e: Vector3) -> void:
 		if not ghost:
 			var u := smoothstep(.25, 1.3, t)
 			var q := a.lerp(e, u)
-			q.y = ter.walk(q.x, q.z, maxf(a.y, e.y) + 3.0)
+			q.y = ter.foot(Vector3(q.x, maxf(a.y, e.y) + 3.0, q.z), 9.0)
 			own.global_position = q
 			own.vel = Vector3.ZERO
 	if not is_instance_valid(P):

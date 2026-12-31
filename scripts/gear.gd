@@ -1,4 +1,4 @@
-extends "res://scripts/crane.gd"
+extends "res://scripts/skies.gd"
 ## Two boxes on the hips, a wire in each, gas behind and a blade in either hand. You put it on, and from then on every tree,
 ## tower and giant is something to swing from. A button per hook, held for as long as you want it to hold.
 const REACH := 128.0      # as far as the wire goes

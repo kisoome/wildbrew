@@ -49,9 +49,14 @@ var job := -1
 var flat_ := false         # there is an album
 var met := false
 var album
+var gild := false          # some of us know how to lose our temper: there will be a second look, in gold
+var gold_ = null           # and this is it
+var gilt := false          # (this one is)
+var flames: MultiMeshInstance3D
 
 
-func begin(id_: int, l: Dictionary) -> void:
+func begin(id_: int, l: Dictionary, in_gold := false) -> void:
+	gilt = in_gold
 	id = id_
 	look = l
 	top_level = true
@@ -73,6 +78,8 @@ func _grow(to: int) -> void:
 		m.set_shader_parameter("state_tex", tex)
 	for k in mms.size():
 		_seats(k)
+	if flames:
+		_burn()
 	dirty = true
 
 
@@ -134,8 +141,10 @@ func write(i: int, now: float, a: Vector3, b: Vector3, T: float, y0: float, y1: 
 func flush(now: float, gold: float) -> void:
 	for m in mats:
 		m.set_shader_parameter("now_", now)
-	if mats.size() > 0:
+	if mats.size() > 0 and not gilt:
 		mats[0].set_shader_parameter("gold", gold)
+	if flames:
+		flames.visible = n > 0
 	if dirty:
 		dirty = false
 		img.set_data(ROW * 5, room / ROW, false, Image.FORMAT_RGBAF, buf.to_byte_array())
@@ -315,6 +324,9 @@ func _cook() -> void:
 	B.kin.set_process(false)
 	var P: Vector3 = G.player.global_position + Vector3(0, 400, 0)      # out of everybody's sight
 	B.global_position = P
+	if gilt:
+		B.form = "golden"
+		B.restyle()
 	B.size = 1.0
 	B.ns = 1.0
 	await get_tree().process_frame
@@ -369,6 +381,8 @@ func _cook() -> void:
 		B.states.clear()
 		for s in q[6]:
 			B.states[s] = INF
+		if gilt:
+			B.states["golden"] = INF
 		B.cast_t = 0.0
 		B.melee_t = 0.0
 		B.stow = 1.0 if stowed and not q[8] else 0.0
@@ -438,12 +452,46 @@ func _cook() -> void:
 		mms.append(g)
 		ib.append(null)
 		_seats(k)
-	give(B)
-	out += 1
+	if gilt:      # real bodies come from the everyday one: they turn by themselves
+		B.queue_free()
+		for m in mats:
+			m.set_shader_parameter("gold", 1.0)
+		_flames()
+	else:
+		give(B)
+		out += 1
 	eye_ = G.player.cam.global_position
 	ready_ = true
 	if DisplayServer.get_name() != "headless":
 		_snap(film_, table)
+
+
+## what burns round them
+func _flames() -> void:
+	flames = MultiMeshInstance3D.new()
+	flames.multimesh = MultiMesh.new()
+	flames.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	flames.multimesh.use_custom_data = true
+	flames.multimesh.mesh = _card()
+	var m: ShaderMaterial = G.shader_mat("temper", {"state_tex": tex})
+	mats.append(m)
+	flames.material_override = m
+	flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flames.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 2000, 10000))
+	flames.visible = false
+	flames.add_to_group("wide")
+	add_child(flames)
+	_burn()
+
+
+func _burn() -> void:
+	var b := PackedFloat32Array()
+	b.resize(room * 16)
+	for i in room:
+		b[i * 16] = 1.0; b[i * 16 + 5] = 1.0; b[i * 16 + 10] = 1.0
+		b[i * 16 + 12] = float(i)
+	flames.multimesh.instance_count = room
+	flames.multimesh.buffer = b
 
 
 func _cells() -> PackedVector4Array:      # which pictures go with what it is doing

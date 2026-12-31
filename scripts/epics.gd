@@ -841,6 +841,7 @@ func _haaa(z: float) -> void:
 		var m: MeshInstance3D = G.fx.mi(tube, G.shader_mat("beam", {"veil": float(i), "hot": Color(1, 1, 1), "mid": Color(.30, .80, 1), "edge": Color(.04, .30, 1)}))
 		m.extra_cull_margin = 200
 		ls.append(m)
+	var fan := _fan(tube, [Color(1, 1, 1), Color(.30, .80, 1), Color(.04, .30, 1)])
 	var core := _ball(_plain(Color(1.6, 1.8, 1.9)))      # at the hands
 	var halo := _glow(Color(.25, .70, 1), 1.0, 2.4)
 	var head := _ball(_plain(Color(1.6, 1.8, 1.9)))      # at the far end
@@ -912,6 +913,7 @@ func _haaa(z: float) -> void:
 			ls[i].material_override.set_shader_parameter("noz", 3.0 * big + z * 2.0)
 			ls[i].material_override.set_shader_parameter("thin", .42)
 		var cs := (.17 + z * .15) * big * minf(1.0, t * 12) * (1.0 + .06 * sin(t * 55)) * smoothstep(life, life - .2, t)
+		_fan_lay(fan, e, d, w, R)
 		core.global_position = o
 		core.scale = Vector3.ONE * maxf(cs, .01)
 		halo.global_position = o
@@ -941,6 +943,7 @@ func _haaa(z: float) -> void:
 		G.fx.light(e, Color("8ad8ff"), 34, 8, .15)
 		G.fx.streaks(o, "water", 5, 30, .22, .3, -d + G.rv(.5))
 		G.fx.burst(e, "water", 14, 18, .4, .5)
+		_fan_hit(fan, o, e, R, "light", 70 + 70 * z, d)
 		wor.scatter("p_stone0", ground(pp() + _disc(3.6)) + Vector3(0, .2, 0), 1, 2, Vector3(0, 7, 0), .3, Color("a8a090"))
 		for q in foes(o + d * ln * .5, ln * .5 + 4):
 			if Geometry3D.get_closest_point_to_segment(q.mid(), o, e).distance_to(q.mid()) < R * 1.35 + q.rad:
@@ -965,7 +968,7 @@ func _haaa(z: float) -> void:
 			for q in foes(e, 5 + z * 4):
 				mag.strike(q, S("light", 60), 1, d * 9 + Vector3(0, 6, 0), true)
 			wor.scatter("p_stone0", e, 2, 14, Vector3(0, 9, 0), .8, Color("a8a090"))
-	for q in ls + curls + [head, hh, core, halo]:
+	for q in ls + fan + curls + [head, hh, core, halo]:
 		q.queue_free()
 	if touch or beaten:   # it has gone off up there, not down here
 		return

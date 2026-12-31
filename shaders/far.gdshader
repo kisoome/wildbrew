@@ -4,6 +4,7 @@ global uniform vec4 mood;
 global uniform vec3 sun_vec;
 global uniform float night;
 global uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+global uniform vec4 weather;
 uniform vec4 col : source_color = vec4(.42, .55, .80, 1.);
 uniform float haze = .5;
 uniform float top = 160.0;
@@ -20,6 +21,7 @@ void fragment() {
 	c = mix(c, mix(vec3(.96, .97, 1.), vec3(.30, .34, .6), night) * mix(.82, 1.04, l), step(top * (.62 + n * .22), wp.y));
 	float h = clamp(1. - wp.y / (top * .55), 0., 1.);
 	c = mix(c, hor, clamp(haze + h * .75, 0., 1.));
+	c = mix(c, vec3(dot(c, vec3(.33))) * .8, max(weather.x * .4, weather.z));
 	c = mix(c, mood.rgb * .8, mood.a * .75);
 	ALBEDO = c;
 }

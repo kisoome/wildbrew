@@ -21,6 +21,8 @@ const HOW := {
 	"thatch": {"low": "t_stone", "wall": "t_panel", "win": "t_win", "roof": "t_thatch", "gable": "t_gable", "lean": .0, "post": 1},
 	"log": {"low": "l_log", "wall": "l_log", "win": "l_win", "roof": "t_thatch", "gable": "w_gable", "lean": 0.0, "post": 0},
 	"snow": {"low": "l_log", "wall": "l_log", "win": "l_win", "roof": "s_roof", "gable": "w_gable", "lean": 0.0, "post": 0},
+	"snowtimber": {"low": "t_stone", "wall": "t_panel", "win": "t_win", "roof": "s_roof", "gable": "t_gable", "lean": .20, "post": 1},
+	"snowstone": {"low": "t_stone", "wall": "t_stone", "win": "t_win", "roof": "s_roof", "gable": "t_gable", "lean": 0.0, "post": 0},
 	"plank": {"low": "w_plank", "wall": "w_plank", "win": "w_win", "roof": "t_roof", "gable": "w_gable", "lean": 0.0, "post": 1},
 	"bog": {"low": "w_plank", "wall": "w_plank", "win": "w_win", "roof": "t_thatch", "gable": "w_gable", "lean": .12, "post": 1},
 	"bamboo": {"low": "b_wall", "wall": "b_wall", "win": "b_wall", "roof": "b_roof", "gable": "w_gable", "lean": 0.0, "post": 1},
@@ -91,7 +93,7 @@ func _walls(b: Dictionary, R: Transform3D, h: Dictionary, w: float, d: float, y0
 
 
 ## a gable roof, ridge along x. top is where the walls end
-func _roof(b: Dictionary, R: Transform3D, h: Dictionary, w: float, d: float, top: float, rt: Color, wt: Color, steep := 1.0) -> float:
+func _roof(b: Dictionary, R: Transform3D, h: Dictionary, w: float, d: float, top: float, rt: Color, wt: Color, steep := 1.0, o_ := {}) -> float:
 	var hd := d * .5
 	var rise := hd * 3.6 / 3.4 * steep
 	var a := atan2(rise, hd)
@@ -107,7 +109,8 @@ func _roof(b: Dictionary, R: Transform3D, h: Dictionary, w: float, d: float, top
 			var u := (r + .5) / rows * (hd + eave)       # from the ridge outwards
 			for i in cols:
 				var o := Q * Vector3((i + .5) * (w + 1.0) / cols - (w + 1.0) * .5, top + rise - u * tan(a) + .14, u)
-				B._pc(b, h.roof, R * Transform3D(Q * Basis(Vector3.RIGHT, a) * Basis.from_scale(Vector3(sx * 1.01, 1, sy * 1.04)), o), Vector3(sx, .12, .85 * sy), _tint(rt, .08))
+				var k_: String = o_.get("eave", h.roof) if r == rows - 1 or rows > 2 and rng.randf() < .16 else h.roof
+				B._pc(b, k_, R * Transform3D(Q * Basis(Vector3.RIGHT, a) * Basis.from_scale(Vector3(sx * 1.01, 1, sy * 1.04)), o), Vector3(sx, .12, .85 * sy), _tint(rt, .08))
 		var g := Vector3(hd / 3.4, rise / 3.6, 1.0)
 		var G_ := Basis(Vector3.UP, PI / 2 + PI * e)
 		B._pc(b, h.gable, R * Transform3D(G_ * Basis.from_scale(g), G_ * Vector3(0, top + 1.3 * g.y, w * .5 - .02)), Vector3(1.9 * g.x, 1.3 * g.y, .12), wt)
@@ -182,6 +185,7 @@ func house(p: Vector3, ry: float, how: String, w: float, d: float, floors: int, 
 			var n := int(round(L / 2.0))
 			for i in n:
 				B._pc(b, "t_stone", R * Transform3D(Q * Basis.from_scale(Vector3(L / n / 2.0, 1, 1.25)), Q * Vector3((i + .5) * L / n - L * .5, -.75 - r * 1.5, (d if s % 2 == 0 else w) * .5)), Vector3(L / n / 2.0, .75, .21), _tint(Color(.86, .82, .82) if how != "clay" else wt, .05))
+	W.homes.append([R * Vector3(0, 0, d * .5 + 1.5), ry])
 	var rows := floors * 2
 	var out := _walls(b, R, h, w, d, 0.0, rows, true, wt, lt)
 	var top := rows * 1.5
@@ -200,7 +204,7 @@ func house(p: Vector3, ry: float, how: String, w: float, d: float, floors: int, 
 	else:
 		var W2 := w + out * 2
 		var D2 := d + out * 2
-		var rise := _roof(b, R, h, W2, D2, top, rt, wt, o.get("steep", 1.0))
+		var rise := _roof(b, R, h, W2, D2, top, rt, wt, o.get("steep", 1.0), o)
 		if o.get("dorm", false):
 			var z := D2 * .5 * .62
 			for x in ([0.0] if w < 7.5 else [-w * .24, w * .24]):
@@ -272,6 +276,7 @@ func rampart(a: Vector3, c: Vector3, rows: int, col: Color) -> void:
 func field(q: Array, what: String, fence := true) -> void:
 	var c := Vector3(q[0], 0, q[1])
 	var Q := Basis(Vector3.UP, q[4])
+	W.crops.append([T.at(c), q[4], q[2] - 1.5, q[3] - 1.5])
 	var step := {"c_wheat": .95, "c_corn": 1.35, "c_cabbage": 1.2, "c_pumpkin": 1.6}[what] as float
 	var nz := int((q[3] - 1.6) / step)
 	var nx := int((q[2] - 1.0) / 2.0)
@@ -292,6 +297,27 @@ func field(q: Array, what: String, fence := true) -> void:
 			if s == 0 and i in [n / 2, n / 2 + 1]:
 				continue
 			S.P("fence", c + Q2 * Vector3((i + .5) * L / n - L * .5, 0, off), 1.0, q[4] + s * PI / 2)
+
+
+## what gathers around a house when somebody lives in it: wood for the winter, washing, something in flower, a bit of fence
+func lived(n: String, R: float, how: String) -> void:
+	var c: Vector3 = W.spots[n]
+	var i := 0
+	for h in W.homes:
+		if Vector2(h[0].x - c.x, h[0].z - c.z).length() > R:
+			continue
+		var Q := Basis(Vector3.UP, h[1])
+		var l: Array = {"cold": ["woodpile", "barrel", "woodpile", "crate"], "green": ["planter", "washline", "woodpile", "planter"], "sea": ["fishrack", "barrel", "washline", "fishrack"], "dry": ["pots", "washline", "pots", "crate"], "bog": ["fishrack", "pots", "barrel", "washline"]}[how]
+		for e in [-1, 1]:      # beside the door, against the wall
+			var k: String = l[(i + (e + 1) / 2) % l.size()]
+			var o := 2.35 if k in ["planter", "woodpile"] else 2.7
+			var p: Vector3 = h[0] + Q * Vector3(e * o, 0, -.95)
+			if k in ["washline", "fishrack"]:
+				p = h[0] + Q * Vector3(e * 6.2, 0, -2.6)
+			p = T.at(p)
+			if absf(p.y - h[0].y) < 1.1 and W.push_out(p, .5).distance_to(p) < .6 and T.dist_path(p) > 3.4:
+				S.P(k, p, 1.0, h[1] + (PI / 2 if k in ["washline", "fishrack"] else 0.0))
+		i += 1
 
 
 ## a pen with a trough: where the animals of a village stand. Life.gd puts them there
@@ -361,10 +387,12 @@ func villages() -> void:
 	for i in 6:
 		var a := [20, 72, 125, 200, 255, 310][i] as float
 		var q: Vector3 = S.ring(c, a, 15.0 + (i % 2) * 3.0)
-		house(q, S.face(q, c) + rng.randf_range(-.2, .2), "snow", [8, 6, 6, 8, 6, 6][i], 6, 1 + int(i % 3 == 0), {"rt": WHITE, "wt": Color(.86, .84, .92), "lt": Color(.86, .84, .92), "steep": 1.35})
+		house(q, S.face(q, c) + rng.randf_range(-.2, .2), "snow", [8, 6, 6, 8, 6, 6][i], 6, 1 + int(i % 3 == 0), {"rt": WHITE, "eave": ["s_roofr", "s_roofb"][i % 2], "wt": Color(.86, .84, .92), "lt": Color(.86, .84, .92), "steep": 1.35})
 	fire(c, 1.6)
 	for a in [45, 150, 230, 340]:
 		S.lamp(S.ring(c, a, 10)); S.P("barrel", S.ring(c, a + 12, 10.5)); S.P("log", S.ring(c, a + 25, 9.5), 1.0, rng.randf() * TAU)
+	S.P("snowman", S.ring(c, 95, 7.5), 1.0, S.face(S.ring(c, 95, 7.5), c)); S.P("snowman", S.ring(c, 104, 8.0), .7, S.face(S.ring(c, 95, 7.5), c))
+	S.P("bench", S.ring(c, 178, 4.6), 1.0, S.face(S.ring(c, 178, 4.6), c)); S.P("bench", S.ring(c, 285, 4.6), 1.0, S.face(S.ring(c, 285, 4.6), c))
 	W.spots["frosthollow"] = c
 	# ---- the oasis: clay, domes and shade
 	c = S.pad("oasis")
@@ -423,6 +451,7 @@ func capital() -> void:
 			var gp: Vector3 = S.ring(c, g, R0)
 			var ry: float = S.face(gp, c)
 			B.arch(gp, ry, 8.6, 4.4, pale, 2.4)
+			W.gates.append([gp, ry])
 			for e in [-1, 1]:
 				var q: Vector3 = S.ring(c, g + e * gl, R0)
 				turret(q, 2.7, 8, {"wt": pale, "ry": ry, "cap": "q_cone", "high": 7.0, "rt": RED, "win": ""})

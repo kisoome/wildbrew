@@ -540,6 +540,12 @@ func scorch(x: float, z: float) -> float:
 	return paint[(clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)) * 4] / 255.0
 
 
+## does snow lie there, so that some of it lies on roofs too?
+func snowy(x: float, z: float) -> bool:
+	var o := (clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4
+	return mini(cm[o], mini(cm[o + 1], cm[o + 2])) > 148
+
+
 ## how grassy the ground is, 0 to 1
 func grass(x: float, z: float) -> float:
 	return cm[(clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4 + 3] / 255.0
@@ -653,7 +659,37 @@ func at(p: Vector3) -> Vector3:
 
 
 func surf(p: Vector3) -> Vector3:
-	return Vector3(p.x, maxf(_here(p), maxf(pond(p.x, p.z, p.y), lava.level(p.x, p.z))), p.z)
+	var y := maxf(_here(p), maxf(pond(p.x, p.z, p.y), lava.level(p.x, p.z)))
+	if p.y > y + .8:      # up on a tower, a roof or a whale: that is the ground, then
+		y = maxf(y, built(p, 1.3, minf(p.y - y, 500.0)))
+	return Vector3(p.x, y, p.z)
+
+
+var deck_v := Vector3.ZERO      # and where the floor that was asked for last is going
+## the nearest floor under p that is not land: something built, or something that flies. DRY_ if there is none
+func built(p: Vector3, up := 1.3, down := 3.0) -> float:
+	deck_v = Vector3.ZERO
+	if not is_inside_tree():
+		return DRY_
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, up, 0), p - Vector3(0, down, 0), 1)
+	q.hit_back_faces = false
+	var o := get_world_3d().direct_space_state.intersect_ray(q)
+	if o.is_empty() or o.normal.y < .45:
+		return DRY_
+	if o.collider != null and o.collider.has_meta("go"):
+		deck_v = o.collider.get_meta("go")
+	return o.position.y
+
+
+## walk() and built() in one: what somebody at p would stand on
+func foot(p: Vector3, down := 3.0) -> float:
+	var g := walk(p.x, p.z, p.y)
+	return maxf(g, built(p, .6, down)) if p.y > g + .8 else g
+
+
+## up there digging does nothing to the land below
+func _lofty(p: Vector3, r: float) -> bool:
+	return p.y > h(p.x, p.z) + maxf(2.5, r * .5) and built(p, 1.0, 2.0) > h(p.x, p.z) + 1.5
 
 
 func normal(x: float, z: float, y := 1e9) -> Vector3:
@@ -689,6 +725,8 @@ func _rect(p: Vector3, r: float) -> Rect2i:
 
 
 func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
+	if _lofty(p, r):
+		return
 	if r >= 2.0 and depth > .3:
 		if roofed(p):   # down here it takes a bite out of whatever is around it
 			bore(p, p, r * .85, r * .85)
@@ -705,6 +743,8 @@ func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
 
 ## a hole with corners: straight walls and a flat floor
 func stamp(p: Vector3, half: float, yaw: float, depth: float) -> void:
+	if _lofty(p, half):
+		return
 	if roofed(p):
 		bore(p, p, half, half)
 		return
@@ -713,7 +753,7 @@ func stamp(p: Vector3, half: float, yaw: float, depth: float) -> void:
 
 ## where something heavy came down. It leaves its mark, once: the same feet on the same spot do not dig a well
 func dent(p: Vector3, r: float, depth: float) -> void:
-	if roofed(p):
+	if roofed(p) or _lofty(p, r):
 		return
 	var y := 0.0
 	for i in 8:
@@ -1046,6 +1086,8 @@ func _made_again(t: Dictionary) -> void:
 
 ## smooth hill (amount can be negative)
 func raise(p: Vector3, r: float, amt: float, dirt := .7, pw := 2.0) -> void:
+	if _lofty(p, r):
+		return
 	G.net.op(0, "raise_", [p, r, amt, dirt, pw])
 
 
@@ -1111,6 +1153,8 @@ func dice_(p: Vector3, r: float, cell: float, depth: float, ang: float, sd: int,
 
 ## cut a canyon along any line
 func carve(pts: Array, w: float, depth: float) -> void:
+	if _lofty(pts[0], w) and _lofty(pts[-1], w):
+		return
 	G.net.op(0, "carve_", [pts, w, depth])
 
 

@@ -4,7 +4,7 @@ extends Node
 ## winner gets the prize and the next round begins, as often as the host chose or until the host has had enough.
 ## Your own bag, book and level are put away for as long as it lasts. The host keeps the clock.
 const RULES := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": true, "hp": 2.0, "duel": 1.0}
-const KEEP := ["bag", "known", "book", "found", "bar", "potions", "gold", "level", "xp", "points", "stats", "hearts", "hints", "quests", "tally", "tut", "seen_ing", "done", "seals", "places", "sandbox", "rules", "rules_set"]
+const KEEP := ["bag", "known", "book", "found", "bar", "potions", "gold", "level", "xp", "points", "stats", "hearts", "hints", "quests", "tally", "tut", "seen_ing", "done", "seals", "places", "sandbox", "rules", "rules_set", "crystals", "scrolls", "kettles", "spots"]
 const WALL := 72.0       # nobody leaves the ring further than this
 var on := false
 var phase := ""          # wilds, ready, fight, pause, prize, over
@@ -18,8 +18,12 @@ var lead := 0            # who won the whole match
 var earned := 0          # gold so far
 var mine := 0            # rounds you won
 var guards := []
-var shards := 0
-var scrolls := 0
+var shards: int:         # the same purse as in your adventure, and that one is put away meanwhile
+	get: return G.crystals
+	set(v): G.crystals = v
+var scrolls: int:
+	get: return G.scrolls
+	set(v): G.scrolls = v
 var things := {}         # what lies in the wilds: number -> {kind, p, whose, n}
 var wins := {}           # player -> fights won in this round
 var homes := {}          # player -> where they start in the wilds
@@ -93,6 +97,7 @@ func _plan(ids: Array) -> Array:
 		for k in 6:
 			var r: float = [40.0, 65.0, 90.0, 115.0, 140.0, 105.0][k]
 			l.append([l.size(), 1 if k == 5 else 0, _place(h[id], a + k * TAU / 6.0 + G.to(.35), r), id])
+		l.append([l.size(), 2, _place(h[id], a, 9.0), id])
 	var many := maxi(3, 1 + ceili(ids.size() / 2.0))   # for whoever gets there first. Three at least: with your own that buys anything
 	for k in many:
 		l.append([l.size(), 1, _place(c[0], k * TAU / many, 24.0), 0])
@@ -106,9 +111,9 @@ func _guard(l: Array) -> void:
 			g.queue_free()
 	guards.clear()
 	for q in l:
-		if q[3] == 0:   # guarded
-			for i in 3:
-				var g = G.main.spawn("squire" if i == 0 else "skeleton", G.terrain.at(q[2] + G.disc(5)), {"elite": i == 0})
+		if q[1] == 1:   # guarded, and the ones in the middle properly
+			for i in (4 if q[3] == 0 else 2):
+				var g = G.main.spawn("squire" if i == 0 else "skeleton", G.terrain.at(q[2] + G.disc(5)), {"elite": i == 0 and q[3] == 0})
 				g.keep = true
 				guards.append(g)
 
@@ -244,6 +249,8 @@ func _blank() -> void:
 		G.hints[id] = true
 	shards = 2
 	scrolls = 0
+	G.kettles = 2
+	G.spots = []
 
 
 ## a new round
@@ -263,6 +270,7 @@ func _next(a: Array) -> void:
 	if trip > 1:
 		if opt.keep:
 			shards += 1
+			G.kettles = maxi(G.kettles, 2)
 		else:
 			_blank()
 		G.changed.emit()
@@ -331,7 +339,7 @@ func _apply(a: Array) -> void:
 		"wilds":
 			G.rules.ff = opt.wild
 			_stand(homes[me])
-			G.ui.banner(called() if opt.times != 1 else "Into the wilds", "Find mana shards and legendary scrolls, and brew. You have %d minute%s" % [opt.mins, "" if opt.mins == 1 else "s"] if trip == 1 else ("Your spells are still yours. Find more" if opt.keep else "From nothing again"), Color("ffe07a"))
+			G.ui.banner(called() if opt.times != 1 else "Into the wilds", "Break the blue stones, find the chests, and brew. You have %d minute%s" % [opt.mins, "" if opt.mins == 1 else "s"] if trip == 1 else ("Your spells are still yours. Find more" if opt.keep else "From nothing again"), Color("ffe07a"))
 			Sfx.ui("horn", 2)
 		"ready":
 			G.rules.hurt = false
@@ -507,6 +515,7 @@ func home(done: bool) -> void:
 	P.global_position = G.terrain.at(back_to) + Vector3(0, .15, 0)
 	G.world.B.tear_down(n0)
 	G.retune()
+	G.world.kettles.restore()
 	G.save()
 
 
@@ -536,54 +545,52 @@ func _crystal() -> Mesh:
 	return st.commit()
 
 
+## 0: a stone with a crystal in it. 1: a chest with a legendary scroll in it, and somebody who would rather you left it
+## alone. 2: a stand with a tin box for the money
 func _lay(q: Array) -> void:
+	var W = G.world
+	var kind := int(q[1])
 	var n := Node3D.new()
 	add_child(n)
-	n.global_position = q[2] + Vector3(0, 1.0, 0)
-	var turn := Node3D.new()
-	n.add_child(turn)
-	var col := Color("8af0ff") if q[1] == 0 else Color("ffd23a")
-	if q[1] == 0:
-		var m := MeshInstance3D.new()
-		if not G.mats.has("shard_mesh"):
-			G.mats["shard_mesh"] = _crystal()
-		m.mesh = G.mats["shard_mesh"]
-		m.material_override = G.kind_mat("crystal")
-		m.scale = Vector3.ONE * .8
-		turn.add_child(m)
+	n.global_position = q[2]
+	var d := {"kind": kind, "p": q[2], "whose": int(q[3]), "n": n}
+	if kind == 0:
+		W.gems.put(int(q[0]), q[2])
+	elif kind == 1:
+		var c: Node3D = G.model("chest")
+		n.add_child(c)
+		c.scale = Vector3.ONE * 1.25
+		c.rotation.y = float(q[0]) * 1.7
+		var l: Node3D = G.model("chest_lid")
+		l.position = Vector3(0, .48, -.28)
+		for z in l.get_children():
+			z.position += Vector3(0, -.48, .28)
+		c.add_child(l)
+		d["lid"] = l
 	else:
-		var paper: Material = G.shader_mat("toon", {"rim": .3})
-		for z in [[.13, .80, Color("f2e2b4")], [.16, .06, Color("e8b84a")], [.16, .06, Color("e8b84a")], [.145, .14, Color("c8384a")]]:
-			var m := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = z[0]; cm.bottom_radius = z[0]; cm.height = z[1]; cm.radial_segments = 18
-			var st := SurfaceTool.new()
-			st.create_from(cm, 0)
-			var arr := st.commit_to_arrays()
-			var cs := PackedColorArray()
-			cs.resize(arr[Mesh.ARRAY_VERTEX].size())
-			cs.fill(z[2].srgb_to_linear())
-			arr[Mesh.ARRAY_COLOR] = cs
-			var am := ArrayMesh.new()
-			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			m.mesh = am
-			m.material_override = paper
-			m.position.y = [0.0, .42, -.42, 0.0][turn.get_child_count()]
-			turn.add_child(m)
-		turn.rotation.z = .5
-		turn.scale = Vector3.ONE * 1.25
-	var big: bool = q[1] == 1
-	var f := func(t): return .35 + t * .5
-	var beam: MeshInstance3D = G.fx.mi(G.fx.lathe("hbeam", f, 1.0, 20, 14), G.fx.swirl_mat([Color(1, 1, 1), col, col.darkened(.4)], {"rep": Vector2(2, 3), "scroll": Vector2(.1, -.35), "cut": .45, "fade_a": .02, "fade_b": .8}), Vector3.ZERO, n)
-	beam.position.y = -1.0
+		var c: Node3D = G.model("stall")
+		n.add_child(c)
+		var f: Vector3 = homes.get(int(q[3]), Vector3.ZERO) - q[2]
+		c.rotation.y = atan2(f.x, f.z)
+		d["e"] = W.solid(q[2], 1.1, 2.0)
+	var col: Color = [Color("8af0ff"), Color("ffd23a"), Color("a8f08a")][kind]
+	var big: bool = kind == 1
+	var f_ := func(t): return .35 + t * .5
+	var beam: MeshInstance3D = G.fx.mi(G.fx.lathe("hbeam", f_, 1.0, 20, 14), G.fx.swirl_mat([Color(1, 1, 1), col, col.darkened(.4)], {"rep": Vector2(2, 3), "scroll": Vector2(.1, -.35), "cut": .45, "fade_a": .02, "fade_b": .8}), Vector3.ZERO, n)
+	beam.position.y = 0.0 if kind != 2 else 2.6
 	beam.scale = Vector3(.55, 60, .55) if big and int(q[3]) == 0 else Vector3(.38, 26, .38) if big else Vector3(.26, 11, .26)
-	things[int(q[0])] = {"kind": int(q[1]), "p": q[2], "whose": int(q[3]), "n": n, "turn": turn}
+	d["beam"] = beam
+	things[int(q[0])] = d
 
 
 func _clear_things() -> void:
 	for i in things:
 		if is_instance_valid(things[i].n):
 			things[i].n.queue_free()
+		if things[i].kind == 0:
+			G.world.gems.take_away(i)
+		elif things[i].kind == 2:
+			things[i].e.on = false
 	things.clear()
 
 
@@ -593,17 +600,46 @@ func _take(i: int, id: int) -> void:
 		_took(i, id)
 
 
+## you broke that one, or opened it. The host says whose it is
+func want(i: int) -> void:
+	if phase != "wilds" or not things.has(i) or G.net.clock - asked.get(i, -9.0) < 1.0:
+		return
+	asked[i] = G.net.clock
+	if host():
+		_take(i, G.net.me)
+	else:
+		G.net.tell_to(1, "duel", ["want", i])
+
+
+## is that one of the stands?
+func stand(p: Vector3) -> bool:
+	return things.values().any(func(q): return q.kind == 2 and q.p.distance_to(p) < 4.0)
+
+
 func _took(i: int, id: int) -> void:
 	if not things.has(i):
 		return
 	var q: Dictionary = things[i]
+	if q.kind == 2:
+		return
 	things.erase(i)
-	q.n.queue_free()
-	G.fx.burst(q.p + Vector3(0, 1, 0), "light" if q.kind == 1 else "ice", 30, 5, .25, .9, 1)
+	if q.kind == 0:
+		G.world.gems.broke(-1 - i)
+		G.world.gems.take_away(i)
+		q.n.queue_free()
+	else:
+		q.beam.visible = false
+		var tw := create_tween()
+		tw.tween_property(q.lid, "rotation:x", -1.9, .45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(5.0)
+		tw.tween_property(q.n, "scale", Vector3.ONE * .01, .4)
+		tw.tween_callback(q.n.queue_free)
+		Sfx.at("chest", q.p, 2)
+		G.fx.burst(q.p + Vector3(0, 1, 0), "light", 40, 6, .3, 1.0, 1)
 	if id == G.net.me:
 		if q.kind == 0:
 			shards += 1
-			G.ui.toast("Mana shard. You have %d" % shards, Color("8af0ff"))
+			G.ui.toast("Mana crystal. You have %d" % shards, Color("8af0ff"))
 		else:
 			scrolls += 1
 			G.ui.toast("Legendary scroll! You have %d" % scrolls, Color("ffd23a"))
@@ -615,13 +651,18 @@ func _took(i: int, id: int) -> void:
 # ------------------------------------------------------------ brewing costs something here
 ## why this cannot be brewed, or nothing
 func short_of(rec: Array, pot: bool) -> String:
-	if not on or pot:
+	if G.sandbox or pot:
 		return ""
 	var leg: String = D.brew(rec, false).leg
 	if leg != "":
-		var n: int = D.price(leg)
-		return "" if scrolls >= n else "%s takes %s. You have %d" % [D.LEG[leg][0], scrolls_(n), scrolls]
-	return "" if shards > 0 else "A spell takes a mana shard. A potion does not"
+		var n: int = cost(leg)
+		return "" if scrolls >= n else "%s takes %s. You have %d" % [D.LEG[leg][0] if on or G.found.has("L" + leg) or G.hints.has(leg) else "This wants to be something legendary. It", scrolls_(n), scrolls]
+	return "" if shards > 0 else "A spell takes a mana crystal. They grow in dark stones with a blue crack, and Mogwort sells them. A potion takes none"
+
+
+## in your adventure, getting better at a legend you know takes a single scroll
+func cost(leg: String) -> int:
+	return 1 if not on and G.found.has("L" + leg) else D.price(leg)
 
 
 func scrolls_(n: int) -> String:
@@ -634,11 +675,11 @@ func lacks(id: String) -> Array:
 
 
 func pay(s: Dictionary, pot: bool) -> void:
-	if on and not pot:
+	if not G.sandbox and not pot:
 		if s.leg != "":
-			scrolls -= D.price(s.leg)
+			scrolls = maxi(0, scrolls - cost(s.leg))
 		else:
-			shards -= 1
+			shards = maxi(0, shards - 1)
 
 
 # ------------------------------------------------------------ falling
@@ -697,14 +738,8 @@ func _process(dt: float) -> void:
 	if phase == "wilds":
 		for i in things:
 			var q: Dictionary = things[i]
-			q.turn.rotation.y += dt * 1.4
-			q.n.position.y = q.p.y + 1.0 + sin(G.now * 2.0 + i) * .08
-			if not P.dead and q.p.distance_to(P.global_position) < 2.4 and G.net.clock - asked.get(i, -9.0) > 1.0:
-				asked[i] = G.net.clock
-				if host():
-					_take(i, G.net.me)
-					break
-				G.net.tell_to(1, "duel", ["want", i])
+			if q.kind != 0:
+				q.n.position.y = G.terrain.h(q.p.x, q.p.z)
 		if P.dead:
 			wake_t -= dt
 			if wake_t <= 0:

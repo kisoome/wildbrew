@@ -117,7 +117,7 @@ def r_top():
     build("r_top", [g])
 
 
-def tiles(name, c1, c2, snow=False, tris=560):
+def tiles(name, c1, c2, snow=False, tris=560, slid=False):
     """a piece of roof: 2 wide, 1.7 up the slope (y), its upper side is +z and its foot is at -y"""
     g = Group(c1, c2, h=.032, tris=tris)
     g.box((0, 0, -.03), (1.0, .85, .035), .02)
@@ -131,7 +131,12 @@ def tiles(name, c1, c2, snow=False, tris=560):
             g.box((x if abs(x) < .85 else x - .04 * (1 if x > 0 else -1), y, .055), (w, .255, .035), .03, (6, 0, 0), k=.004).ell((x if abs(x) < .85 else x - .04 * (1 if x > 0 else -1), y - .22, .07), (w * .96, .11, .042), (6, 0, 0), k=.02)
     G = [g]
     if snow:
-        s = Group("#ffffff", "#c8dcf4", h=.045, tris=260)
+        s = Group("#ffffff", "#c8dcf4", h=.045, tris=260 if not slid else 420)
+        if slid:      # half of it has come off the eaves, in tongues
+            s.box((0, .52, .15), (1.0, .36, .12), .10)
+            for i, (x, y, r) in enumerate(((-.84, .10, .20), (-.46, -.12, .24), (-.06, .16, .22), (.36, -.26, .22), (.78, .02, .24))):
+                s.cap((x, .5, .13), (x, y, .115), r, r * .86, k=.10)
+            return build(name, [g, shift(s, (0, 0, .01))])
         s.box((0, .06, .16), (1.0, .80, .11), .09)
         for i in range(5):
             s.ell((-.82 + i * .41, -.72 - .05 * (i % 2), .10), (.23, .17, .13), k=.08)
@@ -145,6 +150,82 @@ def t_roof():
 
 def s_roof():
     tiles("s_roof", "#6a5a60", "#453c48", True, 200)
+
+
+def s_roofb():
+    tiles("s_roofb", "#4a78d8", "#2c4a9a", True, 260, True)
+
+
+def s_roofp():
+    tiles("s_roofp", "#9a5a90", "#643a68", True, 260, True)
+
+
+def s_rooft():
+    tiles("s_rooft", "#48a0a0", "#2c686e", True, 260, True)
+
+
+def s_roofr():
+    tiles("s_roofr", "#b4563e", "#74342c", True, 260, True)
+
+
+def woodpile():
+    w = Group("#9a6a42", "#5e3c28", h=.03, tris=900)
+    e = Group("#e8c48c", "#c89a62", h=.026, tris=700)
+    rng = random.Random(3)
+    for r in range(4):
+        for i in range(7 - r % 2):
+            x, z, q = -.84 + (r % 2) * .14 + i * .28, .15 + r * .245, rng.uniform(.115, .14)
+            w.cap((x, -.36, z), (x, .36, z), q, q * .96, k=.01)
+            for s in (-1, 1):
+                e.ell((x, s * (.36 + q * .62), z), (q * .72, .055, q * .72), k=.0)
+    p = Group(WOOD, WOOD2, h=.03, tris=160)
+    for x in (-1.06, 1.06):
+        for y in (-.3, .3):
+            p.box((x, y, .52), (.05, .05, .62), .02, k=.0)
+    build("woodpile", [w, e, p])
+
+
+def snowman():
+    s = Group("#ffffff", "#bcd2f0", h=.04, tris=520).ell((0, 0, .36), (.46, .44, .40)).ell((0, 0, .92), (.33, .32, .31), k=.05).ell((0, 0, 1.36), (.235, .23, .225), k=.04)
+    k = Group("#2a2430", h=.024, tris=260)
+    for x in (-.085, .085):
+        k.ell((x, -.205, 1.42), (.03, .03, .034), k=.0)
+    for z in (.80, .94, 1.07):
+        k.ell((0, -.325 if z < 1.0 else -.29, z), .034, k=.0)
+    o = Group("#ff8a30", "#d85a1c", h=.02, tris=80).cap((0, -.21, 1.35), (.02, -.46, 1.33), .042, .012)
+    a = Group(WOOD, WOOD2, h=.022, tris=240)
+    for x in (-1, 1):
+        a.tube([(x * .26, 0, 1.0), (x * .56, -.05, 1.14), (x * .74, -.08, 1.32)], [.026, .022, .014], n=5, k=.0).cap((x * .60, -.06, 1.17), (x * .78, -.10, 1.16), .015, .010, k=.0)
+    c = Group("#d8434e", "#93283a", h=.026, tris=260).torus((0, 0, 1.15), .235, .062).box((.13, -.27, .98), (.062, .034, .17), .03, (4, 0, 6), k=.01)
+    h = Group("#4a5ab0", "#2f3a78", h=.03, tris=200).lathe((0, 0, 1.50), [(.25, 0), (.24, .07), (.18, .20), (.05, .30)], k=.01).ell((0, 0, 1.82), .075, k=.0)
+    build("snowman", [s, k, o, a, c, h])
+
+
+def washline():
+    p = Group(WOOD, WOOD2, h=.03, tris=260)
+    for x in (-1.7, 1.7):
+        p.cap((x, 0, -.3), (x, 0, 1.95), .055, .045).cap((x, -.28, 1.82), (x, .28, 1.82), .032, .032, k=.0)
+    r = Group("#e8dcc0", "#a8987c", h=.024, tris=200).tube([(-1.7, 0, 1.86), (0, 0, 1.70), (1.7, 0, 1.86)], [.014, .014, .014], n=8, k=.0)
+    G = [p, r]
+    for i, (x, w, h, c1, c2) in enumerate(((-1.12, .30, .42, "#f4f0ea", "#c4c0d0"), (-.38, .26, .30, "#d8545e", "#96303e"), (.30, .32, .46, "#5a88d8", "#38549a"), (1.08, .28, .34, "#f2c85a", "#c08a34"))):
+        z = 1.72 + .10 * (abs(x) / 1.7) ** 2
+        G.append(Group(c1, c2, h=.03, tris=120).box((x, 0, z - h), (w, .022, h), .02, (3 - 2 * i, 0, 2 * (i % 2) - 1)))
+    build("washline", G)
+
+
+def fishrack():
+    p = Group(WOOD, WOOD2, h=.03, tris=420)
+    for x in (-1.1, 1.1):
+        for y in (-.42, .42):
+            p.cap((x, y, -.15), (x, -y * .12, 1.75), .045, .04, k=.0)
+    for z in (1.62, 1.14):
+        p.cap((-1.25, 0, z), (1.25, 0, z), .035, .035, k=.0)
+    f = Group("#b8c8d8", "#6a7c98", h=.026, tris=800)
+    for r, z in enumerate((1.60, 1.12)):
+        for i in range(6):
+            x = -.9 + i * .36 + r * .1
+            f.ell((x, 0, z - .22), (.065, .035, .17), k=.0).ell((x, 0, z - .42), (.085, .018, .055), k=.02)
+    build("fishrack", [p, f])
 
 
 def t_thatch():
@@ -423,7 +504,7 @@ def ship():
 
 ALL = dict(t_gable=t_gable, w_gable=w_gable, t_panel=t_panel, t_win=t_win, t_stone=t_stone, r_wall=r_wall, r_top=r_top, t_roof=t_roof, s_roof=s_roof, t_thatch=t_thatch, a_wall=a_wall, a_win=a_win, a_top=a_top, a_flat=a_flat, q_dome=q_dome, q_onion=q_onion, q_cone=q_cone,
            l_log=l_log, l_win=l_win, b_wall=b_wall, b_roof=b_roof, w_plank=w_plank, w_win=w_win, t_awning=t_awning, c_wheat=c_wheat, c_cabbage=c_cabbage, c_pumpkin=c_pumpkin, c_corn=c_corn, scarecrow=scarecrow, trough=trough, planter=planter,
-           bench=bench, flagpole=flagpole, ship=ship)
+           bench=bench, flagpole=flagpole, ship=ship, s_roofb=s_roofb, s_roofp=s_roofp, s_rooft=s_rooft, s_roofr=s_roofr, woodpile=woodpile, snowman=snowman, washline=washline, fishrack=fishrack)
 if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if a and a[0].startswith("view="):

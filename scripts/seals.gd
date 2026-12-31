@@ -1216,6 +1216,16 @@ func _moonmake(_f: Vector3, aim: Vector3) -> void:
 	while core.global_position.y > ground(g0).y + R * .35:   # and then it is just a very big rock
 		await frame()
 		var dt := minf(.05, tick())
+		var mt := _borne(core.global_position, Vector3.DOWN, R, .9 + minf(.5, R * .012), [Color(1.6, 1.4, 1.2), Color("c8a888")], dt)
+		if mt == 1:      # somebody is holding it up
+			core.global_position = held_at
+			v = 6.0
+			_back_off(7.0 + R * 1.2, 1.6, 0.0, 2.0)
+			continue
+		if mt == 2:
+			_smashed(core.global_position, R, Vector3.UP, Color("7e746a"))
+			core.queue_free()
+			return
 		v += dt * (46.0 + R)
 		core.global_position.y -= v * dt
 		core.rotation.x += dt * .25 / sqrt(z)

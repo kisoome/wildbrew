@@ -25,6 +25,40 @@ if os.path.exists(f):
         keep &= np.hypot(rows[:, 1] - x, rows[:, 3] - z) > r
     print("cleared", int((~keep).sum()))
     rows = rows[keep]
+GREAT = ["great_oak", "great_gold", "great_pine", "great_snow"]
+was = json.load(open(os.path.join(D, "wood.json"))) if os.path.exists(os.path.join(D, "wood.json")) else {}
+if not was.get("grown") and "great_oak" in TREE:
+    # what land.py plants is a young wood. Most of it grows a little, some a lot, and here and there stands one that was old when the map was young
+    KIND += [q for q in GREAT if q not in KIND]
+    r_ = np.random.default_rng(77)
+    nm = np.array(KIND)[rows[:, 0].astype(int)]
+    woody = np.char.startswith(nm, "tree") | np.isin(nm, ["birch", "birch_gold", "maple", "kapok", "palm", "willow", "mangrove", "mushtree", "acacia", "fernpalm"])
+    pads = np.array([q[:3] for q in land["pads"].values()], float)
+    room = np.min(np.hypot(rows[:, 1, None] - pads[None, :, 0], rows[:, 3, None] - pads[None, :, 1]) - pads[None, :, 2], 1)      # not into anybody's kitchen
+    u = r_.random(len(rows))
+    rows[:, 4] *= np.where(woody, np.interp(u, [0, .55, .85, .97, 1], [1.0, 1.35, 1.75, 2.2, 2.7]) * np.where(room < 14, np.interp(room, [2, 14], [.8, 1]), 1), 1)
+    bio = np.frombuffer(gzip.open(os.path.join(D, "biome.gz")).read(), np.uint8).reshape(1024, 1024)
+    into = {"tree_oak": 0, "tree_oak2": 0, "tree_tall": 0, "tree_blossom": 0, "tree_autumn": 1, "maple": 1, "tree_pine": 2, "tree_snow": 3}
+    lvl_x, lvl_z = rows[:, 1], rows[:, 3]
+    taken, dead = [], np.zeros(len(rows), bool)
+    for i in r_.permutation(np.flatnonzero(np.isin(nm, list(into)) & (room > 26))):
+        if len(taken) >= 760:
+            break
+        p = rows[i, [1, 3]]
+        forest = bio[int((p[1] + 4096) / 8), int((p[0] + 4096) / 8)]
+        gap = 54 if nm[i] in ("tree_oak2", "tree_tall", "tree_pine") else 88
+        if taken and np.min(np.hypot(*(np.array(taken) - p).T)) < gap:
+            continue
+        taken.append(p)
+        rows[i, 0] = KIND.index(GREAT[into[nm[i]]])
+        rows[i, 4] = r_.uniform(.72, 1.22)
+        rows[i, 2] -= .35
+        d_ = np.hypot(rows[:, 1] - p[0], rows[:, 3] - p[1])
+        dead |= (d_ < 6.5) & (d_ > .01)
+    rows = rows[~dead]
+    land["kinds"] = KIND
+    json.dump(land, open(os.path.join(D, "land.json"), "w"))
+    print("great ones", len(taken), "made room", int(dead.sum()))
 k = rows[:, 0].astype(int)
 cell = lambda s: ((rows[:, 3] + 4096) // s).astype(int) * (8192 // s) + ((rows[:, 1] + 4096) // s).astype(int)
 o = np.lexsort((k, cell(64)))
@@ -53,28 +87,12 @@ def runs(b, s, sel, rng=None):
     at = np.full(len(rows), -1, "<i4")
     at[i] = np.arange(len(i)) - np.repeat(st, n)
     return i, np.stack([b[i][st], s[i][st], st, n], 1).astype("<i4"), at
-i, r, at = runs(cell(256), k, far)
-wr("mid", mat(sc, sc, (0, 0, 0, 2))[i]); wr("mid_runs", r); wr("mid_at", at)
-# the horizon: a ball, a cone, an umbrella or a lump, as large as the real thing
-SHAPE = {"tree_pine": 1, "tree_snow": 1, "palm": 2, "acacia": 2, "fernpalm": 2, "mushtree": 2, "cactus": 3, "crag_0": 3, "crag_1": 3, "crag_2": 3, "redrock_0": 3, "redrock_1": 3}
-COL = {"tree_oak": (.16, .36, .09), "tree_oak2": (.13, .33, .09), "birch": (.30, .47, .12), "birch_gold": (.74, .48, .06), "maple": (.66, .17, .06), "tree_tall": (.10, .29, .10), "tree_blossom": (.80, .42, .55), "tree_autumn": (.70, .28, .05),
-       "tree_pine": (.06, .22, .13), "tree_snow": (.62, .74, .84), "tree_dead": (.20, .15, .14), "tree_ash": (.10, .09, .11), "palm": (.20, .42, .10), "mushtree": (.45, .16, .40), "willow": (.24, .40, .14), "mangrove": (.12, .30, .13),
-       "kapok": (.09, .31, .10), "fernpalm": (.16, .42, .13), "acacia": (.32, .38, .10), "cactus": (.18, .36, .14), "crag_0": (.30, .29, .31), "crag_1": (.32, .31, .32), "crag_2": (.27, .26, .29), "redrock_0": (.62, .27, .11), "redrock_1": (.62, .27, .11)}
-def size(n):
-    b = open(os.path.join(MD, n + ".glb"), "rb").read()
-    j = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
-    lo, hi = np.full(3, 1e9), np.full(3, -1e9)
-    for m in j["meshes"]:
-        for p in m["primitives"]:
-            a = j["accessors"][p["attributes"]["POSITION"]]
-            lo = np.minimum(lo, a["min"]); hi = np.maximum(hi, a["max"])
-    return (hi[0] - lo[0] + hi[2] - lo[2]) * .25, hi[1]
-box = {q: size(q) for q in KIND if TREE[q][1] == 1}
-wd = np.array([box.get(q, (1, 1))[0] for q in KIND])[k]
-ht = np.array([box.get(q, (1, 1))[1] for q in KIND])[k]
+out = ~np.isin(k, [KIND.index(q) for q in ("reeds", "bones") if q in KIND])      # bushes and rocks too: those are pictures out there
+i, r, at = runs(cell(256), k, out)
+wr("mid", mat(sc, sc, np.c_[np.zeros((len(rows), 2)), k, np.full(len(rows), 2)])[i]); wr("mid_runs", r); wr("mid_at", at)
+# the horizon, in blocks of 512 m, in no order at all: so that half of them will do further out
 rng = np.random.default_rng(4)
-tint = np.array([COL.get(q, (.3, .3, .3)) for q in KIND])[k] * rng.uniform(.82, 1.15, (len(rows), 1))
-i, r, at = runs(cell(512), np.array([SHAPE.get(q, 0) for q in KIND])[k], far, rng)
-wr("rim", mat(sc * wd, sc * ht, np.c_[tint, rng.random(len(rows))])[i]); wr("rim_runs", r); wr("rim_at", at)
-json.dump({"arches": arches}, open(os.path.join(D, "wood.json"), "w"))
+i, r, at = runs(cell(512), np.zeros(len(rows), int), far, rng)
+wr("rim", mat(sc, sc, np.c_[np.zeros((len(rows), 2)), k, np.zeros(len(rows))])[i]); wr("rim_runs", r); wr("rim_at", at)
+json.dump({"arches": arches, "grown": 1}, open(os.path.join(D, "wood.json"), "w"))
 print("wood", len(rows), "light", len(i), "arches", len(arches), {q: os.path.getsize(os.path.join(D, q + ".gz")) // 1024 for q in ("props", "near", "mid", "rim", "mid_runs", "rim_runs")})

@@ -425,8 +425,9 @@ func _manyme(_f: Vector3, _a: Vector3) -> void:
 			var a := (n + had) * 2.39996 + rng.randf() * .2      # like seeds in a sunflower, so nobody stands on anybody
 			var r := 1.5 + 1.05 * sqrt(float(n + had))
 			var p: Vector3 = own.global_position + (Vector3(-own.facing().z, 0, own.facing().x) * 1.9 if n + had == 1 else Vector3(cos(a), 0, sin(a)) * r)
-			var g: float = ter.walk(p.x, p.z, p.y + 1.5)
-			p.y = maxf(g, p.y if own.has_state("fly") else g)
+			p = footing(p)
+			var g: float = p.y
+			p.y = maxf(g, own.global_position.y if own.has_state("fly") else g)
 			var c = _spawn("clone", p, {"team": 1, "life": 150.0, "prop": [bar_]})
 			c.rotation.y = own.mdl.rotation.y
 			DOUBLE.smoke(p + Vector3(0, .85, 0), own.size)

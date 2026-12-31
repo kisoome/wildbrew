@@ -23,7 +23,8 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | R | Unmake the Hour, once you know it (always in the sandbox). With the drum on: another sound |
 | E | Pick, catch, talk, trade, open, get off your mount |
 | F, V, G | What your kind can do |
-| C | Cauldron |
+| C | Look into the cauldron. To brew, stand next to one |
+| K | Set down a cauldron you carry |
 | Tab or B | Spell book. You can keep walking while it is open |
 | Right mouse in a menu | Make a spell or potion a favorite |
 | M or J | Map and journal (click a place you have found to travel there) |
@@ -59,6 +60,14 @@ Six cellars go deep underground. A cork plugs the way in two places in each, and
 ### The adventure
 
 Four sleeping bosses hold the seals on the Last Door, north of the Fallen Keep: one each in Rootwood, the Frostcrown, the Singing Dunes and the Hollowbog. Break all four, open the door, and deal with what comes out. The corner of the screen counts the seals, and the journal (M) says where to look. The game carries on afterwards, and beaten bosses come back after a few days if you want a rematch.
+
+### Brewing
+
+You brew at a cauldron. There is one by your house and one in every town and inn, and Mogwort sells small ones to carry: set one down and it burns for five minutes. Then the fire goes out and it stays where it is. Any fire spell lights it again.
+
+- A **spell** takes one mana crystal. They grow in dark stones with a blue crack, all over the land; hit one until it breaks. Mogwort sells them too.
+- A **legendary** takes one to five legendary scrolls, the stronger the more. They lie in chests, the better the chest the likelier, and the biggest beasts carry one. Madame Quill sells one a day, and it is not cheap.
+- A **potion** takes only ingredients. Mana comes back slowly in a fight, so a blue bottle is worth carrying.
 
 ### Travelling merchants
 
@@ -100,7 +109,7 @@ Choose Sandbox on the title screen. Everything is unlocked and mana is free. The
 
 | Key | Action |
 | --- | --- |
-| X | Workbench: every legendary from A to Z, by magic or by story, with a search box; mix your own; rules, enemies, reset the land |
+| X | Workbench: every legendary by story, from A to Z or by magic, with a search box; mix your own; rules, enemies, reset the land |
 | N | Random spell |
 | [ and ] | Step backward or forward through every spell |
 
@@ -122,7 +131,7 @@ Its own mode, on the title screen. The host picks **Colosseum**, friends join wi
 
 Every round goes like this:
 
-1. **The wilds.** Everyone starts equally far apart, with one small spell and two mana shards. A spell takes a shard. A legendary takes one to four legendary scrolls, the stronger the more, and forgives one missing ingredient. Potions take neither. Every recipe is known to everybody. Your own scroll and the contested, guarded ones are on the map.
+1. **The wilds.** Everyone starts equally far apart, with one small spell, two mana crystals and two cauldrons to set down. Break the blue stones for more crystals. A spell takes a crystal. A legendary takes one to five legendary scrolls, the stronger the more, and forgives one missing ingredient. Potions take neither. Every recipe is known to everybody. The scrolls lie in guarded chests, which are on the map. By your start is a stand where gold buys crystals, cauldrons and scrolls.
 2. **The fight.** When the time is up you all stand in the ring with what you made. The last one standing wins the round: 150 gold for their adventure and a crown in the wardrobe, 40 gold for the others.
 3. **Back to the wilds,** somewhere else, until somebody has won the most rounds.
 

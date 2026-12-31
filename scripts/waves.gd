@@ -6,7 +6,7 @@ const CREW := ["rooster", "kettle", "mothqueen", "puppet", "captain", "clock", "
 const WDEF := {"waves": true, "ff": false, "hard": 1}
 const HARD := [.65, 1.0, 1.5]      # how much of everything they have
 ## no use to anybody in here
-const IDLE := ["drum", "turnsky", "rainbow", "bouncy", "feather", "kicharge", "midas", "mind", "poly", "mirroreye", "dazzler", "ridecloud", "vanish", "clap", "keep", "rewind", "swapworld", "awaken", "wildwood", "cheese", "dance", "shrink", "bubble", "lullbeat", "autobeat"]
+const IDLE := ["drum", "turnsky", "fairsky", "rainbow", "bouncy", "feather", "kicharge", "midas", "mind", "poly", "mirroreye", "dazzler", "ridecloud", "vanish", "clap", "keep", "rewind", "swapworld", "awaken", "wildwood", "cheese", "dance", "shrink", "bubble", "lullbeat", "autobeat"]
 ## and nice to have, but nobody wins with only this
 const MILD := ["fly", "titan", "giant", "ward", "blink", "phoenix", "invis", "haste", "hexwall", "flowers", "sandshell", "golden", "gates", "wheel", "telek", "mist", "bindsight", "timestop", "clones", "gear", "manyme", "golem", "hounds", "raise", "promise", "conqueror", "room", "domain", "gravflip", "redmoon", "scales", "ridetoad", "ridesnake", "rideslug", "ridedragon", "giantself", "fever", "halfbeat", "crows", "blackvow"]
 # id: [name, what it does, magic for the picture, shape for the picture]
@@ -461,7 +461,7 @@ func _deal() -> void:
 
 func _spells() -> Array:
 	var most := 2 + int(n >= 4) + int(n >= 7)
-	var l := D.LEG.keys().filter(func(id): return not id in IDLE and not G.found.has("L" + id) and D.price(id) <= most)
+	var l := D.LEG.keys().filter(func(id): return not id in IDLE and not G.found.has("L" + id) and mini(4, D.price(id)) <= most)
 	l.shuffle()
 	var strong := l.filter(func(id): return not id in MILD)
 	if n > 7:      # by now you want the big ones

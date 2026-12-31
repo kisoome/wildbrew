@@ -225,7 +225,7 @@ func _k_leaf(_f: Vector3, aim: Vector3) -> void:
 	var to := a
 	for i in 20:
 		var q := to + d * .5
-		q.y = ter.walk(q.x, q.z, q.y + .8)
+		q.y = ter.foot(q + Vector3(0, 1.2, 0), 1.6)
 		if q.y - to.y > .9 or wor.push_out(q, .35).distance_to(q) > .3:
 			break
 		to = q
@@ -418,7 +418,7 @@ func _k_treewalk(_f: Vector3, aim: Vector3) -> void:
 	var best = null
 	var bd := 14.0
 	for e in wor.near(to, 14):
-		if String(e.k).begins_with("tree") or e.k in ["birch", "maple", "willow", "palm", "acacia", "kapok", "mangrove", "mushtree", "birch_gold", "fernpalm"]:
+		if String(e.k).begins_with("tree") or String(e.k).begins_with("great_") or e.k in ["birch", "maple", "willow", "palm", "acacia", "kapok", "mangrove", "mushtree", "birch_gold", "fernpalm"]:
 			var dd: float = e.p.distance_to(to)
 			if dd < bd:
 				bd = dd
@@ -602,7 +602,7 @@ func _vanish(_f: Vector3, aim: Vector3) -> void:
 		if own == G.player:
 			var l: Vector3 = c.global_position - to
 			own.yaw = atan2(-l.x, -l.z)
-	to.y = maxf(to.y, ter.walk(to.x, to.z)) + .05
+	to.y = maxf(to.y, ter.foot(to + Vector3(0, .5, 0), 1.5)) + .05
 	for p in [a, to]:   # a flicker of straight lines, nothing more
 		for i in 7:
 			var q: Vector3 = p + Vector3(G.to(.45), .25 + i * .24, G.to(.45))

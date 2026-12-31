@@ -10,6 +10,8 @@ class Land:
 	var LAVA := 0
 	func h(x: float, z: float) -> float: return G.terrain.h(x, z)
 	func walk(x: float, z: float, y := 1e9) -> float: return G.terrain.walk(x, z, y)
+	func foot(p: Vector3, down := 3.0) -> float: return G.terrain.foot(p, down)
+	func built(p: Vector3, up := 1.3, down := 3.0) -> float: return G.terrain.built(p, up, down)
 	func under(x: float, z: float, y: float) -> float: return G.terrain.under(x, z, y)
 	func open(p: Vector3) -> float: return G.terrain.open(p)
 	func clear_way(p: Vector3, dir: Vector3, dist: float, room := .35) -> float: return G.terrain.clear_way(p, dir, dist, room)

@@ -165,6 +165,9 @@ var flow_l := 0.0
 func _met(n: Node3D, R: float, d: Vector3, pw: float, cols: Array, dt: float) -> int:
 	var c: Dictionary = G.main.clash.meet(self, own.mid(), n.global_position + d * R * .9, d, R, pw, cols, R)
 	met_to = c.get("to", Vector3.INF)
+	if c.has("burst"):
+		_batted(n.global_position, R, cols, -(c.way as Vector3))
+		return 2
 	if c.has("lost"):
 		var p := n.global_position
 		G.fx.dome(p, R * 3, cols[1], .4)
@@ -177,8 +180,113 @@ func _met(n: Node3D, R: float, d: Vector3, pw: float, cols: Array, dt: float) ->
 	own.cast_k = "blast"
 	own.cast_n = .56
 	own.cast_t = .4
-	n.global_position = n.global_position.lerp(c.at - c.line * R * .9, 1.0 - exp(-dt * 10))
+	n.global_position = n.global_position.lerp(c.at - c.line * R * .9, 1.0 - exp(-dt * 10)) + c.get("shake", Vector3.ZERO)
 	return 1
+
+
+## the same for things that fall and cannot be argued with by anything but hands. p: the middle of it.
+## 0: nobody there, 1: held up, and where that puts it is in held_at; 2: it is over
+var held_at := Vector3.ZERO
+
+
+func _borne(p: Vector3, d: Vector3, R: float, pw: float, cols: Array, dt: float) -> int:
+	var c: Dictionary = G.main.clash.brace.met(self, p + d * R, d, R, pw, cols)
+	if c.is_empty():
+		return 0
+	if c.has("lost"):
+		return 2
+	held_at = p.lerp(c.at - c.line * R, 1.0 - exp(-dt * 12)) + c.shake
+	return 1
+
+
+## sent back where it came from, and further. It goes off where it bothers nobody
+func _batted(p: Vector3, R: float, cols: Array, d: Vector3) -> void:
+	var up := (d * Vector3(1, .3, 1) + Vector3(0, 1.1, 0)).normalized()
+	var b := Node3D.new()
+	add_child(b)
+	b.global_position = p
+	_ball(_plain(cols[0]), Vector3.ZERO, b)
+	_glow(cols[1], 1.5, 1.9, b).scale = Vector3.ONE * 2.2
+	var tr: Node = G.fx.trail(b, "light", R * .8, 30, .6)
+	_snd("whoosh_big", 5, .8)
+	var t := 0.0
+	while t < 1.0:
+		await frame()
+		t += tick() / 1.1
+		b.global_position = p + up * (160.0 + R * 6.0) * (1.0 - pow(1.0 - minf(t, 1.0), 2.0))
+		b.scale = Vector3.ONE * R * (1.0 - .25 * t)
+	var q := b.global_position
+	if is_instance_valid(tr):
+		tr.dead = true
+	b.queue_free()
+	_flash(cols[1], .4)
+	Sfx.at("boom_l", q, 12, .6)
+	G.fx.light(q, cols[1], 160, 14, .6)
+	G.fx.dome(q, R * 7.0, cols[1], .7)
+	G.fx.streaks(q, "light", 40, R * 9.0, 1.0, .8)
+	for i in 3:
+		_hoop(q, Vector3.UP.lerp(up, .5).normalized(), R, R * (5.0 + i * 2.5), .9 + i * .2, cols[1], 0.0, .10)
+
+
+## a whole one, in pieces: up, out, and gone before they are anybody's problem
+func _smashed(p: Vector3, R: float, d: Vector3, col := Color("8a7a68")) -> void:
+	var z := clampf(R / 8.0, .7, 6.0)
+	_snd("nuke", 1, 1.0)
+	Sfx.at("rubble", p, 12, .5)
+	G.fx.light(p, Color("ffb060"), 120 + R * 4, 12, .5)
+	G.fx.dome(p, R * 2.2, Color("ffc890"), .45)
+	for i in 10:
+		G.fx.puffs(p + G.rv(R * .7), 4.0 * z, "earth", 4, 1.8 + z * .2, Color(.60, .52, .44), .5, -.2)
+	var l := []
+	for i in 46:
+		var m := MeshInstance3D.new()
+		m.mesh = G.mesh("rock_%d" % (i % 3))
+		m.material_override = G.shader_mat("toon_both", {"tint": col.lerp(Color.WHITE, randf() * .15), "rim": .2})
+		add_child(m)
+		m.extra_cull_margin = 40
+		var u := G.rv(1.0).normalized()
+		m.global_position = p + u * R * randf_range(.3, .9)
+		m.scale = Vector3.ONE * R * randf_range(.10, .34)
+		l.append([m, (u * .9 + d * .9 + Vector3(0, .5, 0)).normalized() * randf_range(18, 46) * (1.0 + R * .025), G.rv(2.4), m.scale.x])
+	var t := 0.0
+	while t < 2.6:
+		await frame()
+		var dt := minf(.05, tick())
+		t += dt
+		for q in l:
+			q[1].y -= 11.0 * dt
+			q[0].global_position += q[1] * dt
+			q[0].rotation += q[2] * dt
+			q[0].scale = Vector3.ONE * maxf(.01, q[3] * (1.0 - smoothstep(1.1, 2.6, t)))
+	for q in l:
+		q[0].queue_free()
+
+
+## what leaves one hand leaves the other three as well. The beams of light that run for a while: three more, side by side
+func _fan(tube: Mesh, cols: Array) -> Array:
+	var l := []
+	if own.has_state("arms") and own.get("more") != null and not copy:
+		for i in 3:
+			var m: MeshInstance3D = G.fx.mi(tube, G.shader_mat("beam", {"veil": 0.0, "hot": Color(1, 1, 1), "mid": cols[1], "edge": cols[2]}))
+			m.extra_cull_margin = 200
+			m.visible = false
+			l.append(m)
+	return l
+
+
+func _fan_lay(l: Array, e: Vector3, d: Vector3, w: float, R: float) -> void:
+	if l.is_empty() or own.more == null:
+		return
+	var s := d.cross(Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT).normalized()
+	for i in 3:
+		var o: Vector3 = own.more.palms[i]
+		var to: Vector3 = e + s.rotated(d, TAU * (i / 3.0 + .08)) * (R * 1.5 + .5)
+		var v := to - o
+		l[i].global_transform = Transform3D(Basis(Quaternion(Vector3.UP, v.normalized())) * Basis.from_scale(Vector3(w * .6, maxf(1.0, v.length()), w * .6)), o)
+		l[i].material_override.set_shader_parameter("len", maxf(1.0, v.length()))
+		l[i].material_override.set_shader_parameter("noz", 1.5 + R)
+		l[i].material_override.set_shader_parameter("thin", .42)
+		l[i].visible = true
 
 
 func aloft(p: Vector3, r: float) -> bool:

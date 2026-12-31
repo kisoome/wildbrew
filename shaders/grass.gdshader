@@ -28,6 +28,7 @@ void vertex() {
 	float dead = clamp(max(p.b, max(p.a, p.r * 1.1)) * 1.6 - rnd * .3, 0., 1.);
 	s *= 1. - dead;
 	s *= 1. - step(.04, textureLod(lavamap, u, 0.).a);
+	s *= 1. - smoothstep(.12, .42, lane(w));
 	s *= smoothstep(1.3, 4.4, length(vec3(w.x, y, w.y) - CAMERA_POSITION_WORLD));
 	s *= mix(.55, 1.3, patchy) * mix(.75, 1.25, rnd) * tall;
 	if (flower > 0.) s *= step(.60, textureLod(noise_tex, w * .034 + 7.3, 0.).r + rnd * .12);

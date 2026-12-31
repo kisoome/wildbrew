@@ -8,7 +8,9 @@ static var KIND: Dictionary = PALS.KIND.merged({
 	"dragon": ["dragon", 1.75, 3.55, 19.0, 40.0, 14.0, 360.0, 12.0],
 	"wolf": ["wolf", 2.35, 2.05, 13.0, 24.0, 15.0, 150.0, 4.0],
 	"toad": ["frog", 13.0, 2.75, 8.0, 12.0, 23.0, 260.0, 8.0],
-	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5]})
+	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5],
+	"balloon": ["", 1.0, .19, 9.0, 14.0, 0.0, 240.0, 8.0]})
+const LOON := preload("res://scripts/balloon.gd")
 var own
 var k := ""
 var n: Node3D            # the animal
@@ -43,7 +45,7 @@ func on() -> bool:
 
 
 func flies() -> bool:
-	return k in ["dragon", "cloud"]
+	return k in ["dragon", "cloud", "balloon"]
 
 
 ## a different one, or the same one again: in either case it comes to you
@@ -108,7 +110,11 @@ func perish() -> void:
 	died = t
 	if k == "":
 		return
-	if k != "cloud" and is_instance_valid(n):      # it stays where it is; you do not
+	if k == "balloon":
+		G.main.saga.loon_pop(own.global_position)
+		if mine():
+			G.main.saga.popped = true
+	elif k != "cloud" and is_instance_valid(n):      # it stays where it is; you do not
 		var F: Node3D = load("res://scripts/fallen.gd").new()
 		G.fx.add_child(F)
 		F.start(n, k, KIND[k], pal, own.vel, dy)
@@ -180,6 +186,14 @@ func drive(dt: float, iv: Vector2, sprint: bool, ui: bool) -> bool:
 			G.fx.dust(own.global_position, 3.0)
 			Sfx.at("whoosh_big", own.global_position, 4, .7)
 		return false
+	if k == "balloon":      # wherever you point it, eventually. Up and down is the fire's business
+		var low: bool = own.global_position.y < G.terrain.walk(own.global_position.x, own.global_position.z, own.global_position.y) + .35
+		var go = (f * -iv.y + rgt * iv.x) * (K[4] if sprint else K[3]) * (0.0 if low and up <= 0 else 1.0)
+		go.y = up * 6.5
+		pose_.up = maxf(up, .25 if own.air else 0.0)
+		own.vel = own.vel.lerp(go, minf(1, dt * (1.0 if not low else 3.0)))
+		own.air = not low or up > 0
+		return true
 	var look := Vector3(f.x * cos(own.pitch), sin(own.pitch), f.z * cos(own.pitch))
 	var sp: float = K[4] if sprint else K[3]
 	var w := (look * -iv.y + rgt * iv.x * .7) * sp + Vector3(0, up * 13, 0)
@@ -366,6 +380,10 @@ func _arrive(w: String) -> void:
 		"dragon":
 			pose_ = DRAKE.new(m)
 			Sfx.at("roar", own.global_position, 6, .7)
+		"balloon":
+			pose_ = LOON.new()
+			n.add_child(pose_)
+			Sfx.at("ignite", own.global_position + Vector3(0, 4, 0), 2, .7)
 		"cloud":
 			var box_ := MeshInstance3D.new()
 			var bm := BoxMesh.new()
@@ -396,11 +414,11 @@ func _arrive(w: String) -> void:
 				Sfx.at("howl", own.global_position, 0, 1.1)
 			else:
 				Sfx.at("croak", own.global_position, 8, .4)
-	if k != "dragon":
+	if not k in ["dragon", "balloon"]:
 		G.fx.puffs(own.global_position + Vector3(0, 1.2, 0), 2.4, "wind", 18, .8, Color.WHITE)
 		G.fx.ring(own.global_position, 4, "wind", .4)
 	if mine():
-		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off"}[k], Color("ffe9b0"))
+		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off", "balloon": "Space: up   Ctrl: down   Shift: faster   E: get out"}[k], Color("ffe9b0"))
 
 
 ## it goes, and you are still up where you were sitting. From there it is down, like for anybody else
@@ -409,7 +427,7 @@ func _step_off() -> void:
 	var o: Vector3 = own.global_position
 	if G.terrain.open(p + Vector3(0, .9, 0)) < .1:      # its head was in the hillside
 		p = Vector3(o.x, maxf(p.y, o.y), o.z)
-	p.y = maxf(p.y, G.terrain.walk(p.x, p.z, p.y + 1.0))
+	p.y = maxf(p.y, G.terrain.foot(p + Vector3(0, 1, 0)))
 	if p.y < o.y + .3 or G.terrain.open(p + Vector3(0, .9, 0)) < .1:
 		return
 	own.global_position = p
@@ -441,7 +459,11 @@ func _leave() -> void:
 			own.mdl.position = Vector3.ZERO
 			own.mdl.rotation = Vector3(0, own.mdl.rotation.y, 0)
 			return
-		if k == "dragon":   # it has somewhere to be
+		if k == "balloon":
+			if mine():
+				G.main.saga.loon_left(own.global_position)
+			n.queue_free()
+		elif k == "dragon":   # it has somewhere to be
 			n.reparent(G.fx)
 			var tw := n.create_tween()
 			tw.tween_property(n, "global_position", p + Vector3(sin(dy), .9, cos(dy)) * 60, 1.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
@@ -512,7 +534,7 @@ func _move(dt: float) -> void:
 		want = own.yaw + PI
 	if breath_on():
 		want = own.yaw + PI
-	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
+	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "balloon": 1.1, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
 	var dd := wrapf(want - dy, -PI, PI)
 	var turn := clampf(dd * rate, -2.6, 2.6)
 	dy += turn * dt
@@ -550,6 +572,14 @@ func _move(dt: float) -> void:
 				G.fx.shake(.25, own.global_position)
 				Sfx.at("boom_s", own.global_position, 2, .7)
 			_breathe(dt, a > 0)
+		"balloon":      # it hangs from the envelope: it swings, it does not bank
+			var away: float = float(own.air)
+			n.rotation = Vector3(tilt * .12 + sin(t * .8) * .018 * away, dy, bank * .25 + cos(t * .67) * .018 * away)
+			if not mine():
+				pose_.up = clampf(v.y * .3 + .2 * away, 0, 1)
+			pose_.to(n.global_transform, dt, not mine())
+			if pose_.up > .8 and fmod(t, 1.7) < dt:
+				Sfx.at("gas", n.global_position + Vector3(0, 5, 0), -4, .6)
 		"cloud":
 			n.position.y = sin(t * 3.0) * .06
 			pose_.set_shader_parameter("go", lerpf(float(pose_.get_shader_parameter("go") if pose_.get_shader_parameter("go") != null else 0.0), clampf(sp / 30.0, 0, 1), minf(1, dt * 3)))
@@ -572,7 +602,7 @@ func _move(dt: float) -> void:
 			var z: float = KIND[k][1]
 			s *= squat
 			n.get_child(0).scale = Vector3(z * (2.0 - s) * (1.0 - st_ * .5), z * s * (1.0 + st_), z * (2.0 - s) * (1.0 - st_ * .5))
-	if k != "dragon" and arr > 0:
+	if not k in ["dragon", "balloon"] and arr > 0:
 		n.scale = Vector3.ONE * (.2 + .8 * smoothstep(0, 1, 1.0 - arr))
 	was_air = own.air
 
@@ -622,9 +652,9 @@ func _sit() -> void:
 	else:
 		M.position = Vector3(0, h, 0).rotated(Vector3(cos(dy), 0, -sin(dy)), 0.0)
 		if n and h > 0:
-			M.global_position = n.global_transform.orthonormalized() * Vector3(0, h - (.42 if k != "cloud" else 0.0), {"wolf": -.15, "toad": -.1}.get(k, 0.0))
+			M.global_position = n.global_transform.orthonormalized() * Vector3(0, h - (.42 if not k in ["cloud", "balloon"] else 0.0), {"wolf": -.15, "toad": -.1}.get(k, 0.0))
 	if h > 0:
-		M.rotation = Vector3(tilt, M.rotation.y if own.cast_t > 0 and k == "cloud" else dy, bank)
+		M.rotation = Vector3(tilt, M.rotation.y if own.cast_t > 0 and k == "cloud" else own.yaw + PI if k == "balloon" else dy, bank if k != "balloon" else 0.0) * (Vector3.ONE if k != "balloon" else Vector3(0, 1, 0))
 
 
 ## how you hold on. True: the legs are spoken for
@@ -637,6 +667,12 @@ func legs(dt: float) -> bool:
 		own.b("hips", .10 + w * .5, .30, 0, q); own.b("chest", .06 + w * .6, -.25, 0, q); own.b("head", -.10 - w, -.05, 0, q)
 		own.b("legL", -.42 - w, 0, .24, q); own.b("legR", .16, 0, -.24, q); own.b("shinL", .62 + w, 0, 0, q); own.b("shinR", .40 + w, 0, 0, q)
 		own.b("armL", -.20 - w, 0, .30 + sin(t * 2.2) * .04, q); own.b("foreL", -.45, 0, 0, q)
+		return true
+	if k == "balloon":      # one hand on a rope, the other wherever it is needed
+		var w := sin(t * 1.3) * .03
+		own.b("hips", 0, 0, w, q); own.b("chest", .03 + w, 0, 0, q); own.b("head", -.04, 0, -w, q)
+		own.b("legL", -.05, 0, .14, q); own.b("legR", .05, 0, -.14, q); own.b("shinL", .08, 0, 0, q); own.b("shinR", .08, 0, 0, q)
+		own.b("armL", -2.35 + w, 0, .55, q); own.b("foreL", -.45, 0, 0, q)
 		return true
 	if k == "cloud":   # like a surfer
 		own.b("hips", .12, .55, 0, q); own.b("chest", .10 + clampf(own.vel.length() * .008, 0, .3), -.45, 0, q); own.b("head", -.12, -.10, 0, q)

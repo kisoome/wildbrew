@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_front, shadows_disabled, fog_disabled, world_vertex_coords;
+render_mode unshaded, cull_front, shadows_disabled, world_vertex_coords;
 #include "res://shaders/longarm.gdshaderinc"
 uniform vec4 col : source_color = vec4(.10, .06, .16, 1.);
 void vertex() {

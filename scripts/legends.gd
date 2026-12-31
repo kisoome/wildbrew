@@ -44,6 +44,16 @@ func ally(k: String, p: Vector3, sc := 1.0, life := 40.0, tint := Color(.5, 1, .
 	return _spawn(k, p, {"team": 1, "scale": sc, "life": life, "tint": tint})
 
 
+func _fan_hit(l: Array, o: Vector3, e: Vector3, R: float, el: String, dot: float, d: Vector3) -> void:
+	if l.is_empty():
+		return
+	var n := o.distance_to(e)
+	for q in foes(o + d * n * .5, n * .5 + 4):      # half of what the first one does, each
+		if Geometry3D.get_closest_point_to_segment(q.mid(), o, e).distance_to(q.mid()) < R * 2.6 + .5 + q.rad:
+			for i in 3:
+				mag.strike(q, S(el, dot * .5), 1, d * 3, true)
+
+
 ## sculpt over several frames so the ground visibly moves
 func grow_land(p: Vector3, r: float, amt: float, time: float, pw := 1.4) -> void:
 	var n := 14
@@ -77,6 +87,15 @@ func _meteor(_f: Vector3, aim: Vector3) -> void:
 	n.look_at(p)
 	while t < 1.25:
 		await frame()
+		var mt := _borne(n.global_position, (p - src).normalized(), 5.5, 1.0, [Color(1.8, 1.4, .9), Color("ff9a3a")], tick())
+		if mt == 1:
+			n.global_position = held_at
+			src = held_at - (p - held_at).normalized() * .01 if t > 1.2 else src
+			continue
+		if mt == 2:
+			_smashed(n.global_position, 5.5, Vector3.UP, Color("80605a"))
+			n.queue_free()
+			return
 		t += tick()
 		n.global_position = src.lerp(p, minf(1, t / 1.25))
 		m.rotation.x += tick() * 4
@@ -830,7 +849,7 @@ func _held(H: Dictionary) -> bool:
 
 
 ## mana a second, and for how many seconds, on top of what it costs to begin
-const DRAIN := {"sandstream": [6.0, 1e9], "ridetoad": [17.0, 5.0], "ridesnake": [16.0, 5.0], "rideslug": [16.0, 5.0], "moonmake": [13.0, 1e9], "nuke": [12.0, 2.6], "supernova": [13.0, 2.4], "everyone": [12.0, 3.0], "oneaday": [11.0, 3.0], "creation": [12.0, 2.8], "fever": [9.0, 1e9], "greatball": [11.0, 2.4], "cometstream": [11.0, 1.6], "windstar": [12.0, 1.6], "blackvow": [11.0, 2.6], "promise": [11.0, 2.6]}
+const DRAIN := {"sandstream": [6.0, 1e9], "ridetoad": [17.0, 5.0], "ridesnake": [16.0, 5.0], "rideslug": [16.0, 5.0], "moonmake": [13.0, 1e9], "nuke": [12.0, 2.6], "fourarms": [8.0, 2.4], "supernova": [13.0, 2.4], "everyone": [12.0, 3.0], "oneaday": [11.0, 3.0], "creation": [12.0, 2.8], "fever": [9.0, 1e9], "greatball": [11.0, 2.4], "cometstream": [11.0, 1.6], "windstar": [12.0, 1.6], "blackvow": [11.0, 2.6], "promise": [11.0, 2.6]}
 
 
 func _tidebind(from: Vector3, _aim: Vector3) -> void:
@@ -1122,7 +1141,7 @@ func _process(dt: float) -> void:
 					continue
 				var a: float = own.yaw + PI / 2 + (i - 1) * 1.1
 				var w := pp() + Vector3(cos(-a), 0, sin(-a)) * 2.6
-				w.y = maxf(ter.walk(w.x, w.z), pp().y - .5)
+				w.y = maxf(ter.foot(w + Vector3(0, .5, 0), 1.5), pp().y - .5)
 				c.global_position = c.global_position.lerp(w, minf(1, real * 8))
 				c.rotation.y = own.mdl.rotation.y
 				for k in own.sk.get_bone_count():

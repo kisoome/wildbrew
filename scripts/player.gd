@@ -10,7 +10,7 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
+const CHARGED := ["fourarms", "nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
@@ -35,6 +35,8 @@ var mdl: Node3D
 var sk: Skeleton3D
 const KATA := preload("res://scripts/kata.gd")
 const WIELD := preload("res://scripts/wield.gd")
+const ARMS := preload("res://scripts/arms.gd")
+var more = null        # the second pair of arms, while you have one
 var wire := {}         # on two wires: what that does to the rest of you, for as long as somebody keeps saying so (see gear.gd)
 var beat := {}         # drumming: where both hands are, for as long as somebody keeps saying so (see drums.gd)
 var pose_u := 0.0      # how far along a pose that has two halves is
@@ -490,7 +492,7 @@ func ward_hit(d: Vector3, w: float) -> void:
 
 ## thrown, dragged or lifted by a spell
 func shoved(v: Vector3) -> void:
-	if dead or has_state("mist") or v.is_finite() == false or warded(0.0, v):
+	if dead or has_state("mist") or more != null and more.h != null or v.is_finite() == false or warded(0.0, v):
 		return
 	vel = v.limit_length(42.0)
 	push_t = t + .18
@@ -503,6 +505,8 @@ func shoved(v: Vector3) -> void:
 func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
 	if not G.rules.hurt:
 		vel += Vector3(push.x, 0, push.z) * .3
+		return
+	if more != null and more.h != null:      # whatever it does, it does to the ground
 		return
 	if dead or (ghost_t > 0 and not quiet) or has_state("dash") or has_state("mist") or has_state("phoenix_burst") or G.ts < .1:
 		return
@@ -857,6 +861,8 @@ func try_cast(first: bool, tick := false) -> void:
 		G.fx.light(hand(), D.EL[s.el].mid, 8, 4, .2)
 		L.free = false
 		mg.cast(s, hand(), aim)
+		if not L.free:
+			L.more_hands(s)
 		if L.free:   # only half a spell so far: no charge yet
 			mana += cost
 			cds[s.id] = t + .2
@@ -886,7 +892,7 @@ func gesture(s: Dictionary) -> void:
 	if s.has("pose"):
 		cast_k = s.pose
 	elif s.leg != "":
-		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
+		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "fairsky": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
 	else:
 		cast_k = {"bolt": "point", "barrage": "point", "beam": "point", "nova": "slam", "wall": "slam", "rain": "raise", "orbit": "spread", "familiar": "raise", "vortex": "sweep", "trap": "slam", "wave": "push", "blade": "sweep", "bomb": "throw", "fangs": "slam", "serpent": "push", "dash": "point"}.get(s.form, "point")
 	if cast_k != "point":
@@ -896,6 +902,9 @@ func gesture(s: Dictionary) -> void:
 
 func _beams(s: Dictionary, tick: bool) -> void:
 	mg.do_beam(s, hand(), aim, tick)
+	if more != null and has_state("arms"):
+		for i in 3:
+			mg.do_beam(s, more.palms[i], aim, tick, 11 + i)
 	for i in clones.size():
 		if is_instance_valid(clones[i]):
 			var o: Dictionary = s.duplicate()
@@ -923,6 +932,17 @@ func melee() -> void:
 	var f := facing()
 	Sfx.at("slash", mid(), -4)
 	await G.wait(.12)
+	_smite(f, true)
+	if has_state("arms") and more != null:      # and the other three
+		for i in 3:
+			await G.wait(.07)
+			if dead:
+				return
+			Sfx.at("whoosh", mid(), -8, 1.3 + i * .15)
+			_smite(facing(), false)
+
+
+func _smite(f: Vector3, first: bool) -> void:
 	var titan := has_state("titan")
 	var p := mid() + f * (1.4 if not titan else 2.0) * size
 	var reach := (1.9 if not titan else 3.4) * size
@@ -939,9 +959,10 @@ func melee() -> void:
 				lg._claws(c.mid(), f, "blood")
 				heal(4)
 			G.fx.burst(c.mid(), "light", 12, 7, .25, .4)
-			mana = minf(G.max_mana(), mana + 6)
+			if first:
+				mana = minf(G.max_mana(), mana + 6)
 	for c in G.creatures:
-		if (c.team == 2 or c.kind in G.NPC) and not c.dead and c.mid().distance_to(p) < reach + .4:
+		if (c.team == 2 or c.kind in G.NPC) and not c.dead and G.body(c, p).distance_to(p) < reach + (.4 if c.kind != "whale" else c.rad):
 			c.damage(12, "", f * 6 + Vector3(0, 4, 0))
 	if titan:
 		G.fx.shake(.4)
@@ -1003,6 +1024,7 @@ func drink(now := false) -> void:
 		buffs[e] = G.now + dur
 		match e:
 			"light": heal(G.max_hp() * .6)
+			"water": mana = minf(G.max_mana(), mana + G.max_mana() * .5)
 			"metal": shield = 90.0 + G.level * 5
 	G.net.tell("drink", [s])
 	sides[s.form] = G.now + dur
@@ -1091,6 +1113,10 @@ func _ails(dt: float) -> void:
 func look(e: InputEventMouseMotion) -> void:
 	yaw -= e.relative.x * .0026
 	pitch = clampf(pitch - e.relative.y * .0024, -1.35, 1.15)
+
+
+var deck = null          # the moving floor under you
+var deck_t := -9.0
 
 
 func _physics_process(dt: float) -> void:
@@ -1254,8 +1280,15 @@ func _physics_process(dt: float) -> void:
 	var old := global_position
 	move_and_slide()
 	vel = velocity
+	for i in get_slide_collision_count():      # a back or a basket: from here on it takes you along, also while you hop about on it
+		var sc := get_slide_collision(i)
+		if sc.get_collider() is Node and sc.get_collider().has_meta("deck") and sc.get_normal().y > .4:
+			deck = sc.get_collider()
+			deck_t = t
+	if deck != null and (not is_instance_valid(deck) or fly or swim or rid or t - deck_t > 1.3):
+		deck = null
 	var np := global_position
-	np = G.world.push_out(np, .35 * size if not steed.on() else .8) if not has_state("mist") else np
+	np = G.world.push_out(np, .35 * size if not steed.on() else .8) if not has_state("mist") or G.world.mazes.at(np) != null else np
 	if vel.y > 0 and G.terrain.roofed(np) and G.terrain.open(np + Vector3(0, 1.75 * size, 0)) < .1:   # mind your head
 		vel.y = 0
 		np.y = old.y
@@ -1294,6 +1327,9 @@ func _physics_process(dt: float) -> void:
 	if np.y < G.terrain.caves.LOW - 2 or is_nan(np.x):
 		np = safe
 		vel = Vector3.ZERO
+	if more != null and more.h != null and more.h.state < 2:      # you are not going anywhere with that on your hands
+		np = more.pin(np)
+	np = G.world.mazes.hold(np, 1.75 * size)
 	var lv = G.world.lava_at(np)
 	if lv:   # hot feet: a yelp, a scorch and a big hop out
 		np.y = lv[3]
@@ -1318,9 +1354,8 @@ func _physics_process(dt: float) -> void:
 			for c in mg.foes(np, 3.0):
 				c.damage(60 * G.power(), "earth", (c.global_position - np).normalized() * 9 + Vector3(0, 8, 0))
 	hp = minf(G.max_hp(), hp + dt * ((1.2 if G.now - last_hurt > 6 else 0.0) + (7.0 if has_buff("nature") else 0.0)))
-	# mana trickles while you fight and pours back once you stop to breathe
 	if t > pay_t:
-		mana = minf(G.max_mana(), mana + dt * (4.5 + G.level * .3) * (3.4 if t - last_cast > 2.2 else 1.0) * (3.2 if has_buff("water") else 1.0))
+		mana = minf(G.max_mana(), mana + dt * mana_flow())
 	_sides(dt)
 	_aim()
 	if not ui and not G.main.photo:
@@ -1331,6 +1366,18 @@ func _physics_process(dt: float) -> void:
 	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
 		wn = nrm if (charging_run() or crawl) and not air and nrm.y < .86 else Vector3.UP
 	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly)
+
+
+## how much mana comes back in a second. It trickles as long as anybody is fighting: a big spell is a decision, and a potion worth brewing.
+## A breather helps a little. Only when it has been quiet for a while does it pour, and never in the arena
+func mana_flow() -> float:
+	var rest := t - last_cast
+	var n: float = 3.2 + G.level * .12
+	if rest > 9.0 and G.now - last_hurt > 9.0 and not (G.duel != null and G.duel.on and G.duel.phase != "wilds"):
+		n *= 4.2
+	elif rest > 4.0:
+		n *= 1.7
+	return n * (3.6 if has_buff("water") else 1.0)
 
 
 ## running about with something loud in your hand
@@ -1509,6 +1556,10 @@ func _aim() -> void:
 	G.main.hot = null
 	for c in G.creatures:
 		if not G.prey(c) or c.get("visible") == false or c.kind == "player" and c.hidden():
+			continue
+		if c.kind == "whale":
+			if h and h.collider == c.deck:
+				G.main.hot = c
 			continue
 		var k: float = (c.mid() - o).dot(dv)
 		if k > -.5 and k < best + 1.0:
@@ -2155,7 +2206,18 @@ func _idle(dt: float, k: float, kd: String, wary: bool) -> void:
 func _pose(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	LOOK.spread(sk, false)
 	_pose_all(dt, sp, swim, fly)
+	if more != null:
+		more.before(dt)
 	LOOK.spread(sk, true)
+	if more == null and has_state("arms") and not dead:
+		more = ARMS.new()
+		more.own = self
+		add_child(more)
+	if more != null:
+		more.step(dt)
+		if more.done:
+			more.queue_free()
+			more = null
 
 
 func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
@@ -2168,6 +2230,9 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		fc = strike_y
 	elif t < beat.get("till", -9.0) and beat.has("face") and not steed.on():
 		fc = beat.face
+	elif more != null and more.h != null:
+		var w: Vector3 = -more.h.way
+		fc = atan2(w.x, w.z) if Vector2(w.x, w.z).length() > .35 else mdl.rotation.y
 	elif cast_t > 0 and cast_k in ["ninja", "sparks", "carryR"] and sp > 1.5 and not steed.on():      # running with it: the way your feet go, not the way you look
 		var way := Quaternion(wn, Vector3.UP) * vel if wall_on and wn.y > -.95 else vel
 		if Vector2(way.x, way.z).length() > .6:

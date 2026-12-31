@@ -76,8 +76,9 @@ func _process(dt: float) -> void:
 	else:
 		for c in mag.crowd():
 			if G.prey(c) and not c.dead and not hits.has(c) and not (s.has("npc") and c.team != 0):
-				var q := Geometry3D.get_closest_point_to_segment(c.mid(), from, to)
-				if q.distance_to(c.mid()) < size * (2.2 if cut else 1.0) + c.rad + .1:
+				var cm: Vector3 = G.body(c, to)
+				var q := Geometry3D.get_closest_point_to_segment(cm, from, to)
+				if q.distance_to(cm) < size * (2.2 if cut else 1.0) + c.rad + .1:
 					hits.append(c)
 					global_position = q
 					if cut or pierce > 0:

@@ -226,6 +226,13 @@ func _balloon_hold(H: Dictionary, secs: float) -> void:
 		callv("_balloon_set", [H] + H.last)
 
 
+func _smack(p: Vector3) -> void:
+	_flash(Color(1, .7, .6), .4)
+	_shake(1.0, p)
+	G.fx.dome(p, 26, Color("ffb0a0"), .45)
+	Sfx.at("boom_l", p, 9, .9)
+
+
 func _balloon_gone(H: Dictionary) -> void:
 	for n in [H.q.n, H.m, H.n]:
 		n.queue_free()
@@ -298,6 +305,26 @@ func _skyfist(_f: Vector3, aim: Vector3) -> void:
 	t = 0.0
 	while t < 1.0 and is_instance_valid(own):
 		await frame()
+		var mt := _borne(H.n.global_position, d, Z, 1.2, [Color(1.6, 1.2, 1.2), Color("ff6a6a")], tick())
+		if mt > 0:
+			own.cast_k = "gearhit"
+			own.cast_t = .4
+			_hang()
+			if mt == 2:      # thrown back at you, the whole island of it
+				_smack(H.n.global_position)
+				var b0: Vector3 = H.n.global_position
+				var w := 0.0
+				while w < 1.0 and is_instance_valid(own):
+					await frame()
+					w += tick() / .5
+					var x := b0 + (Vector3(0, 26, 0) - d * 10.0) * minf(w, 1.0)
+					_balloon_set(H, x, d, lerpf(Z, 1.2, minf(w, 1.0)), 1.0 - minf(w, 1.0), _shoulder() + Vector3(0, 6, 0), x - d * 12.0)
+				_balloon_gone(H)
+				if is_instance_valid(sh):
+					sh.queue_free()
+				return
+			_balloon_set(H, held_at, d, Z, 1.0, _shoulder() + Vector3(0, 11, 0), held_at - d * 26.0)
+			continue
 		t += tick() / .38
 		var u := minf(1.0, t)
 		var p := a.lerp(g + Vector3(0, Z * .45, 0), u * u)

@@ -9,6 +9,10 @@ uniform float leafy = 0.0;
 uniform float emit = 0.0;
 uniform float rim = .35;
 uniform float rocky = 0.0;   // 1 boulder, 2 mesa rock
+uniform float till = 820.0;  // from here on flat.gdshader has it
+uniform float bake = 0.0;    // 1: holding still for its picture, 2: and which way everything faces (flats.gd)
+uniform float plain = 0.0;
+uniform float snowed = -1.0;
 #ifdef CUT
 uniform mat4 home;           // where it stood, so that its pattern does not swim
 uniform float ash = 0.;
@@ -18,6 +22,7 @@ varying vec4 cu;
 varying float rnd;
 varying vec3 wp;
 varying vec2 io2;
+varying float white;         // stands in the snow: some of it lies on top
 #ifdef TOWN
 varying flat vec3 on_;
 varying flat vec3 si;
@@ -39,14 +44,20 @@ void vertex() {
 #endif
 	rnd = h21(floor(io.xz * 1.7));
 	io2 = io.xz;
+	white = 0.;
+	if (abs(lod) < .5 && rocky < .5) {
+		vec3 gw = textureLod(cmap, cuv(io.xz), 0.).rgb;
+		white = smoothstep(.50, .66, min(gw.r, min(gw.g, gw.b)));
+	}
+	if (bake > .5) white = max(snowed, 0.);
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 #ifdef CUT
 	if (rocky > .5) wp = (home * vec4(VERTEX, 1.)).xyz;
 #endif
-	float d = distance(io.xz, cam_pos.xz);
+	float d = distance(io, cam_pos);      // as the crow flies: from high up everything below is far
 	if (lod < 0. && cu.x > 0.) VERTEX.xz *= mix(1., .35, cu.x);
 #ifndef TOWN
-	if (lod < 0. && cu.w > 1.5 && d > 820.) VERTEX = vec3(0.);      // rim.gdshader has it from here
+	if (lod < 0. && cu.w > 1.5 && d > till) VERTEX = vec3(0.);
 #endif
 	if ((lod > 0. && d > lod) || (lod < 0. && d < -lod)) VERTEX = vec3(0.);
 }
@@ -64,13 +75,13 @@ void fragment() {
 		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
 		bool moss = COLOR.g > COLOR.r * 1.12 && COLOR.g > COLOR.b * 1.12;
 		vec4 gr = texture(cmap, cuv(io2));
-		vec3 kc = texture(kmap, cuv(io2)).rgb;
+		vec3 kc = plain > .5 ? vec3(.5) : texture(kmap, cuv(io2)).rgb;
 		vec3 n0 = n;
 		vec2 s = stone(wp, n, .11, .55);
 		if (rocky > 1.5) c = mesa(wp.y, (texture(noise_tex, wp.xz * .013).r - .5) * 5., fwidth(wp.y));
 		else c = kc * mix(.92, 1.12, rnd);
 		c *= (.74 + s.x * .54) * (1. - s.y * .14);
-		if (rocky < 1.5 && (moss || n0.y > .80 + (s.x - .5) * .5) && gr.a > .25) { c = gr.rgb * (.8 + s.x * .3); n = n0; }
+		if (rocky < 1.5 && plain < .5 && (moss || n0.y > .80 + (s.x - .5) * .5) && gr.a > .25) { c = gr.rgb * (.8 + s.x * .3); n = n0; }
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.)).xyz);
 	}
 #ifdef TOWN
@@ -125,6 +136,14 @@ void fragment() {
 		} else if (kd >= 9) discard;
 	}
 #endif
+	if (white > .01 && emit < .01) {
+		vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
+		float lies = band(wn.y + (texture(noise_tex, wp.xz * .21 + wp.y * .07).r - .5) * .42, .66, .05) * white * (1. - cu.x);
+		c = mix(c, vec3(.72, .79, .92), lies);
+#ifdef TOWN
+		glow_ *= 1. - lies;
+#endif
+	}
 	if (cu.x > .001) {
 		float n = texture(noise_tex, op.xy * .55 + op.zz * .43 + rnd).r;
 		float n2 = texture(noise_tex, op.xz * .8 + op.y * .9 + rnd * 3.).r;
@@ -147,6 +166,14 @@ void fragment() {
 #endif
 	EMISSION += c * emit + vec3(2.0, .62, .09) * glow;
 	ROUGHNESS = 1.;
+	if (bake > .5) {
+		ALBEDO = vec3(0.);
+#ifdef TOWN
+		EMISSION = bake < 1.5 ? c : vec3(NORMAL.xy * .5 + .5, glow_);
+#else
+		EMISSION = bake < 1.5 ? c : vec3(NORMAL.xy * .5 + .5, min(emit, 1.));
+#endif
+	}
 #ifdef CUT
 	EMISSION += vec3(1.6, 1.9, 2.6) * hot * (1. - smoothstep(.02, .10, dot(clip.xyz, cwp) - clip.w));
 	if (!FRONT_FACING && !IN_SHADOW_PASS) {

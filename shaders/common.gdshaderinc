@@ -13,11 +13,15 @@ global uniform sampler2D lvlmap : filter_nearest, repeat_disable;
 global uniform vec4 win;      // the part of the world that is known metre by metre: from, to
 global uniform sampler2D rock_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform vec3 player_pos;
+global uniform sampler2D lane_tex : filter_linear, repeat_disable;     // trodden ways, in pictures of 32 m (lanes.gd)
+global uniform sampler2D lane_map : filter_nearest, repeat_disable;    // and which picture lies where
 global uniform vec3 cam_pos;
 global uniform float fx_time;
 global uniform vec4 mood;
 global uniform vec3 sun_vec;
 global uniform float night;
+global uniform vec4 weather;     // how overcast, how wet the ground is, how much a storm hides, lightning
+global uniform vec4 haze;        // the colour of the air, and how thick a storm makes it
 global uniform float wind_amt;
 
 // The pictures of what is close hold 2 km and wrap round, so a place always has the same spot in them. Those of the whole world do not
@@ -29,6 +33,12 @@ float land(vec2 p) { return here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLo
 float level(vec2 p) { float l = textureLod(lvlmap, cuv(p), 0.).r; return l < -900. ? 0. : l; }
 vec3 land_n(vec2 p, float e) {
 	return normalize(vec3(land(p - vec2(e, 0.)) - land(p + vec2(e, 0.)), 2. * e, land(p - vec2(0., e)) - land(p + vec2(0., e))));
+}
+float lane(vec2 p) {
+	vec2 q = p / 32. + 128.;
+	vec2 m = floor(texelFetch(lane_map, ivec2(q), 0).rg * 255. + .5);
+	if (m.x < .5) return 0.;
+	return textureLod(lane_tex, ((vec2(m.x - 1., m.y) * 132. + 2.) + fract(q) * 128.) / vec2(textureSize(lane_tex, 0)), 0.).r;
 }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float band(float v, float at, float soft) { return smoothstep(at - soft, at + soft, v); }

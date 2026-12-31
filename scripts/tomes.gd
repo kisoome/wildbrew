@@ -62,6 +62,7 @@ func _torrent(P: Dictionary) -> void:
 		var m: MeshInstance3D = G.fx.mi(tube, G.shader_mat("beam", {"veil": float(i), "hot": P.get("core", Color(1, 1, 1)), "mid": cols[1], "edge": cols[2]}))
 		m.extra_cull_margin = 200
 		ls.append(m)
+	var fan := _fan(tube, cols)
 	var core := _ball(_plain(cols[0]))
 	var halo := _glow(cols[1], 1.7, 1.9)
 	var head := _ball(_plain(cols[0]))
@@ -132,6 +133,7 @@ func _torrent(P: Dictionary) -> void:
 				m.queue_free()
 			was = []
 		var cs := (.14 + R * .12) * big * (1.0 if w0 > 0 else minf(1.0, t * 12)) * (1.0 + .06 * sin(t * 55)) * smoothstep(life, life - .2, t)
+		_fan_lay(fan, e, d, w, R)
 		core.global_position = o
 		core.scale = Vector3.ONE * maxf(cs, .01)
 		halo.global_position = o
@@ -160,6 +162,7 @@ func _torrent(P: Dictionary) -> void:
 		G.fx.light(o + d * .8, cols[1], 12, 7, .15)
 		G.fx.light(e, cols[1], 24 + R * 6, 8, .15)
 		G.fx.burst(e, el, 12, 16, .4, .5)
+		_fan_hit(fan, o, e, R, el, P.dot, d)
 		for q in foes(o + d * ln * .5, ln * .5 + 4):
 			if Geometry3D.get_closest_point_to_segment(q.mid(), o, e).distance_to(q.mid()) < R * 1.3 + q.rad:
 				mag.strike(q, S(el, P.dot), 1, d * 10 + Vector3(0, 2, 0), true)
@@ -182,7 +185,7 @@ func _torrent(P: Dictionary) -> void:
 			G.fx.puffs(e, 2.0 + R * 1.6, el, 4, .7)
 			for q in foes(e, 3 + R * 3):
 				mag.strike(q, S(el, P.dot * .8), 1, d * 9 + Vector3(0, 6, 0), true)
-	for q in ls + curls + [head, hh, core, halo] + (was[0] if was.size() > 0 else []):
+	for q in ls + fan + curls + [head, hh, core, halo] + (was[0] if was.size() > 0 else []):
 		q.queue_free()
 	flowing = false
 	if P.get("end", 0.0) > 0 and not own.dead and not beaten:

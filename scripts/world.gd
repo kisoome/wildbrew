@@ -2,6 +2,7 @@ extends Node3D
 ## Trees, rocks, growing ingredients, chests and everything that stands in the land.
 ## kind: [toughness, scale, trunk radius, detail distance, has a light far version]
 const TREE := {
+	"great_oak": [900, 1.0, 1.7, 170, 1], "great_gold": [900, 1.0, 1.7, 170, 1], "great_pine": [900, 1.0, 1.35, 170, 1], "great_snow": [900, 1.0, 1.35, 170, 1],
 	"tree_oak": [70, 1.0, .5, 85, 1], "tree_oak2": [80, 1.0, .55, 85, 1], "birch": [50, 1.0, .3, 85, 1], "birch_gold": [50, 1.0, .3, 85, 1], "maple": [70, 1.0, .5, 85, 1], "tree_tall": [110, 1.15, .6, 95, 1], "tree_blossom": [60, .95, .5, 85, 1], "tree_autumn": [70, 1.0, .5, 85, 1],
 	"tree_pine": [80, 1.15, .45, 85, 1], "tree_snow": [80, 1.15, .45, 85, 1], "tree_dead": [60, 1.0, .5, 85, 1], "tree_ash": [50, 1.0, .45, 85, 1], "palm": [50, 1.0, .4, 85, 1], "mushtree": [55, 1.1, .5, 85, 1], "willow": [80, 1.1, .6, 85, 1], "mangrove": [70, 1.0, .8, 85, 1],
 	"kapok": [200, 1.1, 1.0, 120, 1], "fernpalm": [40, 1.0, .3, 85, 1], "acacia": [60, 1.15, .45, 85, 1], "cactus": [50, .85, .45, 85, 1], "cactus_b": [40, .9, .7, 110, 0],
@@ -19,6 +20,7 @@ const TREE := {
 	"fence": [15, 1.0, .0, 110, 0], "tomb": [40, 1.0, .4, 110, 0], "lantern": [30, 1.0, .12, 130, 0], "tent": [30, 1.1, .0, 170, 0], "campfire": [40, 1.0, .5, 90, 0], "barrel": [16, 1.0, .4, 100, 0], "crate": [16, 1.0, .5, 100, 0], "sign": [18, 1.0, .1, 110, 0],
 	"statue": [200, 1.2, .8, 220, 0], "pillar": [180, 1.1, .6, 240, 0], "pillar_b": [140, 1.1, .6, 200, 0], "menhir": [220, 1.4, .8, 240, 0], "obelisk": [240, 1.4, .8, 300, 0], "totem": [70, 1.1, .4, 180, 0], "boat": [40, 1.2, .0, 170, 0], "haybale": [24, 1.0, .7, 120, 0], "well": [120, 1.0, .95, 160, 0],
 	"boss_egg": [60, 1.0, .5, 170, 0],
+	"woodpile": [40, 1.0, .75, 100, 0], "snowman": [20, 1.0, .4, 110, 0], "washline": [18, 1.0, .0, 100, 0], "fishrack": [22, 1.0, .5, 100, 0],
 }
 ## how each ingredient grows: [how many together, size, where it sits]
 const GROW := {
@@ -62,13 +64,20 @@ var wgrid := {}
 var shown := {}
 var wild_t := 0.0
 var chests := []
+var gems                 # stones with mana crystals in them
+var kettles              # and what you brew in
 var shrines := []
 var wells := []              # warm water that does you good
 var deep := {}               # the ways down
 var camps := []
 var hearts := []
 var pools := []
+var yards := []            # where balloons stand: [place, turn]
 var pens := []             # where a village keeps its animals
+var homes := []            # in front of every door: [place, turn]
+var crops := []            # fields: [middle, turn, wide, deep]
+var piers := []            # [from, which way, how far]
+var gates := []            # [middle, turn towards the town]
 var city := Vector3.INF    # the middle of the capital
 var spots := {}          # named places for people, quests and camps
 var B                    # buildings
@@ -88,13 +97,18 @@ var beacon: Node3D         # the lighthouse lamp
 var door := {}             # the Last Door
 var seals := []            # where the four seals light up
 var fall_t := 0.0
-var falls := []            # the foot of every waterfall
+var falls := []            # every waterfall: its foot, the way it goes, what is seen and heard of it
+var fall_i := 0
 var first_n := 0           # everything below this number was here from the start
 var late := {}           # number -> things planted while playing
 var debris: Array:
 	get: return B.debris
 var builds: Array:
 	get: return B.list
+
+
+var flats = null         # photographs of all of it, for far away (flats.gd)
+var mazes = null         # what keeps labyrinths honest (mazes.gd)
 
 
 func setup() -> void:
@@ -128,11 +142,17 @@ func setup() -> void:
 			by[a[i * 4]].append([a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]])
 		runs[q] = by
 		spot_at[q] = T._gz(q + "_at").to_int32_array()
+	flats = load("res://scripts/flats.gd").new()
+	add_child(flats)
+	flats.setup()
 	_horizon()
 	for q in JSON.parse_string(FileAccess.get_file_as_string("res://data/wood.json")).arches:
 		var k: String = kinds[int(q[0])]
 		add_prop(k, Vector3(q[1], q[2], q[3]), q[4] * TREE[k][1], q[5])
 	load("res://scripts/sites.gd").new().build(self)
+	mazes = load("res://scripts/mazes.gd").new()
+	add_child(mazes)
+	mazes.setup()
 	_flush()
 	first_n = raw_n + props.size()
 	for i in B.list.size():
@@ -150,12 +170,13 @@ func _static(m: String, p: Vector3, ry: float, s: float) -> Node3D:
 
 
 ## something you cannot walk through and cannot break
-func solid(p: Vector3, r: float, h := 2.0) -> void:
+func solid(p: Vector3, r: float, h := 2.0) -> Dictionary:
 	var e := {"k": "solid", "p": p, "s": h / 3.0, "ry": 0.0, "hp": 1e9, "on": true, "r": r, "solid": true, "i": grid.size(), "key": "solid"}
 	var c := _cell(p)
 	if not grid.has(c):
 		grid[c] = []
 	grid[c].append(e)
+	return e
 
 
 # ------------------------------------------------------------ props (multimesh forests)
@@ -212,11 +233,13 @@ func upd(e: Dictionary) -> void:
 		marked[e.id] = e
 	if e.id < raw_n:
 		for q in _drawn(e):
-			q[0].set_instance_transform(q[1], x if not q[2] else x.scaled_local(q[2]))
+			q[0].set_instance_transform(q[1], x)
 		return
 	mms[e.key].node.multimesh.set_instance_transform(e.i, x)
 	if e.fi >= 0:
 		fmms[e.fk].node.multimesh.set_instance_transform(e.fi, x)
+	if e.has("pic"):
+		flats.thing(e)
 
 
 ## charred bark and glowing embers
@@ -226,12 +249,13 @@ func cust(e: Dictionary) -> void:
 		marked[e.id] = e
 	if e.id < raw_n:
 		for q in _drawn(e):
-			if not q[2]:
-				q[0].set_instance_custom_data(q[1], Color(c.r, c.g, 0, 2))
+			q[0].set_instance_custom_data(q[1], Color(c.r, c.g, flats.ids.get(e.k, 0) if q[2] else 0, 2))
 		return
 	mms[e.key].node.multimesh.set_instance_custom_data(e.i, c)
 	if e.fi >= 0:
-		fmms[e.fk].node.multimesh.set_instance_custom_data(e.fi, c)
+		fmms[e.fk].node.multimesh.set_instance_custom_data(e.fi, Color(c.r, c.g, 0, 2))
+	if e.has("pic"):
+		flats.thing(e)
 
 
 func _build_mm(key: Vector3i, far: bool) -> void:
@@ -241,7 +265,7 @@ func _build_mm(key: Vector3i, far: bool) -> void:
 	if g.node == null:
 		g.node = MultiMeshInstance3D.new()
 		if not far:
-			g.node.visibility_range_end = near_d + 50.0
+			g.node.set_meta("near", near_d)
 		else:
 			g.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k in ["reeds", "bush_dry"]:
@@ -256,11 +280,13 @@ func _build_mm(key: Vector3i, far: bool) -> void:
 	for i in g.list.size():
 		var e: Dictionary = g.list[i]
 		mm.set_instance_transform(i, _xf(e))
-		mm.set_instance_custom_data(i, Color(e.get("ch", 0.0), e.get("em", 0.0), 0, 0))
+		mm.set_instance_custom_data(i, Color(e.get("ch", 0.0), e.get("em", 0.0), 0, 2 if far else 0))
 		box = box.expand(e.p)
 	g.node.multimesh = mm
 	var h: float = G.prop_aabb(k).get_longest_axis_size() * 1.7
 	g.node.custom_aabb = box.grow(h)
+	if g.node.has_meta("near"):      # measured from the middle of the lot, and the last of them stands at its edge
+		g.node.visibility_range_end = near_d + box.size.length() * .5 + 4.0
 
 
 func _flush() -> void:
@@ -320,6 +346,15 @@ func _drop_cell(c: int) -> bool:
 	return true
 
 
+## where in a block those of one kind begin
+func mid_at(b: int, ki: int) -> int:
+	var l: Array = runs.mid[b]
+	for q in l:
+		if q[0] == ki:
+			return q[1] - l[0][1]
+	return 0
+
+
 ## every picture of this one there is at the moment: [multimesh, number, is it a mere shape?]
 func _drawn(e: Dictionary) -> Array:
 	var out := []
@@ -331,14 +366,13 @@ func _drawn(e: Dictionary) -> Array:
 	var b := (c >> 9) * 32 + ((c & 127) >> 2)
 	if mid.has(b) and mid[b].has(e.key.x):
 		out.append([mid[b][e.key.x].multimesh, spot_at.mid[e.id], false])
+	if mid.has(b) and mid[b].has(-1):
+		out.append([mid[b][-1].multimesh, spot_at.mid[e.id] + mid_at(b, e.key.x), true])
 	b = (c >> 10) * 16 + ((c & 127) >> 3)
 	if rim.has(b):
 		for q in rim[b]:
-			var i: int = q[1] + spot_at.rim[e.id]
-			if SHAPE.get(e.k, 0) == q[3]:
-				var o := i * 16
-				var a: PackedFloat32Array = bufs.rim
-				out.append([q[0].multimesh, spot_at.rim[e.id], Vector3(Vector2(a[o], a[o + 2]).length(), a[o + 5], Vector2(a[o], a[o + 2]).length()) / maxf(e.s, .001)])
+			if spot_at.rim[e.id] >= 0:
+				out.append([q[0].multimesh, spot_at.rim[e.id], true])
 	return out
 
 
@@ -375,8 +409,9 @@ func _show_cell(c: int) -> void:
 			b += 1
 		var k: String = kinds[ki]
 		var nd: float = TREE[k][3]
-		var n := _mmi(G.prop_mesh(k, nd), bufs.near.slice(a * 16, b * 16), k not in ["reeds", "bush_dry"], _box(0, c & 127, c >> 7, G.prop_aabb(k).get_longest_axis_size() * 1.7))
-		n.visibility_range_end = nd + 50.0
+		var box := _box(0, c & 127, c >> 7, 0.0)
+		var n := _mmi(G.prop_mesh(k, nd), bufs.near.slice(a * 16, b * 16), k not in ["reeds", "bush_dry"], box.grow(G.prop_aabb(k).get_longest_axis_size() * 1.7))
+		n.visibility_range_end = nd + box.size.length() * .5 + 4.0      # from high up as well
 		d[ki] = [n, a]
 		a = b
 	vis[c] = d
@@ -395,7 +430,12 @@ func _show_mid(b: int) -> void:
 	var d := {}
 	for q in runs.mid.get(b, []):
 		var k: String = kinds[q[0]]
+		if TREE[k][4] != 1 or flats.ready_:      # there is a picture of it, and that has leaves
+			continue
 		d[q[0]] = _mmi(G.prop_mesh("far_" + k, -TREE[k][3]), bufs.mid.slice(q[1] * 16, (q[1] + q[2]) * 16), false, _box(2, b & 31, b >> 5, 14.0))
+	var l: Array = runs.mid.get(b, [])
+	if flats.ready_ and not l.is_empty():
+		d[-1] = _mmi(flats.quad, bufs.mid.slice(l[0][1] * 16, (l[-1][1] + l[-1][2]) * 16), false, _box(2, b & 31, b >> 5, 14.0))
 	mid[b] = d
 	for z in 4:
 		for x in 4:
@@ -404,32 +444,32 @@ func _show_mid(b: int) -> void:
 				_as_is(full[c])
 
 
-const SHAPE := {"tree_pine": 1, "tree_snow": 1, "palm": 2, "acacia": 2, "fernpalm": 2, "mushtree": 2, "cactus": 3, "crag_0": 3, "crag_1": 3, "crag_2": 3, "redrock_0": 3, "redrock_1": 3}      # as in tools/wood.py
-## a wood on the horizon: a handful of triangles a tree
+## a wood on the horizon: a picture of each tree
 func _horizon() -> void:
-	var m: ShaderMaterial = G.shader_mat("rim")
-	var shapes := []
-	for s in 4:
-		var rows: Array = [[[0.0, .10, 3], [.22, .55, 6], [.60, 1.0, 6], [1.0, .12, 6]], [[0.0, .85, 6], [.10, 1.0, 6], [1.0, .02, 6]], [[0.0, .07, 3], [.66, .10, 6], [.72, 1.0, 6], [1.0, .25, 6]], [[-.1, 1.0, 5], [.55, .85, 5], [1.0, .30, 5]]][s]
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in rows.size() - 1:
-			for j in 6:
-				var q := []
-				for v in [[i, j], [i, j + 1], [i + 1, j], [i + 1, j + 1]]:
-					var a: float = v[1] * TAU / 6 + (.4 * v[0] if s != 1 else 0.0)
-					q.append(Vector3(cos(a) * rows[v[0]][1], rows[v[0]][0], sin(a) * rows[v[0]][1]))
-				for v in [q[0], q[1], q[2], q[1], q[3], q[2]]:
-					st.set_normal(Vector3(v.x, .15 + (v.y - .45) * .9, v.z).normalized())
-					st.add_vertex(v)
-		st.index()
-		var am := st.commit()
-		am.surface_set_material(0, m)
-		shapes.append(am)
 	for b in runs.rim:
 		rim[b] = []
 		for q in runs.rim[b]:
-			rim[b].append([_mmi(shapes[q[0]], bufs.rim.slice(q[1] * 16, (q[1] + q[2]) * 16), false, _box(3, b & 15, b >> 4, 14.0)), q[1], q[2], q[0]])
+			rim[b].append([_mmi(flats.quad_far, bufs.rim.slice(q[1] * 16, (q[1] + q[2]) * 16), false, _box(3, b & 15, b >> 4, 14.0)), q[1], q[2], q[0]])
+
+
+## the pictures are ready: every one is told which it is
+func flat_now() -> void:
+	for w in ["mid", "rim"]:
+		var a: PackedFloat32Array = bufs[w]
+		for i in range(14, a.size(), 16):
+			a[i] = flats.ids.get(kinds[int(a[i])], 0)
+		bufs[w] = a
+	for b in rim:
+		for q in rim[b]:
+			q[0].multimesh.buffer = bufs.rim.slice(q[1] * 16, (q[1] + q[2]) * 16)
+	for b in mid:
+		for k in mid[b]:
+			mid[b][k].queue_free()
+	mid.clear()
+	for id in marked:      # whatever has happened to them in the meantime
+		upd(marked[id])
+		cust(marked[id])
+	from_ = Vector3(1e9, 0, 0)
 
 
 ## what is drawn keeps up with whoever is looking
@@ -602,6 +642,8 @@ func catch_up(off: PackedInt32Array, burnt: Array, planted: Array) -> void:
 
 func hurt(p: Vector3, r: float, dmg: float, el: String, push := Vector3.ZERO) -> void:
 	G.net.op(1, "hurt_", [p, r, dmg, el, push])
+	if dmg > 25.0 and r > 3.0 and el != "ice" and G.main.sky != null and G.main.sky.wx != null and G.main.sky.wx.slides != null:
+		G.main.sky.wx.slides.bang(p, r)
 
 
 ## a blade: `cut` is the plane it moves in. big ones go through houses too
@@ -675,6 +717,10 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 	elif el in ["water", "ice"]:
 		fire.douse(p, r + 1.0)
 	halves.hurt(p, r, dmg, push)
+	if el == "fire":
+		kettles.hurt(p, r)
+	if not told:
+		gems.hurt(p, r, dmg)
 	var l := near(p, r).filter(func(e): return e.k not in WIDE)
 	for e in wide:
 		if e.on and e.p.distance_to(p) < r + 12.0 * e.s:
@@ -713,6 +759,10 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 					fire.ignite_build(b, p, r)
 	else:
 		B.hit(p, r, dmg, push, el)
+
+
+func gem_(id: int) -> void:
+	gems.broke(id)
 
 
 func hit_builds(p: Vector3, r: float, dmg: float, push: Vector3) -> void:
@@ -1310,6 +1360,8 @@ func open_chest(c: Dictionary) -> void:
 	for id in by:
 		drop(id, c.p + Vector3(0, 1, 0))
 	drop_gold(12 * c.tier + randi() % 14, c.p + Vector3(0, 1, 0))
+	if not G.sandbox and randf() < [0.0, .06, .20, .50][clampi(c.tier, 0, 3)]:      # what a legend is brewed with
+		drop("scroll", c.p + Vector3(0, 1, 0))
 	if randf() < .35 + .2 * c.tier:
 		G.give_hint()
 
@@ -1341,12 +1393,15 @@ func _items(dt: float) -> void:
 				var cm := CylinderMesh.new(); cm.top_radius = .16; cm.bottom_radius = .16; cm.height = .05; cm.radial_segments = 14; cm.rings = 0
 				it.n.mesh = cm
 				it.n.material_override = G.fx.gold_mat()
+			elif it.id in ["crystal", "scroll"]:
+				it.n = gems.call(it.id)
+				G.fx.glint(it.n, 3 if it.id == "crystal" else 4)
 			else:
 				it.n = G.model("i_" + it.id)
 				if D.ING[it.id][1] >= 1:
 					G.fx.glint(it.n, int(D.ING[it.id][1]))
 			add_child(it.n)
-			it.n.scale = Vector3.ONE * (1.0 if it.id == "gold" else 1.6)
+			it.n.scale = Vector3.ONE * (1.0 if it.id in ["gold", "scroll"] else .55 if it.id == "crystal" else 1.6)
 			it.n.rotation = Vector3(G.to(.3), randf() * TAU, G.to(.3))
 		it.t += dt
 		if it.v == Vector3.ZERO and not it.pull:   # still something under it?
@@ -1366,7 +1421,7 @@ func _items(dt: float) -> void:
 			if it.p.y < g and it.v.y < 0:
 				it.p.y = g
 				it.v = Vector3.ZERO if it.v.y > -4 else Vector3(it.v.x * .5, -it.v.y * .4, it.v.z * .5)
-		elif d < far and it.t > .7:
+		elif d < (14.0 if it.id in ["crystal", "scroll"] else far) and it.t > .7:
 			it.pull = true
 		if it.pull:
 			it.v = Vector3.ZERO
@@ -1379,13 +1434,23 @@ func _items(dt: float) -> void:
 					G.gold += it.amt
 					Sfx.ui("coin", -10, randf_range(.95, 1.15))
 					G.changed.emit()
+				elif it.id == "crystal":
+					G.crystals += 1
+					G.ui.toast("Mana crystal. You have %d" % G.crystals, Color("8af0ff"))
+					Sfx.ui("pickup", -5, 1.2)
+					G.changed.emit()
+				elif it.id == "scroll":
+					G.scrolls += 1
+					G.ui.toast("Legendary scroll! You have %d" % G.scrolls, Color("ffd23a"))
+					Sfx.ui("pickup_rare", -2)
+					G.changed.emit()
 				else:
 					var rar: int = D.ING[it.id][1]
 					Sfx.ui("pickup" if rar < 2 else "pickup_rare", -7, 1.0 + G.player.streak() * .05)
 					G.fx.burst(it.p, D.ING[it.id][3], 10 + rar * 8, 3.5, .2, .6, 1)
 					G.add_ing(it.id, 1)
 				continue
-		it.n.position = it.p + Vector3(0, .06 if it.id != "gold" else .10, 0)
+		it.n.position = it.p + Vector3(0, {"gold": .10, "crystal": .45, "scroll": .5}.get(it.id, .06), 0)
 
 
 func _process(dt: float) -> void:
@@ -1410,8 +1475,22 @@ func _process(dt: float) -> void:
 	if fall_t < 0:
 		fall_t = .16
 		for q in falls:
-			if q.distance_to(G.player.global_position) < 130:
-				G.fx.puffs(q + Vector3(G.to(4), .3, G.to(3)), 2.2, "water", 1, 1.6, Color(.86, .95, 1.0), 1.4, .05)
+			var far_: float = q.p.distance_to(G.player.global_position)
+			if far_ > 1400.0 and q.gone == q.to:
+				continue
+			fall_i += 1
+			if fall_i % 5 == 0:      # does it still have something to run over?
+				q.to = 0.0
+				for a in q.pts:
+					if G.terrain.dug_at(a) > 2.6:
+						q.to = 1.0
+			if q.gone != q.to:
+				q.gone = move_toward(q.gone, q.to, .16 / 1.6)
+				q.m.material_override.set_shader_parameter("gone", q.gone)
+				q.m.visible = q.gone < .99
+				q.au.volume_db = -7.0 + linear_to_db(maxf(.0001, 1.0 - q.gone))
+			if far_ < 130 and q.gone < .3:
+				G.fx.puffs(q.p + Vector3(G.to(4), .3, G.to(3)), 2.2, "water", 1, 1.6, Color(.86, .95, 1.0), 1.4, .05)
 
 
 ## the lava p is standing in, if any: [x, z, 1, surface height]. The way out is away from x, z

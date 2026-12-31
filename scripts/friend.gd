@@ -133,6 +133,7 @@ func replay(s0: Dictionary, _from: Vector3, a: Vector3, sd: int, el: String) -> 
 	lg.free = false
 	mg.cast(s, hand(), a)
 	if not lg.free:
+		lg.more_hands(s)
 		for i in clones.size():
 			if is_instance_valid(clones[i]):
 				lg.mimic(s, clones[i], i, a)

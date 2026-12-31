@@ -67,11 +67,29 @@ func build(w) -> void:
 		W.spots[n] = pad(n)
 	town = load("res://scripts/town.gd").new(self)
 	lands = load("res://scripts/lands.gd").new(self)
-	for q in [_home, _village, _castle, _wilds, _camps, _roads, _far_places, town.villages, town.capital, _dens, lands.build, _magic, _lava, _falls]:
+	for q in [_home, _village, _castle, _wilds, _camps, _roads, _far_places, town.villages, town.capital, _dens, lands.build, _magic, _lava, _falls, _lanes]:
 		var t := Time.get_ticks_msec()
 		q.call()
 		if (G.test or G.shot) and Time.get_ticks_msec() - t > 60:
 			print("built   ", q.get_method(), " ", Time.get_ticks_msec() - t, " ms")
+	W.gems = load("res://scripts/gems.gd").new()
+	W.add_child(W.gems)
+	W.gems.setup(W)
+	W.kettles = load("res://scripts/kettles.gd").new()
+	W.add_child(W.kettles)
+	W.kettles.setup(W)
+
+
+## people walk where people walk (lanes.gd), and leave things about
+func _lanes() -> void:
+	for q in [["village", 48.0, "green"], ["amberfield", 34.0, "green"], ["mossbeck", 32.0, "green"], ["frosthollow", 30.0, "cold"], ["oasis", 36.0, "dry"], ["saltmarrow", 34.0, "sea"], ["windwhistle", 30.0, "cold"], ["stilts", 26.0, "bog"], ["docks", 26.0, "sea"], ["bazaar", 28.0, "dry"]]:
+		town.lived(q[0], q[1], q[2])
+	var L = load("res://scripts/lanes.gd").new(self)
+	for q in [["village", 48.0, 6.0], ["amberfield", 34.0, 6.5], ["mossbeck", 32.0, 6.0], ["frosthollow", 30.0, 6.5], ["oasis", 36.0, 8.0], ["saltmarrow", 34.0, 5.5], ["windwhistle", 30.0, 7.5], ["stilts", 26.0, 4.0], ["igloos", 24.0, 5.0], ["tribe", 24.0, 6.0], ["bazaar", 28.0, 9.0], ["stable", 22.0, 5.0], ["docks", 26.0, 4.0],
+			["inn_west", 18.0, 3.0], ["inn_south", 18.0, 3.0], ["inn_north", 18.0, 3.0], ["inn_east", 18.0, 3.0], ["inn_dune", 18.0, 3.0]]:
+		if W.spots.has(q[0]):
+			L.town(q[0], q[1], q[2])
+	L.done()
 
 
 func _home() -> void:
@@ -499,7 +517,7 @@ func _far_places() -> void:
 	for i in 4:
 		var p = T.at(c + (g0 - c).normalized() * (i * 7.0 - 3))
 		W.add_prop("wind_gate", p - Vector3(0, .1, 0), 1.35 - i * .12, face(p, g0))
-	W.add_prop("balloon", ring(c, 120, 11) + Vector3(0, .6, 0), 1.5, .4)
+	W.yards.append([ring(c, 120, 11), .4])
 	P("tent", ring(c, 160, 12), 1.0, face(ring(c, 160, 12), c)); P("campfire", ring(c, 140, 7), 1.0)
 	light(ring(c, 140, 7) + Vector3(0, 1, 0), Color("ff9a4a"), 9)
 	# ---- smugglers
@@ -644,7 +662,8 @@ func _dens() -> void:
 
 
 ## a strip of falling water along these points
-func _ribbon(pts: Array, wide: float) -> void:
+## far: only for looking at from a long way off, up close there is real water
+func _ribbon(pts: Array, wide: float, far := false) -> void:
 	var cv := []
 	for i in pts.size() - 1:
 		var a: Vector3 = pts[maxi(0, i - 1)]
@@ -666,7 +685,7 @@ func _ribbon(pts: Array, wide: float) -> void:
 		var nn := sd.cross(tan_).normalized()
 		if nn.y < 0:
 			nn = -nn
-		var w := wide * (1.0 + .35 * i / cv.size())
+		var w := wide * (1.0 + .35 * i / cv.size()) * (1.0 if far else lerpf(.45, 1.0, smoothstep(0.0, 9.0, l)))
 		for x in 7:
 			var u := x / 6.0
 			st.set_uv(Vector2(u, l))
@@ -679,10 +698,9 @@ func _ribbon(pts: Array, wide: float) -> void:
 				st.add_index(v)
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	m.material_override = G.shader_mat("falls", {"len": l})
+	m.material_override = G.shader_mat("falls", {"len": l, "wide": wide, "far_": float(far)})
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	W.add_child(m)
-	W.falls.append(pts[-1])
 	var au := AudioStreamPlayer3D.new()
 	au.stream = Sfx.stream("falls")
 	au.unit_size = 9.0
@@ -692,6 +710,7 @@ func _ribbon(pts: Array, wide: float) -> void:
 	au.autoplay = true
 	W.add_child(au)
 	au.position = pts[-1]
+	W.falls.append({"p": pts[-1], "pts": pts, "m": m, "au": au, "gone": 0.0, "to": 0.0})
 
 
 func _falls() -> void:
@@ -700,17 +719,23 @@ func _falls() -> void:
 		var foot := Vector3(q[0], 0, q[1])
 		var pts := []
 		var y0: float = -1e9
-		for i in range(-3, 17):   # up from the pool until the land goes flat
+		var sd := u.cross(Vector3.UP) * 7.0
+		for i in range(-3, 24):   # up from the pool, over the edge and back along its bed to where that ends
 			var p := foot + u * (i * 2.0)
+			if i > 9 and minf(T.h(p.x + sd.x, p.z + sd.z), T.h(p.x - sd.x, p.z - sd.z)) - T.h(p.x, p.z) < 1.2:
+				break
 			var y: float = maxf(T.h(p.x, p.z), .1) + .7
 			y0 = maxf(y0, y)
 			pts.append(Vector3(p.x, y0, p.z))
-		while pts.size() > 5 and pts[-1].y - pts[-2].y < .5 and pts[-2].y - pts[-3].y < .5:
-			pts.pop_back()
+		var src: Vector3 = pts[-1]
 		while pts.size() > 5 and pts[1].y < 1.4:
 			pts.pop_front()
 		pts.reverse()
 		_ribbon(pts, 12.0)
+		for k in 5:      # it comes out from between these
+			var a := (k - 2) * .62
+			var p := src + (u * cos(a) + sd.normalized() * sin(a)) * (2.6 + absf(k - 2) * .5) - u * 1.4
+			P("rock_0" if k % 2 else "rock_1", Vector3(p.x, T.h(p.x, p.z) - .25, p.z), 1.5 - absf(k - 2) * .18, k * 71.0)
 
 
 func _beacon(p: Vector3) -> Node3D:

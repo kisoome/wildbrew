@@ -506,22 +506,11 @@ def place():
     d = D + 3
     breeze = lambda v, lo=220, hi=520: np.array([air(d, lo, hi, .75, .6) * drift(d, .35, .15, 1) * v + leaves(d, 700, 1.) * drift(d, .35, .0, .5) * .22 for _ in (0, 1)])
     save("amb_day", looped(breeze(.35) + birdsong(d, 26) * .55, D), .34, loop=True)
-    def crickets(v):
-        o = np.zeros((2, int(d * R)))
-        t = T(d)
-        for i in range(7):
-            f = rng.uniform(3600, 4700)
-            pulse = np.clip(np.sin(TAU * rng.uniform(17, 23) * t + rng.random() * 6), 0, 1) ** 2 * (np.sin(TAU * rng.uniform(.45, .9) * t + rng.random() * 6) > rng.uniform(-.2, .4))
-            pulse = filt(pulse.astype(float), None, 90)
-            x = np.sin(TAU * f * t) * pulse * rng.uniform(.2, 1) * v
-            pan = rng.random()
-            o += np.array([x * (1 - pan * .8), x * (.2 + pan * .8)])
-        return room(o, 1.4, .4, 6000, True)[:, :int(d * R)]
     owl = np.zeros((2, int(d * R)))
     for at, p in ((7, .2), (7.9, .2), (23, .8), (23.9, .8), (24.5, .8)):
         t = T(.55); x = np.sin(TAU * np.cumsum(390 * (1 + .06 * np.sin(np.pi * t / .55))) / R) * np.sin(np.pi * t / .55) ** 1.5
         add(owl[0], x, at, 1 - p); add(owl[1], x, at, p)
-    save("amb_night", looped(breeze(.22, 160, 320) + crickets(.28) + room(owl, 2.6, .6, 2500, True)[:, :int(d * R)] * .22, D), .26, loop=True)
+    save("amb_night", looped(breeze(.22, 160, 320) + room(owl, 2.6, .6, 2500, True)[:, :int(d * R)] * .22, D), .26, loop=True)
     def shore():
         out = []
         for c in (0, 1):
@@ -535,7 +524,7 @@ def place():
             out.append(x)
         return np.array(out)
     save("amb_shore", looped(shore() + birdsong(d, 7, 1500, 2100, .7) * .16, D), .34, loop=True)
-    save("amb_jungle", looped(breeze(.25) + birdsong(d, 34, 1300, 3600, .55) * .5 + crickets(.12) + np.array([bubbles(d, 160, 700, 2200) * .12 for _ in (0, 1)]), D), .34, loop=True)
+    save("amb_jungle", looped(breeze(.25) + birdsong(d, 34, 1300, 3600, .55) * .5 + np.array([bubbles(d, 160, 700, 2200) * .12 for _ in (0, 1)]), D), .34, loop=True)
 
 
 def beds():
@@ -1125,7 +1114,61 @@ def cellar():
     vary("kettle", 1, kettle, .5, fade=.3)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar"]:
+def weather():
+    D = 26.
+    d = D + 3
+    def rain():
+        out = []
+        for c in (0, 1):
+            x = noise(d, 900, 9000, 2) * (.55 + .25 * drift(d, .4)) * .30 + noise(d, 250, 900, 2) * .16
+            for n, lo, hi, v in ((2600, 1800, 7000, .30), (420, 700, 2400, .55)):
+                y = Z(d)
+                for i in range(n):
+                    k = rng.uniform(.004, .014)
+                    add(y, unit(noise(k, lo * rng.uniform(.7, 1.4), hi)) * np.exp(-T(k) * 260), rng.random() * (d - .05), rng.lognormal(-1.2, .7))
+                x += y * v
+            x += bubbles(d, 260, 500, 2100, lambda: rng.random()) * .22
+            out.append(x)
+        return room(np.array(out), .9, .15, 7000, True)[:, :int(d * R)]
+    save("amb_rain", looped(rain(), D), .42, loop=True)
+    def gale():
+        out = []
+        for c in (0, 1):
+            x = air(d, 260, 420, .55, .55)[:int(d * R)] * drift(d, .55, .12, 1.) ** 1.5
+            x = x + noise(d, 45, 230, 3) * drift(d, .4, .25, 1.) * 1.1
+            x += air(d, 620, 760, .22, .4)[:int(d * R)] * drift(d, .8, 0., 1.) ** 3 * .5
+            out.append(x)
+        return np.array(out)
+    save("amb_gale", looped(gale(), D), .46, loop=True)
+    def sandy():
+        return np.array([noise(d, 1600, 7500, 2) * drift(d, .9, .12, 1.) ** 1.6 * .5 + crackle(d, 1500, 2600, 8000) * .35 + noise(d, 120, 420, 2) * drift(d, .5, .2, 1.) * .55 for _ in (0, 1)])
+    save("amb_sand", looped(sandy(), D), .40, loop=True)
+    def thunder():
+        k = rng.uniform(5.0, 7.0); t = T(k)
+        x = noise(k, 28, 110, 3) * np.exp(-t * .75) * 1.6
+        for i in range(rng.integers(5, 9)):     # it comes from many places along the bolt, one after the other
+            at, v = rng.random() ** 1.6 * 2.6, rng.uniform(.3, 1)
+            q = T(1.6)
+            add(x, noise(1.6, 40, 420 * rng.uniform(.6, 1.8), 2) * np.minimum(1, q / .015) * np.exp(-q * rng.uniform(2.4, 5)) * 1.8, at, v)
+        add(x, noise(.5, 500, 5200, 2) * np.exp(-T(.5) * 13) * rng.uniform(.4, 1.1), .0)
+        return room(np.tanh(x * 1.1) * np.minimum(1, t / .008), 3.2, .34, 1800)
+    vary("thunder", 4, thunder, .85, fade=.8)
+    def cricket(f, pul, rest):
+        L = 9.; n = int(L * R); t = np.arange(n) / R
+        o = np.zeros(n); at = .2
+        while at < L - 1.6:
+            for i in range(rng.integers(3, 6)):      # a phrase of short trills
+                q = T(.022 * pul)
+                tr = np.clip(np.sin(TAU * 1 / .022 * q - 1.2), 0, 1) ** 1.5 * np.sin(np.pi * q / q[-1]) ** .5
+                add(o, (np.sin(TAU * f * (1 + .006 * np.sin(TAU * 3 * q)) * q) + .18 * np.sin(TAU * 2 * f * q)) * tr, at, rng.uniform(.75, 1))
+                at += .022 * pul + rng.uniform(.10, .16)
+            at += rng.uniform(*rest)
+        return room(o, .7, .16, 6500)[:n]
+    for i, q in enumerate(((3950, 5, (.5, 1.3)), (4350, 8, (.9, 2.0)), (3550, 3, (.3, .9)))):
+        save("cricket" + ("@%d" % i if i else ""), cricket(*q), .5, loop=True)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar", "weather"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

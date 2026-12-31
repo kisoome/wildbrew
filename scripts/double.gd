@@ -16,6 +16,7 @@ var help_go := false
 var help_r := .4         # how big the ball is by now
 var flies := false       # it can, and it is the kind that does
 var golden := false
+var winged := false      # it knows how to fly, whether it likes to or not
 var cloud := false
 var up_ := false
 var cast_cd := 3.0
@@ -26,6 +27,7 @@ var gaze_t := 0.0
 var coming := false      # on its way to you
 var H                    # all of us
 var guise                # how we look
+var wear                 # and on an ordinary day
 var slot := 0
 var whole := false       # it has a real body just now
 var seen := true
@@ -100,7 +102,8 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), _lvl := 1) -> vo
 
 ## some of those who can fly would rather not. Told by the phase, so every computer thinks the same of it
 func _decide() -> void:
-	flies = flies and fposmod(phase * 7.31, 1.0) < .62
+	winged = winged or flies
+	flies = winged and fposmod(phase * 7.31, 1.0) < .62
 
 
 func _who():
@@ -163,7 +166,7 @@ func drive_(dt: float) -> void:
 	var L: Dictionary = H.head(own_)
 	var P = L.P
 	body.ns = L.get("size", 1.0)
-	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
+	var gnd: float = floor_(global_position)
 	up_ = global_position.y > gnd + 1.1
 	var hi: bool = flies and up_ and P != null and L.can
 	if hi:
@@ -246,7 +249,9 @@ func tick(now: float) -> void:
 			steep += hv.length() * dt * 1.2
 		if G.terrain.slabs.live.size() > 0:
 			np += G.terrain.slabs.drift(np) * Vector3(1, 0, 1) * dt
-		var g: float = G.terrain.walk(np.x, np.z, np.y)
+		var g: float = floor_(np)
+		if deck_v != Vector3.ZERO:
+			np += deck_v * dt
 		var wat: float = G.terrain.pond(np.x, np.z, np.y)
 		if g < wat - .4:
 			g = wat - .4
@@ -418,7 +423,7 @@ func _ai(dt: float, mv: float, fly: float, poly_: bool) -> void:
 	gap.y = 0
 	var l := gap.length()
 	if l > 260.0:
-		global_position = G.terrain.at(L.at + off)
+		global_position = G.terrain.surf(L.at + off)
 		return
 	var room := off.length()
 	var to := gap + off      # its own place
@@ -635,7 +640,7 @@ func _assist(dt: float) -> void:
 	else:
 		at = o - (s * (.92 + 1.75 * help_r) if help_i == 0 else s * (.45 + .85 * help_r) + f * (.42 + .92 * help_r)) * S      # one beyond it with the left arm on it, one behind it with both
 		body.cast_k = "carryL" if help_i == 0 else "shareB"
-	at.y = maxf(at.y, G.terrain.walk(at.x, at.z, at.y))
+	at.y = maxf(at.y, G.terrain.foot(at))
 	body.cast_n = .56
 	body.cast_t = .3
 	# wherever they go, it goes: what is caught up on is only the way from here to its place beside them
@@ -669,7 +674,7 @@ func _flung(dt: float) -> void:
 	fling_t += dt
 	fling.y -= 12.0 * dt
 	global_position += fling * dt
-	var g: float = G.terrain.walk(global_position.x, global_position.z, global_position.y + 1.0)
+	var g: float = G.terrain.foot(global_position + Vector3(0, 1, 0))
 	global_position.y = maxf(global_position.y, g)
 	vel = fling
 	air = true

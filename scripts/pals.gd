@@ -350,7 +350,7 @@ func _slither(dt: float, sp: float, v: Vector3) -> void:
 	if strike != 0.0:
 		var d := act_at - top
 		top += d.normalized() * minf(d.length() - .6 * sz, 5.0 * sz) * strike if strike > 0 else d.normalized() * strike * 2.4 * sz
-	var gy := func(q: Vector3) -> float: return G.terrain.walk(q.x, q.z, q.y + 1.0)
+	var gy := func(q: Vector3) -> float: return G.terrain.foot(q + Vector3(0, 1, 0), 6.0)
 	for i in range(NECK, SERPENT.N):      # on the ground
 		var fi := (i - NECK) * 1.55 + 1.0
 		var j := int(fi)
@@ -517,7 +517,7 @@ func _little(dt: float) -> void:
 		var n: Node3D = q[0]
 		var a: float = q[1] + t * .25
 		var p: Vector3 = own.global_position + Vector3(cos(a), 0, sin(a)) * q[2] * pow(r, .6)
-		p.y = G.terrain.walk(p.x, p.z, p.y + 1.0)
+		p.y = G.terrain.foot(p + Vector3(0, 1, 0), 6.0)
 		var d := p - n.global_position
 		if Vector2(d.x, d.z).length() > .002:
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z), minf(1, dt * 7))

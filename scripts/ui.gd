@@ -44,7 +44,7 @@ var ban_tw: Tween
 var loots := {}
 var stock := []
 var stock_day := -1
-var sb := {"el": "fire", "el2": "", "form": "bolt", "tw": "homing", "tw2": "", "pot": false, "n": 0, "tab": "Legendary", "by": "name", "at": 0, "find": ""}
+var sb := {"el": "fire", "el2": "", "form": "bolt", "tw": "homing", "tw2": "", "pot": false, "n": 0, "tab": "Legendary", "by": "saga", "at": 0, "find": ""}
 var pots_shown := []
 const BG := Color(.115, .07, .20, .965)
 const LINE := Color("e8b84a")
@@ -253,6 +253,7 @@ func _hud() -> void:
 	hud.add_child(place(bossb, .5, 0, Vector2(0, 20), Control.GROW_DIRECTION_BOTH))
 	var hk := ol(lab("C cauldron   Tab book   Q potion   E use   X sandbox" if G.sandbox else "C cauldron   Tab book   Q potion   E use", 14, Color(1, 1, 1, .55)), 5)
 	hk.name = "keys"
+	hk.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(place(hk, 1, 1, Vector2(-22, -16), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN))
 
 
@@ -354,20 +355,22 @@ func _process(dt: float) -> void:
 	if G.player == null or not hud.visible:
 		return
 	var p = G.player
+	if open == "cauldron" and hot != _hot() and not (get_viewport().gui_get_focus_owner() is LineEdit):      # walked up to one, or away from it, or it went out
+		show_panel("cauldron")
 	hpb.value = lerpf(hpb.value, p.hp / G.max_hp(), minf(1, dt * 12))
 	mpb.value = lerpf(mpb.value, p.mana / G.max_mana(), minf(1, dt * 14))
 	rpb.visible = p.steed.on()
 	rpb.value = lerpf(rpb.value, p.steed.share(), minf(1, dt * 12)) if rpb.visible else 1.0
 	xpb.value = lerpf(xpb.value, float(G.xp) / G.need_xp(), minf(1, dt * 6))
 	lvl.text = str(G.level)
-	gold_l.text = (("Sandbox: " + ("everything free" if G.rules.mana else "real mana") + (", you can be hurt" if G.rules.hurt else "")) if G.sandbox else "%d gold" % G.gold) + ("   +%d talent" % G.points if G.points > 0 else "")
+	gold_l.text = (("Sandbox: " + ("everything free" if G.rules.mana else "real mana") + (", you can be hurt" if G.rules.hurt else "")) if G.sandbox else "%d gold" % G.gold if G.duel.on else "%d gold    %d crystal%s    %d scroll%s    %d cauldron%s" % [G.gold, G.crystals, "" if G.crystals == 1 else "s", G.scrolls, "" if G.scrolls == 1 else "s", G.kettles, "" if G.kettles == 1 else "s"]) + ("   +%d talent" % G.points if G.points > 0 else "")
 	var bs := []
 	for e in p.buffs:
 		if p.has_buff(e):
 			bs.append("%s %ds" % [D.BUFF[e][0], int(p.buffs[e] - G.now)])
-	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix", "wolf", "golden"]:
+	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix", "wolf", "golden", "arms"]:
 		if p.has_state(e):
-			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward", "wolf": "The wolf is out", "golden": "Golden"}[e], int(p.states[e] - G.now)])
+			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward", "wolf": "The wolf is out", "golden": "Golden", "arms": "Four arms"}[e], int(p.states[e] - G.now)])
 	shb.text = "\n".join(PackedStringArray(bs))
 	for i in 8:
 		var ic = bar_i[i]
@@ -566,7 +569,29 @@ func ing_btn(id: String, n: int, cb: Callable, px := 74.0) -> Button:
 
 
 # ------------------------------------------------------------ cauldron
+var hot := 2      # is there one within reach, and is it burning
+
+
+func _hot() -> int:
+	return 2 if G.sandbox else G.world.kettles.near(G.player.global_position, 5.0)
+
+
+## nothing to brew in here: you can look, but that is all
+func _no_pot(v: VBoxContainer) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var l := lab("The fire under this one is out. Throw some fire at it" if hot == 1 else "You need a cauldron to brew in", 17, Color("ffb0a0"))
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	if G.kettles > 0 and not (G.duel.on and G.duel.phase != "wilds"):
+		h.add_child(btn("Set one down here (K)   you have %d" % G.kettles, func():
+			if G.world.kettles.set_down():
+				show_panel("cauldron"), 16))
+	v.add_child(h)
+
+
 func _cauldron() -> void:
+	hot = _hot()
 	var v := frame("The Cauldron", Vector2(1120, 640))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
@@ -608,8 +633,8 @@ func _cauldron() -> void:
 		b.button_pressed = pot_mode == m
 		b.custom_minimum_size.x = 120
 		mh.add_child(b)
-	if G.duel.on:
-		mh.add_child(lab("   ingredients only" if pot_mode else "   one mana shard, or scrolls for a legendary. You have %d, and %d scroll%s" % [G.duel.shards, G.duel.scrolls, "" if G.duel.scrolls == 1 else "s"], 15, Color("8af0ff")))
+	if not G.sandbox:
+		mh.add_child(lab("   drink it. Takes ingredients only" if pot_mode else "   one mana crystal, or scrolls for a legendary. You have %d, and %d scroll%s" % [G.duel.shards, G.duel.scrolls, "" if G.duel.scrolls == 1 else "s"], 15, Color("8af0ff")))
 	else:
 		mh.add_child(lab("   drink it" if pot_mode else "   learn it forever", 15, Color("b8a8d8")))
 	rv.add_child(mh)
@@ -651,7 +676,7 @@ func _cauldron() -> void:
 	var bb := btn("  Brew!  ", brew, 26)
 	bb.add_theme_font_override("font", f_title)
 	var lack: String = G.duel.short_of(rec, pot_mode) if rec.size() >= 3 else ""
-	bb.disabled = rec.size() < 3 or lack != ""
+	bb.disabled = rec.size() < 3 or lack != "" or hot < 2
 	bb.add_theme_stylebox_override("normal", box(Color("d07a1e"), Color("ffe07a"), 3, 16, 10))
 	bh.add_child(bb)
 	bh.add_child(btn("Surprise me", func():
@@ -675,6 +700,8 @@ func _cauldron() -> void:
 			rec = last_rec.duplicate()
 			show_panel("cauldron")))
 	rv.add_child(bh)
+	if hot < 2:
+		_no_pot(rv)
 	if rec.size() >= 3:
 		var pv := D.brew(rec, pot_mode)
 		if lack != "":
@@ -700,12 +727,12 @@ func _cauldron() -> void:
 		var c := 0
 		for id in G.hints:
 			if not G.found.has("L" + id) and c < 5:
-				var l := lab("\"%s\"" % D.LEG[id][6], 15, Color("e8d8ff"))
+				var l := lab("\"%s\"   (%s)" % [D.LEG[id][6], G.duel.scrolls_(D.price(id))], 15, Color("e8d8ff"))
 				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				cv.add_child(l)
 				c += 1
 		if c == 0:
-			var l := lab("Three things in the right company make something legendary. Shrines, chests and Mogwort the toad all know a few of these recipes.\n\nFirst slot sets the element, second the shape, third the twist. Everything makes something.", 16, Color("c8b8e8"))
+			var l := lab("Three things in the right company make something legendary. Shrines, chests and Mogwort the toad all know a few of these recipes. Brewing one takes legendary scrolls, and those lie in chests and with the biggest beasts.\n\nFirst slot sets the element, second the shape, third the twist. Everything makes something.", 16, Color("c8b8e8"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			cv.add_child(l)
 
@@ -755,7 +782,7 @@ func legends_list(_cv: VBoxContainer) -> void:
 
 
 func brew() -> void:
-	if rec.size() < 3 or G.duel.short_of(rec, pot_mode) != "":
+	if rec.size() < 3 or G.duel.short_of(rec, pot_mode) != "" or _hot() < 2:
 		return
 	var r := rec.duplicate()
 	rec = []
@@ -916,7 +943,7 @@ func _book() -> void:
 				var ns := []
 				for i in L[1].split(" "):
 					ns.append(D.ING[i][0])
-				if G.duel.on or G.duel.lobby:
+				if got or hn:
 					vv.add_child(lab(G.duel.scrolls_(D.price(id)), 14, Color("ffe07a")))
 				var d := lab(L[5] + "\n" + ", ".join(PackedStringArray(ns)) if got else ("\"%s\"" % L[6] if hn else "No one has told you about this one yet."), 14, Color("d0c4e8") if got or hn else Color("6a5a88"))
 				d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -983,6 +1010,11 @@ func _comma(n: int) -> String:
 
 
 # ------------------------------------------------------------ shop
+const CRYSTAL := 45      # what a crystal, a cauldron and a scroll are worth
+const KETTLE := 60
+const SCROLL := 320
+
+
 func _shop() -> void:
 	if stock_day != G.day:
 		stock_day = G.day
@@ -1013,6 +1045,21 @@ func _shop() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(l)
 		h.add_child(vb)
+	var h2 := HBoxContainer.new()
+	h2.add_theme_constant_override("separation", 10)
+	v.add_child(h2)
+	for q in [["crystal", "Mana crystal", CRYSTAL, "crystals"], ["pot", "Cauldron to carry", KETTLE, "kettles"]] + ([["scroll", "Legendary scroll", SCROLL, "scrolls"]] if G.duel.on else []):
+		h2.add_child(btn("%s   %d gold\nyou have %d" % [q[1], q[2], G.get(q[3])], func():
+			if G.gold >= q[2] or G.sandbox:
+				G.gold -= 0 if G.sandbox else q[2]
+				G.set(q[3], G.get(q[3]) + 1)
+				Sfx.ui("coin", -4)
+				G.changed.emit()
+				show_panel("shop")
+			else:
+				Sfx.ui("deny"), 16))
+	if G.duel.on:
+		return
 	v.add_child(btn("Buy a rumour about a legendary recipe   (40 gold)", func():
 		if G.gold >= 40 or G.sandbox:
 			if G.give_hint():
@@ -1212,7 +1259,7 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 	f.custom_minimum_size = Vector2(270, 38)
 	f.add_theme_font_size_override("font_size", 17)
 	h.add_child(f)
-	for q in [["name", "A to Z"], ["el", "By magic"], ["saga", "By story"]]:
+	for q in [["saga", "By story"], ["name", "A to Z"], ["el", "By magic"]]:
 		var b := btn(q[1], func(): sb.by = q[0]; sb.at = 0; show_panel("sandbox"), 15)
 		b.toggle_mode = true
 		b.button_pressed = sb.by == q[0]
@@ -1317,7 +1364,7 @@ func _sb_world(v: VBoxContainer) -> void:
 	var KK: Dictionary = load("res://scripts/creature.gd").K
 	var big := ["dragon"] + KK.keys().filter(func(k): return KK[k].has("big"))
 	for k in KK:
-		if k in ["woken", "wizard", "trader"]:
+		if k in ["woken", "wizard", "trader", "whale"]:
 			continue
 		var tame: bool = KK[k].has("wild") and k != "ram" or k == "chicken"
 		var n: int = 1 if k in big or k == "tortoise" else 2 if k in ["golem", "troll", "sentry", "snail"] else 4
@@ -1337,6 +1384,7 @@ func _sb_world(v: VBoxContainer) -> void:
 	fw.add_child(btn("Reset land and buildings", func(): G.net.reset_land(), 13))
 	if not G.net.client:
 		fw.add_child(btn("Day / night", func(): G.day_t = fposmod(G.day_t + .5, 1.0), 13))
+		fw.add_child(btn("Next weather", func(): G.ui.toast("Weather: " + G.main.sky.wx.next()), 13))
 	for b in G.terrain.BIO:
 		fw.add_child(btn("Go to " + b, func():
 			var p: Vector2 = G.terrain.BIO[b]

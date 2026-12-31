@@ -135,7 +135,7 @@ const SAGA := {
 	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
 	"Seven Wishes": ["promise", "blackvow", "creation", "thornspear", "petals", "bladehill", "swallow", "treasury"],
 	"The Drum Festival": ["drum", "bigdon", "redbeat", "bluebeat", "lullbeat", "halfbeat", "autobeat", "fever"],
-	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream"],
+	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms"],
 	"Wildbrew's Own": [],
 }
 
@@ -216,6 +216,8 @@ var LEG := {
 	"scales": ["Scales of Obedience", "goldleaf wanderingeye oldbone", 65, 24, "metal", "Your weight against theirs. Lesser creatures kneel and serve you, the rest have a bad few seconds.", "Gold, an eye, and what is left of the last person who tried."],
 	"hailstone": ["Stone, Quickly", "rumblestone antler ironroot", 35, 5, "earth", "Sixteen pieces of the ground, at the speed of an argument.", "Stone, horn and iron. The exam allowed it."],
 	"golden": ["Angry Enough", "sunpetal stormquartz tusk", 70, 45, "light", "Hold it in for as long as you like; let go, and your hair stands up and turns gold. For half a minute you fly, run faster, hit half again as hard, and every spell you cast comes out bigger.", "Sun, lightning, and a very short temper."],
+	"fourarms": ["Many Hands, Light Work", "tusk golemcore bloodberry", 60, 45, "fire", "Hold, and two more arms grow: for half a minute four fists land with every swing, and what leaves your hand leaves all four. Hold until they glow, and you can stand under a falling moon, or anything else that size, and push back.", "Tusk, a stone heart and blood. Whatever is coming down, you will want both pairs."],
+	"fairsky": ["Better Weather, Please", "sunpetal cloudpuff dewbell", 30, 20, "light", "Raise a hand and ask. A thread of light goes up into the clouds and they make room, further and further, until no rain, snow, ash or sand is left for as far as you can see. It stays nice for a good while.", "Sun, cloud and rain, in that order, and ask politely."],
 	"kicharge": ["Shout Until It Works", "stormquartz bloodberry honeycomb", 0, 7, "light", "Stand still, clench both fists and yell. Your mana comes back.", "Lightning, blood, and something sweet for the throat."],
 	"vanish": ["Behind You", "moonflower skyfeather clocksnail", 15, 2.5, "time", "Gone, and standing behind whoever you were looking at.", "Moon, feather, and a moment that got skipped."],
 	"manyme": ["Me, Myself and Everyone", "moonflower foxtuft mothdust", 14, 1, "wind", "Click for one shadow of yourself, hold for a crowd: each costs a little mana. They follow, they fight whoever you fight, and they know what was on your bar. Right click and they are gone again. Keep one beside you when you make a Swirl in the Palm.", "A flower that opens at night, a fox's tail, and the dust of something that is not really there."],
@@ -300,11 +302,11 @@ const PRICE := {
 	"tidebind": 2, "meteor": 2, "dragon": 2, "tsunami": 2, "nuke": 2, "awaken": 2, "punch": 2, "hollow": 2, "cutter": 2, "cleave": 2,
 	"dance": 2, "poly": 2, "clones": 2, "swapworld": 2, "phoenix": 2,
 	"galick": 2, "manyme": 2, "kirin": 4, "thunderwyrm": 2, "birdblade": 2, "mirroreye": 3, "redmoon": 4, "crows": 2, "emberflowers": 2, "sandstream": 2, "sandshell": 2, "sandsea": 3, "ridesnake": 3, "rideslug": 3, "creation": 4, "bladehill": 4, "blackvow": 3, "thornspear": 3, "petals": 2, "swallow": 2,
-	"domain": 4, "everyone": 4, "oneaday": 4, "skyfist": 4, "moonmake": 3, "promise": 3, "finalflash": 3, "windstar": 3, "golden": 3, "ridedragon": 3, "giantself": 3,
+	"domain": 4, "everyone": 4, "oneaday": 4, "skyfist": 4, "moonmake": 3, "promise": 3, "finalflash": 3, "windstar": 3, "fly": 3, "golden": 5, "fourarms": 3, "ridedragon": 3, "giantself": 3,
 	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "tribeam": 3, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
 	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
-	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 2,
+	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3,
 }
 
 
@@ -314,7 +316,7 @@ func price(id: String) -> int:
 
 ## Drinking a brew: the soul gives the main effect, the shape gives a strange side effect.
 var BUFF := {
-	"fire": ["Hotblood", "spells deal +50% damage"], "water": ["Riverheart", "mana pours back"], "ice": ["Coldskin", "attackers freeze"], "storm": ["Overcharge", "spells recharge twice as fast"], "earth": ["Stoneskin", "take half damage"],
+	"fire": ["Hotblood", "spells deal +50% damage"], "water": ["Riverheart", "half your mana at once, and the rest pours back"], "ice": ["Coldskin", "attackers freeze"], "storm": ["Overcharge", "spells recharge twice as fast"], "earth": ["Stoneskin", "take half damage"],
 	"wind": ["Lightfoot", "run faster, jump higher"], "nature": ["Greenblood", "steady healing"], "light": ["Sunlit", "big heal, glow in the dark"], "shadow": ["Unseen", "foes lose sight of you"], "arcane": ["Brilliance", "spells cost half"],
 	"poison": ["Venomblood", "everything near you sickens"], "metal": ["Knightly", "a shield that soaks damage"], "blood": ["Bloodlust", "damage heals you"], "void": ["Featherfall", "low gravity"], "time": ["Second Wind", "the world runs slower than you"],
 }

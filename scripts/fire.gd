@@ -40,7 +40,7 @@ func setup() -> void:
 
 
 func woody(k: String) -> bool:
-	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree", "stall", "stall_0", "stall_1", "wagon", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin", "scarecrow", "trough", "bench", "ship", "flagpole"] or k.begins_with("tree") and k != "tree_ash"
+	return k in ["birch", "birch_gold", "maple", "palm", "bush", "bush_red", "bush_dry", "fence", "willow", "mangrove", "kapok", "fernpalm", "acacia", "reeds", "log", "stump", "tent", "barrel", "crate", "sign", "totem", "boat", "haybale", "mushtree", "stall", "stall_0", "stall_1", "wagon", "c_wheat", "c_corn", "c_cabbage", "c_pumpkin", "scarecrow", "trough", "bench", "ship", "flagpole"] or (k.begins_with("tree") or k.begins_with("great_")) and k != "tree_ash"
 
 
 func _key(p: Vector3) -> Vector2i:

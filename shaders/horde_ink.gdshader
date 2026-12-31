@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_front, shadows_disabled, fog_disabled, world_vertex_coords;
+render_mode unshaded, cull_front, shadows_disabled, world_vertex_coords;
 #include "res://shaders/horde.gdshaderinc"
 // outline.gdshader for a crowd
 uniform float width = .0035;

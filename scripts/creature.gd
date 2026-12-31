@@ -23,7 +23,9 @@ const K := {
 	"moth": {"n": "Dusk Moth", "hp": 4, "sp": 2.4, "dmg": 0, "rad": .25, "h": .1, "m": .2, "xp": 4, "g": 0, "drop": {"mothdust": 1.0}, "weak": [], "res": [], "s": 1.7, "fly": .8, "snd": "", "wild": "drift", "see": 0.0, "catch": 1},
 	"fireflies": {"n": "Fireflies", "hp": 4, "sp": 1.2, "dmg": 0, "rad": .4, "h": .3, "m": .2, "xp": 4, "g": 0, "drop": {"fireflies": 1.0}, "weak": [], "res": [], "s": 1.0, "fly": 1.1, "snd": "", "wild": "drift", "see": 0.0, "catch": 1},
 	"woken": {"n": "Woken Thing", "hp": 95, "sp": 3.6, "dmg": 15, "rad": .7, "h": 1.2, "m": 2.0, "xp": 20, "g": 0, "drop": {"splinter": .75, "heartwood": .5}, "weak": ["fire", "metal"], "res": ["nature"], "s": 1.0, "snd": "treefall"},
+	"whale": {"n": "Sky Whale", "hp": 2600, "sp": 0.0, "dmg": 0, "rad": 5.8, "h": 5.6, "m": 90.0, "xp": 420, "g": 0, "drop": {}, "weak": ["storm", "fire"], "res": ["wind", "water", "light"], "s": 2.0, "snd": ""},
 	"trader": {"n": "Merchant", "hp": 380, "sp": 3.6, "dmg": 0, "rad": .45, "h": .85, "m": 1.4, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "snd": "hurt", "mdl": "folk"},
+	"local": {"n": "Villager", "hp": 260, "sp": 3.9, "dmg": 0, "rad": .40, "h": .80, "m": 1.3, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.0, "snd": "hurt", "mdl": "folk"},
 	"wizard": {"n": "Villager", "hp": 380, "sp": 4.4, "dmg": 13, "rad": .42, "h": .85, "m": 1.3, "xp": 0, "g": 0, "drop": {}, "weak": [], "res": [], "s": 1.12, "rng": 19.0, "el": "arcane", "snd": "hurt"},
 	# ---- the new places have their own trouble (moves live in beast.gd)
 	"grub": {"n": "Snaggler", "hp": 66, "sp": 5.0, "dmg": 11, "rad": .42, "h": .7, "m": 1.0, "xp": 16, "g": 8, "drop": {"rumblestone": .3, "bloodberry": .35, "tusk": .2}, "weak": ["light", "storm"], "res": ["earth"], "s": 1.2, "rng": 2.2, "snd": "growl", "x": 1},
@@ -116,6 +118,7 @@ var drake_dt := 0.0
 var perch := 0.0         # birds: how high they are flying now
 var prop := []           # woken things: [what it was, size]
 var post := Vector3.ZERO # village wizards: where they stand
+var mad := {}            # player -> until when. They hurt somebody here
 var el := ""             # their school of magic
 var nm := ""
 var friend := false
@@ -160,7 +163,7 @@ var haste := 1.0         # and some of them cannot wait
 
 
 static func make(k: String):
-	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "double" if k == "clone" else ["beast", "fiends"][int(K[k].x) - 1] if K.has(k) and K[k].has("x") else "creature")).new()
+	return load("res://scripts/%s.gd" % (k if k in ["trader", "whale", "local"] else "double" if k == "clone" else ["beast", "fiends"][int(K[k].x) - 1] if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -306,6 +309,8 @@ func _rig(m: Node3D) -> void:
 	mats.clear()
 	bi.clear()
 	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
 		for i in mi.mesh.get_surface_count():
 			var q: Material = mi.get_surface_override_material(i)
 			if q is ShaderMaterial:
@@ -322,6 +327,17 @@ func _rig(m: Node3D) -> void:
 func mp(k: String, v) -> void:
 	for m in mats:
 		m.set_shader_parameter(k, v)
+
+
+## white when hit, blue when frozen; the card is only told when that changes
+var shade_ := Vector3(-1, -1, 0)
+func _shade() -> void:
+	var v := Vector3(flash * .8, 1.0 if has("frozen") else (.35 if has("chill") else 0.0), mats.size())
+	if v == shade_:
+		return
+	shade_ = v
+	mp("flash", Color(1, 1, 1, v.x))
+	mp("frozen", v.y)
 
 
 func b(n: String, x := 0.0, y := 0.0, z := 0.0) -> void:
@@ -354,6 +370,8 @@ func enemy(c) -> bool:
 		return c.team != 0
 	if c.team == 0:
 		return true
+	if mad.size() > 0 and c.kind == "player":
+		return mad.get(c.n.id if c != G.player else G.net.me, 0.0) > G.now
 	return not kind in G.NPC and not c.kind in G.NPC and c.team != team and G.net.at_war()
 
 
@@ -459,9 +477,14 @@ func take(n: float, el: String, el2: String, push: Vector3, who: int) -> void:
 	if boss and G.duel.on and G.duel.wv and not G.net.client:
 		G.duel.tally(who, minf(n, hp + n))
 	if kind in G.NPC and who != -1 and n > 3:      # one of you did that
-		if scared < t:
+		if scared < t and mad.is_empty():
 			say(["Ow! What did I do?", "Careful with that!", "Help!", "Not the hat!", "Have you gone mad?"].pick_random(), 2.5)
 		scared = t + 5.0
+		if not G.net.client:
+			G.life.crowd.harm(self, who, n)
+	elif kind == "local":
+		scared = t + 5.0
+		set("fear", -1)
 	if d.has("wild") and team == 2:
 		scared = t + 7.0
 		if d.wild in ["proud", "calm"]:
@@ -617,8 +640,7 @@ func _process(dt: float) -> void:
 		if kind == "wizard":
 			_mark()
 	flash = maxf(0, flash - dt * 7)
-	mp("flash", Color(1, 1, 1, flash * .8))
-	mp("frozen", 1.0 if has("frozen") else (.35 if has("chill") else 0.0))
+	_shade()
 	if life > 0:
 		life -= dt
 		if life <= 0:
@@ -650,8 +672,8 @@ func _process(dt: float) -> void:
 	if has("chill") or has("slow"): mv *= .5
 	if has("heavy"): mv *= .6
 	var stuck := has("frozen") or has("root") or has("stag") or has("shock") or has("gold") or has("float") or has("bubble") or has("dance") or has("redmoon")
-	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var fly: float = 0.0 if poly_ else d.get("fly", 0.0)
+	var gnd: float = floor_(global_position, 14.0 if fly > 0 else 1.6)
 	if d.get("wild", "") == "bird":
 		fly = perch
 	if kind == "fish" and not poly_ and not has("float") and not has("bubble") and not has("frozen"):
@@ -699,7 +721,10 @@ func _process(dt: float) -> void:
 					var l = q.length()
 					var m: float = (rad + c.rad) * 1.05
 					if l < m:
-						if l < .02: q = Vector3(cos(phase), 0, sin(phase)); l = 1.0
+						if l < .02:      # on the very same spot: one goes this way, the other that way
+							var a := float((get_instance_id() + c.get_instance_id()) % 628) * .01
+							q = Vector3(cos(a), 0, sin(a)) * (.02 if get_instance_id() < c.get_instance_id() else -.02)
+							l = .02
 						np += q / l * (m - minf(l, m)) * minf(1.0, dt * 14)
 		var qp = np - G.net.near_folk(np).global_position
 		if Vector2(qp.x, qp.z).length() < rad + .45 and absf(qp.y) < 1.8:
@@ -709,7 +734,9 @@ func _process(dt: float) -> void:
 		np = G.terrain.stop(global_position, np, 1.4 + rad)
 	if G.terrain.slabs.live.size() > 0 and fly == 0:
 		np += G.terrain.slabs.drift(np) * Vector3(1, 0, 1) * dt
-	gnd = G.terrain.walk(np.x, np.z, np.y)
+	if deck_v != Vector3.ZERO and not air:      # carried along
+		np += deck_v * dt
+	gnd = floor_(np, 14.0 if fly > 0 else 1.6)
 	var wat: float = G.terrain.pond(np.x, np.z, np.y)
 	if gnd < wat - .4 and fly == 0:   # they float, and go where it goes
 		gnd = wat - .4
@@ -754,6 +781,21 @@ func _process(dt: float) -> void:
 	if not has("frozen") and not has("gold") and not has("shock") or has("dance"):
 		_anim(dt, hv.length())
 	_looks(dt)
+
+
+var deck_v := Vector3.ZERO
+
+
+## what is under it: the land, or whatever somebody built on it, or a whale
+func floor_(p: Vector3, down := 1.6) -> float:
+	var g: float = G.terrain.walk(p.x, p.z, p.y)
+	deck_v = Vector3.ZERO
+	if p.y > g + .3:
+		var y: float = G.terrain.built(p, 1.0, down)
+		if y > g:
+			deck_v = G.terrain.deck_v
+			return y
+	return g
 
 
 ## who might be standing in the way
@@ -1184,6 +1226,9 @@ func _attack(to: Vector3, dist: float) -> void:
 
 ## each villager fights in their own style
 func _duel(dm: float) -> void:
+	if tgt.kind == "player":
+		_scold()
+		return
 	var a: Vector3 = tgt.mid()
 	var o := mid() + (a - mid()).normalized() * .7 + Vector3(0, .35, 0)
 	var s := {"el": el, "el2": "", "tw": [], "size": 1.0, "dmg": dm / maxf(.1, G.power()), "form": "bolt", "npc": true}
@@ -1208,6 +1253,20 @@ func _duel(dm: float) -> void:
 			for i in [-1, 0, 1]:
 				var q: Node3D = _mag().shoot(o, (a - o).normalized().rotated(Vector3.UP, i * .16) * 30, s, .7, 1.4, .22)
 				q.soft = i != 0
+
+
+## for somebody with a staff who went too far: three sharp ones, and no more than they deserve
+func _scold() -> void:
+	var o = mid() + Vector3(0, .35, 0) + (tgt.mid() - mid()).normalized() * .7
+	var dm: float = d.dmg * (1.0 + G.level * .05)
+	Sfx.at(D.EL[el].snd, o, -5, 1.1)
+	G.fx.burst(o, el, 10, 4, .22, .4)
+	for i in 3:
+		if dead or tgt == null or not is_instance_valid(tgt):
+			return
+		var a: Vector3 = tgt.mid() + tgt.vel * clampf(tgt.mid().distance_to(o) / 30.0, 0, .5)
+		_shot(o, ((a - o).normalized() + G.rv(.05)).normalized() * 30.0, el, dm * .42, 1.0, .22)
+		await G.wait(.14)
 
 
 ## off duty: potter about, look at people, comment on the weather
@@ -1495,8 +1554,7 @@ func _puppet(dt: float) -> void:
 	if kind == "wizard":
 		_mark()
 	flash = maxf(0, flash - dt * 7)
-	mp("flash", Color(1, 1, 1, flash * .8))
-	mp("frozen", 1.0 if has("frozen") else (.35 if has("chill") else 0.0))
+	_shade()
 	if alt:
 		alt.visible = has("poly")
 		mdl.visible = not alt.visible

@@ -26,6 +26,8 @@ var hole := 0.0          # how far the clouds have been pushed aside, as an angl
 var hole_most := 9.0
 var warm_t := 0          # the card sees all of it once, very small, so that nothing stutters later
 var air := {}
+var storm := 0.0         # 0..1: weather to stay indoors for
+var wx                   # weather.gd
 var cur := ""
 
 
@@ -55,6 +57,10 @@ func setup() -> void:
 		add_child(q)
 		mms.append(q)
 	plates = _plates()
+	wx = load("res://scripts/weather.gd").new()
+	add_child(wx)
+	wx.setup()
+	mats.append(wx.fronts.deck_m)
 	_drift("snow", 260, 6.0, 0, Color(1, 1, 1), .055, Vector3(1.2, -2.2, .5), .5)
 	_drift("leaves", 60, 8.0, 2, Color(1.0, .52, .14), .17, Vector3(1.6, -.9, .8), .8)
 	_drift("embers", 110, 4.0, 0, Color(1.6, .62, .14), .06, Vector3(.4, 1.8, .2), 1.0)
@@ -117,6 +123,8 @@ func moon_pos() -> Vector3:
 
 func reset() -> void:
 	night_goal = 0.0; clear_goal = 0.0; night_k = 0.0; clear_k = 0.0; moon_gone = 0.0; night_until = -1.0
+	if wx:
+		wx.reset()
 	moon_dead = false; mt = 0.0; glare = 0.0; hole = 0.0
 	if wreck:
 		wreck.queue_free()
@@ -158,6 +166,10 @@ func _process(dt: float) -> void:
 			air[cur].emitting = false
 		cur = want
 		air[cur].emitting = true
+	wx.tick(dt)
+	air[cur].emitting = wx.v.rain < .2 and wx.v.sand < .5 and wx.v.snow < .7
+	if cur == "sand" and wx.v.sand < .05 or cur == "snow" and wx.v.snow < .05:      # on a clear day nothing comes down
+		air[cur].emitting = false
 	air[cur].global_position = c + G.player.vel * .7
 
 

@@ -3,17 +3,17 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 13
+const VER := 14
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
 	["crater_", "stamp_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
-	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
+	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "gem_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge", "riddle", "riddles"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge", "riddle", "riddles", "sky", "slide", "pot"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -508,7 +508,7 @@ func shades(a) -> Array:
 func bite(c, n: float, el := "", push := Vector3.ZERO, src = null) -> void:
 	if client and c != G.player:
 		return
-	var pet: bool = src != null and is_instance_valid(src) and src.team in [1, 3]
+	var pet: bool = src != null and is_instance_valid(src) and src.team in [1, 3] and not src.kind in G.NPC
 	if c.kind != "player":
 		G.by = src.own_ if pet and src.own_ != 0 else -1
 		c.damage(n, el, push)
@@ -646,7 +646,7 @@ func _me(a: Array) -> void:
 				G.day_t = a[19]
 		else:
 			var c = who(int(a[20]))
-			if c != null and c.kind == "wizard":
+			if c != null and c.kind in ["wizard", "local"]:
 				c.chat_t = c.t + .5
 
 
@@ -880,6 +880,10 @@ func _on_born(a: Array) -> void:
 		c.vel = q.v
 		c.air = q.air
 		c.phase = q.ph
+		if q.k == "clone":      # (made up its mind before it knew who it was)
+			c._decide()
+			if c.golden and c.flies:
+				c.wear.gild = true
 		c.keep = q.keep
 		c.friend = q.fr
 		for k in q.st:
@@ -892,6 +896,9 @@ func _on_born(a: Array) -> void:
 			c.set_meta("id", q.id)
 			c.dress_up(F[3])
 			G.life.folk[q.id] = c
+		elif q.k == "local":
+			c.post = q.post
+			c.dress(q.id)
 		elif q.k == "trader":
 			c.dress(q.id)
 			G.main.saga.men[q.id] = c
@@ -1022,6 +1029,7 @@ func _on_act(a: Array) -> void:
 				c._attack(to, Vector2(to.x, to.z).length())
 				c.atk = 1.0
 		"angry": c.growl()
+		"say": c.say(str(a[3][0]), 2.6)
 		"move": c.move(str(a[3][0]), a[3][1], int(a[3][2]))
 		"bit": c.atk = 1.0
 		"land": c.land(a[3][0])
@@ -1071,7 +1079,7 @@ func _send_mobs_to(id: int, o: Vector3) -> void:
 		b.put_float(c.hp)
 		b.put_u8(int(clampf(c.wind, 0, 1) * 255))
 		b.put_u8(mini(c.venom, 20))
-		b.put_u8((1 if c.team == 3 else c.team) + int(c.air) * 16 + int(c.scared > c.t) * 32)
+		b.put_u8((1 if c.team == 3 else c.team) + int(c.air) * 16 + int(c.scared > c.t) * 32 + int(c.kind == "clone" and c.d.get("fly", 0.0) > 0) * 64)
 		b.put_32(c.own_)
 		b.put_u32(bits)
 		n += 1
@@ -1106,6 +1114,8 @@ func _mobs(d: PackedByteArray) -> void:
 			continue
 		c.own_ = ow
 		c.team = side_of(ow) if (fl & 3) == 1 else (fl & 3)
+		if c.kind == "clone" and (fl & 64 > 0) != (c.d.get("fly", 0.0) > 0):
+			c.d["fly"] = 1.6 if fl & 64 else 0.0
 		c.hear(p, v, Vector2(rx, ry), hp, wind, venom, (fl & 16) > 0, (fl & 32) > 0, bits)
 
 
@@ -1150,6 +1160,10 @@ func _on_riddle(a: Array) -> void:
 	G.world.riddles.hear(a)
 
 
+func _on_pot(a: Array) -> void:
+	G.world.kettles.hear(a)
+
+
 func _on_riddles(a: Array) -> void:
 	if client:
 		G.world.riddles.learn(a)
@@ -1157,6 +1171,7 @@ func _on_riddles(a: Array) -> void:
 
 func _send_things(id: int) -> void:
 	tell_to(id, "riddles", G.world.riddles.say())
+	tell_to(id, "pot", ["all", G.world.kettles.say()])
 	var off := PackedInt32Array()
 	var burnt := []
 	var late := []
@@ -1209,6 +1224,25 @@ func _on_day(a: Array) -> void:
 func _on_moon(a: Array) -> void:
 	if a.size() == 1 and a[0] is Vector3 and a[0].is_finite() and a[0].length() > .1:
 		G.main.sky.smash(a[0])
+
+
+func _on_slide(a: Array) -> void:
+	if a.size() == 3 and a[0] is PackedVector3Array and a[0].size() > 4 and a[0].size() < 200 and a[1] is float and a[2] is int:
+		for p in a[0]:
+			if not p.is_finite():
+				return
+		G.main.sky.wx.slides.begin(a[0], clampf(a[1], 6.0, 30.0), a[2], false)
+
+
+## the same weather for everybody
+func _on_sky(a: Array) -> void:
+	if from != 1 or a.size() < 3 or not a[0] is float or not a[1] is String or not a[2] is float:
+		return
+	var X = G.main.sky.wx
+	X.lead = a[0] - G.now
+	if a[1] == "" or X.KIND.has(a[1]):
+		X.force = a[1]
+	X.fair = G.now + minf(a[2], 900.0) if a[2] > 0 else X.fair
 
 
 func _on_cleanse(a: Array) -> void:

@@ -42,17 +42,33 @@ const SELLER := {
 	"pomme": ["Captain Pomme", "Bottles, Ballast and Balloon Rides", {"skin": 5, "hair": 4, "hairc": 6, "robe": 2, "cape": 9, "scarf": 7, "hat": 5, "eye": 1}, "wind", ["Up is easy. It's the other one I'm still practising.", "Mind the basket. It bites. No, really, something lives in it.", "Anywhere on the map, dearie. Landing costs extra."]],
 	"hush": ["Hush", "The Night Stall", {"skin": 7, "hair": 0, "hairc": 8, "robe": 6, "cape": 10, "scarf": 6, "hat": 2, "hatc": 6, "eye": 6}, "shadow", ["You are awake. Good. So is everything else.", "I buy what you do not need. I sell what you should not have.", "Do not look at the rug for too long. It gets shy."]],
 }
+## who minds a balloon that stands about waiting for somebody. Laid out like SELLER
+const CREW := {
+	"tilly": ["Tilly Updraft", "", {"skin": 2, "hair": 4, "hairc": 5, "robe": 9, "cape": 2, "scarf": 2, "hat": 5, "eye": 2}, "wind", ["Take her up, go on! Hold on to a rope, not to the fire.", "Space for up. Ctrl for down. Screaming is optional.", "She comes home by herself. Usually."]],
+	"hob": ["Hob Ballast", "", {"skin": 4, "hair": 2, "hairc": 1, "robe": 11, "cape": 7, "scarf": 4, "hat": 5, "beard": 1, "eye": 5}, "earth", ["I only stand in it. I don't like heights.", "Bring her back in one piece. Or bring me the pieces.", "Mind the chimneys."]],
+	"faye": ["Faye Fairweather", "", {"skin": 1, "hair": 1, "hairc": 3, "robe": 7, "cape": 4, "scarf": 7, "hat": 5, "specs": 1, "eye": 1}, "light", ["Lovely day for it. They all are, from up there.", "There's room for two, if you breathe in turns.", "Wave to the whales. They like that."]],
+	"gus": ["Gus Tether", "", {"skin": 6, "hair": 3, "hairc": 7, "robe": 6, "cape": 9, "scarf": 3, "hat": 5, "beard": 2, "eye": 6}, "fire", ["The fire goes up, the balloon goes up. That's the whole lesson.", "Forty years, and only three trees.", "If you hear a hiss, that's either a snake or the balloon."]],
+}
+const LOON := preload("res://scripts/balloon.gd")
+var loons := []          # the balloons anybody may take: {n, id, home, ry, at, who, hp, idle, back}
+var riding := -1         # the one you are in
+var popped := false
 var sellers := {}        # id -> its people, beasts and carts
 var men := {}            # id -> the merchant in person, Mogwort ("mog") too. Not in here: dead
 var whale: Node3D
-var whale_b := {}
+const WHALE := preload("res://scripts/whale.gd")
+var pod := {}            # which whale -> the whale
+var high := []           # and how high each of them swims
+var clk := 0.0           # the hour in seconds, as smooth as the frames come: what flies hangs on this
 var flocks := []
 
 
 func _ready() -> void:
+	process_physics_priority = -6
 	_lights()
 	_company()
 	_skies()
+	_yards()
 
 
 func begin() -> void:
@@ -66,12 +82,18 @@ func begin() -> void:
 	gate_k = 0.0
 	_show_lights()
 	men.clear()
+	pod.clear()
+	clk = moment() * 720.0
 	for id in sellers:
 		sellers[id].cart = 160.0
 	G.world.stand = G.world.stand0
 	if not G.net.client:
-		for id in ["mog"] + sellers.keys():
+		_pod()
+		for id in ["mog"] + sellers.keys() + loons.map(func(e): return e.id):
 			hire(id)
+	for e in loons:
+		e.merge({"at": e.home, "who": 0, "hp": 220.0, "back": 0.0}, true)
+	riding = -1
 
 
 func count() -> int:
@@ -91,6 +113,7 @@ func tick(dt: float) -> void:
 	if slow_t > 0:
 		return
 	slow_t = .4
+	_pod()
 	for k in up.keys():
 		var c = up[k]
 		if not is_instance_valid(c) or c.dead:
@@ -226,6 +249,9 @@ func _on_net(a: Array) -> void:
 				open()
 		"open": _open_show()
 		"shut": gate_goal = 0.0
+		"loon":
+			if int(a[1]) < loons.size():
+				_loon(a.slice(1))
 
 
 ## the First Headmaster is no longer in office
@@ -371,7 +397,8 @@ func _company() -> void:
 					tn.rotation.y = z[3]
 				_track(e, _route(ROUTES.quill), 4.0)
 			"pomme":
-				e.bits = [_thing("balloon", 1.35)]
+				e.bits = [LOON.new()]
+				add_child(e.bits[0])
 				e["legs"] = []
 				var pt := PORTS.map(func(z): return _room([G.world.spots[z[0]].x + z[1], G.world.spots[z[0]].z + z[2]]))
 				for i in pt.size():
@@ -637,10 +664,122 @@ func _plod(o: Dictionary, go: float, rate: float) -> void:
 
 
 ## two hops a day, and a good long rest before each
+func person(id: String) -> Array:
+	return SELLER[id] if SELLER.has(id) else CREW[id]
+
+
+## balloons that stand about: sites.gd and lands.gd say where
+func _yards() -> void:
+	for q in G.world.yards:
+		var n := LOON.new()
+		add_child(n)
+		var p: Vector3 = G.terrain.at(q[0])
+		loons.append({"n": n, "id": CREW.keys()[loons.size() % CREW.size()], "home": p, "ry": q[1], "at": p, "who": 0, "hp": 220.0, "idle": 0.0, "back": 0.0, "word": 0.0})
+
+
+func at_loon(p: Vector3) -> int:
+	for i in loons.size():
+		var e: Dictionary = loons[i]
+		if e.who == 0 and e.n.visible and Vector2(p.x - e.at.x, p.z - e.at.z).length() < 3.1 and absf(p.y - e.at.y - .5) < 2.6:
+			return i
+	return -1
+
+
+func board(i: int) -> void:
+	var e: Dictionary = loons[i]
+	var P = G.player
+	riding = i
+	popped = false
+	P.global_position = e.at + Vector3(0, .25, 0)
+	P.vel = Vector3.ZERO
+	P.steed.call_up("balloon", 90000)
+	_loon([i, G.net.me, e.at, false])
+	G.net.tell("saga", ["loon", i, G.net.me, e.at, false])
+	if e.at.distance_to(e.home) < 5.0 and men.has(e.id) and is_instance_valid(men[e.id]):
+		men[e.id].say(CREW[e.id][4].pick_random(), 5.0)
+
+
+func _loon(a: Array) -> void:
+	var e: Dictionary = loons[int(a[0])]
+	e.who = int(a[1])
+	e.at = a[2]
+	e.idle = 0.0
+	if a[3]:
+		e.back = G.now + 200.0
+
+
+## you got out, or it was shot from under you
+func loon_left(p: Vector3) -> void:
+	if riding < 0:
+		return
+	var q := [riding, 0, p, popped]
+	riding = -1
+	popped = false
+	_loon(q)
+	G.net.tell("saga", ["loon"] + q)
+
+
+func loon_pop(p: Vector3) -> void:
+	G.world.scatter("p_beam", p + Vector3(0, 1, 0), 14, 6.0, Vector3.ZERO, 1.0)
+	G.world.scatter("p_twall", p + Vector3(0, 9, 0), 9, 9.0, Vector3.ZERO, 1.1, Color(1.2, .45, .35))
+	G.fx.puffs(p + Vector3(0, 10, 0), 4.0, "fire", 14, 1.0, Color("ffd8b0"))
+	Sfx.at("pop", p + Vector3(0, 9, 0), 10, .4)
+
+
+func _loons(dt: float) -> void:
+	var P = G.player
+	for i in loons.size():
+		var e: Dictionary = loons[i]
+		var n = e.n
+		var home: bool = Vector2(e.at.x - e.home.x, e.at.z - e.home.z).length() < 4.0
+		if e.who == G.net.me and riding == i:      # say so now and then: somebody may have come in late
+			e.word -= dt
+			if e.word < 0:
+				e.word = 4.0
+				G.net.tell("saga", ["loon", i, e.who, P.global_position, false])
+		elif e.who != 0 and not G.net.pals.has(e.who):
+			e.who = 0
+			e.at = e.home
+			home = true
+		if e.back > 0 and G.now > e.back:
+			e.back = 0.0
+			e.hp = 220.0
+			e.at = e.home
+			home = true
+		n.visible = e.who == 0 and e.back <= 0 and e.at.distance_to(P.global_position) < 900.0
+		if e.who == 0 and e.back <= 0:
+			var g: float = maxf(G.terrain.walk(e.at.x, e.at.z, e.at.y + 1.0), G.terrain.built(e.at, -.35, 2.0)) if home or e.at.distance_to(P.global_position) < 400 else e.at.y
+			g = maxf(g, G.terrain.pond(e.at.x, e.at.z, e.at.y + 1.0) - .1) + .22
+			e.at.y = move_toward(e.at.y, g, dt * (5.0 if e.at.y > g + 1.0 else 1.2)) if e.at.y > g else g
+			if not home:
+				e.idle = e.idle + dt if G.net.gap(e.at) > 45 else 0.0
+				if e.idle > 60.0:
+					e.at = e.home
+			var a: float = G.now * .5 + i
+			n.up = clampf(sin(G.now * .37 + i * 2.0) * 4.0 - 2.6, 0, 1)
+			n.to(Transform3D(Basis.from_euler(Vector3(sin(a) * .012, e.ry, cos(a * .8) * .012)), e.at + Vector3(0, sin(a * 1.3) * .03, 0)), dt, n.visible)
+		else:
+			n.deck.shut(false)
+		if men.has(e.id) and is_instance_valid(men[e.id]):
+			var in_: bool = home and e.who == 0 and e.back <= 0
+			var s: Vector3 = n.place(0) if in_ else G.terrain.at(e.home + Basis(Vector3.UP, e.ry) * Vector3(2.9, 0, .6))
+			var d: Vector3 = P.global_position - s
+			men[e.id].due(s, atan2(d.x, d.z) if d.length() < 12 else e.ry, true, in_, 0.0)
+
+
+func _physics_process(dt: float) -> void:
+	if G.player == null or not G.main.playing or G.main.stopped():
+		return
+	var want := moment() * 720.0
+	clk = want if absf(want - clk) > 4.0 else lerpf(clk + dt * G.ts, want, minf(1, dt * .8))
+	_flyer(dt)
+	_loons(dt)
+
+
 func _flyer(dt: float) -> void:
 	var P: Vector3 = G.player.global_position
 	var e: Dictionary = sellers.pomme
-	var m := moment() * 2.0
+	var m := clk / 360.0
 	var i := posmod(int(floor(m)), PORTS.size())
 	var u := clampf((m - floorf(m) - .45) / .55, 0, 1)
 	var L: Array = e.legs[i]
@@ -651,14 +790,16 @@ func _flyer(dt: float) -> void:
 	var t: float = G.now
 	b.visible = Vector2(p.x - P.x, p.z - P.z).length() < 1800
 	e.down = up_ < .01
-	b.global_position = p + Vector3(sin(t * .4) * 1.2, sin(t * .7) * .8 + .3, cos(t * .33) * 1.2) * (.1 + up_)
-	b.rotation = Vector3(sin(t * .5) * .03 * (.3 + up_), t * .02, cos(t * .43) * .03 * (.3 + up_))
-	e.fig.visible = b.visible and p.distance_to(P) < 260
+	b.up = clampf(up_ * 3.0, 0, 1) * (1.0 - up_ * .5)
+	b.to(Transform3D(Basis.from_euler(Vector3(sin(t * .5) * .03 * (.2 + up_), .4, cos(t * .43) * .03 * (.2 + up_))), p + Vector3(sin(t * .4) * 1.2, sin(t * .7) * .8, cos(t * .33) * 1.2) * up_ + Vector3(0, .25, 0)), dt, b.visible and e.cart > 0 and men.has("pomme"))
+	e.fig.visible = b.visible and p.distance_to(P) < 900
 	e.lamp.visible = e.fig.visible
-	var s: Vector3 = b.global_position + Vector3(0, .15, 0)
+	var s: Vector3 = b.place(0)
 	if e.down:
-		s = G.terrain.at(b.global_position + Vector3(2.7, 0, .8))
+		s = G.terrain.at(b.global_position + Vector3(2.9, 0, .8))
 	e.fig.global_position = s
+	if not e.down and men.has("pomme") and is_instance_valid(men.pomme) and not men.pomme.dead:
+		men.pomme.anchor = s
 	_face(e, P, 1.2, dt)
 	e.lamp.global_position = b.global_position + Vector3(0, 4.2, 0)
 
@@ -700,7 +841,7 @@ func here(id: String) -> bool:
 
 
 func where(id: String) -> Vector3:
-	return men[id].global_position if men.has(id) and is_instance_valid(men[id]) else sellers[id].fig.global_position if sellers.has(id) else G.world.stand.p
+	return men[id].global_position if men.has(id) and is_instance_valid(men[id]) else sellers[id].fig.global_position if sellers.has(id) else G.world.stand.p if id == "mog" else _crew_at(id)
 
 
 ## a merchant steps into the world
@@ -710,12 +851,19 @@ func hire(id: String) -> void:
 	men[id] = c
 
 
+func _crew_at(id: String):
+	for e in loons:
+		if e.id == id:
+			return e.home
+	return null
+
+
 ## behind the table, or wherever the timetable says
 func _post(id: String) -> Vector3:
 	if id == "mog":
 		var s: Dictionary = G.world.stand
 		return G.terrain.at(s.p + Basis(Vector3.UP, s.ry) * Vector3(0, 0, -1.05))
-	return sellers[id].fig.global_position
+	return sellers[id].fig.global_position if sellers.has(id) else _crew_at(id)
 
 
 func _people() -> void:
@@ -755,14 +903,22 @@ func knock_cart(p: Vector3, r: float, dmg: float) -> void:
 				G.world.scatter("p_twall", c + Vector3(0, 1, 0), 4, 5.0, (c - p).normalized() * 5.0, .8, Color(.9, .5, 1.1) if id == "joss" else Color(1.1, .7, .4))
 				G.fx.dust(c, 2.6)
 				Sfx.at("rubble", c, 3, 1.2)
+	for e in loons:
+		if e.who == 0 and e.n.visible and (Geometry3D.get_closest_point_to_segment(p, e.at + Vector3(0, 1, 0), e.at + Vector3(0, 13, 0)).distance_to(p) < r + 2.5):
+			e.hp -= dmg
+			if e.hp <= 0:
+				e.back = G.now + 200.0
+				loon_pop(e.at)
 
 
 # ------------------------------------------------------------ the sky has people in it too
 func _skies() -> void:
-	whale = _thing("whale", 2.0)
-	whale_b = _bones(whale)
-	for mi in whale.find_children("*", "MeshInstance3D", true, false):
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for w in WHALE.WAY:      # over the highest hill it will ever meet
+		var y := 195.0
+		for k in 260:
+			var q := Vector2(w[0].x + sin(k * 97.0 * w[2].x) * w[1].x, w[0].y + sin(k * 131.0 * w[2].y + 1.0) * w[1].y)
+			y = maxf(y, G.terrain.h(q.x, q.y) + 62.0)
+		high.append(y)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in [-1.0, 1.0]:
@@ -791,20 +947,23 @@ func _skies() -> void:
 		flocks.append([n, randf() * TAU, randf_range(60, 150), randf_range(9, 13), 60.0])
 
 
-func _swim(u: float) -> Vector3:
-	return Vector3(sin(u * .0052) * 640.0, 205.0 + sin(u * .021) * 18.0, sin(u * .0083 + 1.1) * 560.0)
+## the whales are real (whale.gd). The host sends them out; one that was brought down is replaced the day after
+func _pod() -> void:
+	for i in WHALE.WAY.size():
+		if is_instance_valid(pod.get(i)) and not pod[i].is_queued_for_deletion() or int(again.get("whale%d" % i, -1)) > G.day:
+			continue
+		if i == 4 and int(again.get("whale3", -1)) > G.day and not pod.has(4):
+			continue
+		pod[i] = G.main.spawn("whale", WHALE.spot(i, clk, high[i]), {"team": 2, "prop": [i], "scale": WHALE.WAY[i][4]})
+	whale = pod[0] if is_instance_valid(pod.get(0)) else null
+
+
+func whale_down(i: int) -> void:
+	again["whale%d" % i] = G.day + 1
+	pod.erase(i)
 
 
 func _sky_life(dt: float) -> void:
-	var t: float = moment() * 720.0
-	var p := _swim(t)
-	var d := (_swim(t + 2.0) - p).normalized()
-	whale.global_position = p
-	whale.rotation = Vector3(-asin(d.y) * .8, atan2(d.x, d.z), sin(t * .1) * .08)
-	var w: float = G.now * .55
-	_b(whale_b, "body", sin(w) * .05); _b(whale_b, "tail1", sin(w - .7) * .13); _b(whale_b, "tail2", sin(w - 1.4) * .22); _b(whale_b, "tail3", sin(w - 2.1) * .34)
-	for s in [["L", 1.0], ["R", -1.0]]:
-		_b(whale_b, "fin" + s[0], 0, 0, s[1] * (sin(w * .8) * .28 - .05)); _b(whale_b, "ftip" + s[0], 0, 0, s[1] * sin(w * .8 - .9) * .32)
 	var c: Vector3 = G.player.cam.global_position
 	for i in flocks.size():
 		var f: Array = flocks[i]
@@ -824,7 +983,6 @@ func _process(dt: float) -> void:
 	if G.player == null or G.main.stopped():
 		return
 	_walkers(dt)
-	_flyer(dt)
 	_hush(dt)
 	_people()
 	_sky_life(dt)

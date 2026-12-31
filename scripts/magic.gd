@@ -26,7 +26,7 @@ func nearest(p: Vector3, r: float, team := 0, skip := []):
 				continue
 		elif ghost and c.kind == "player" and not G.net.at_war(actor):
 			continue
-		var d: float = c.mid().distance_to(p)
+		var d: float = G.body(c, p).distance_to(p)
 		if d < bd:
 			bd = d
 			b = c
@@ -46,7 +46,7 @@ func mark(p: Vector3, r: float):
 	for q in crowd():
 		if q.dead or q.kind == "player" or not G.prey(q) or q.team == 3:
 			continue
-		var l: float = q.mid().distance_to(p)
+		var l: float = G.body(q, p).distance_to(p)
 		if l < bd:
 			bd = l
 			c = q
@@ -66,7 +66,7 @@ func _unseen(n: Node3D) -> void:
 func foes(p: Vector3, r: float) -> Array:
 	var o := []
 	for c in crowd():
-		if G.prey(c) and not c.dead and c.mid().distance_to(p) < r + c.rad:
+		if G.prey(c) and not c.dead and G.body(c, p).distance_to(p) < r + c.rad:
 			o.append(c)
 	return o
 
@@ -145,7 +145,7 @@ func impact(p: Vector3, s: Dictionary, k := 1.0, r := 2.4, direct = null, soft :
 		G.fx.boom(p, r, s.el, s.el2)
 	Sfx.at(D.EL[s.el].snd, p, -5 if soft else 0)
 	for c in foes(p, r):
-		var q: float = clampf(1.15 - c.mid().distance_to(p) / (r + c.rad) * .6, .4, 1.0)
+		var q: float = clampf(1.15 - G.body(c, p).distance_to(p) / (r + c.rad) * .6, .4, 1.0)
 		if c == direct:
 			q = 1.0
 		var dir: Vector3 = (c.mid() - p).normalized() + Vector3(0, .5, 0)

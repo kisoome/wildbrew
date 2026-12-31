@@ -138,6 +138,7 @@ func _inns() -> void:
 		if n == "inn_north":
 			S.P("icerock", c - f * 13 - s * 6, .9)
 		W.spots[n] = T.at(c + f * 14)
+		W.homes.append([T.at(c + f * 9.5), to])
 		i += 1
 
 
@@ -167,16 +168,22 @@ func _hamlets() -> void:
 	for i in 7:
 		var a := [15, 65, 110, 160, 215, 265, 320][i] as float
 		var q: Vector3 = S.ring(c, a, 15.5 + (i % 3) * 3.2)
-		town.house(q, S.face(q, c) + rng.randf_range(-.2, .2), "stone" if i % 2 else "timber", [6, 6, 8, 6, 6, 8, 6][i], 6, 1 + int(i % 3 == 0), {"wt": Color(1.0, 1.02, 1.1), "rt": [town.ROOF_BLUE, town.PLUM, town.TEAL][i % 3], "steep": 1.45})
+		town.house(q, S.face(q, c) + rng.randf_range(-.2, .2), "snowstone" if i % 2 else "snowtimber", [6, 6, 8, 6, 6, 8, 6][i], 6, 1 + int(i % 3 == 0), {"wt": Color(1.0, 1.02, 1.1), "rt": Color(1, 1, 1), "eave": ["s_roofb", "s_roofp", "s_rooft"][i % 3], "steep": 1.45, "dorm": i in [2, 5]})
 	for i in 3:
 		W.add_prop("wind_gate", S.ring(c, 90 + i * 120, 27) - Vector3(0, .1, 0), 1.0 + i * .12, S.face(S.ring(c, 90 + i * 120, 27), c))
 	for i in 8:
 		S.P("flagpole", S.ring(c, i * 45 + 20, 10.5), .9 + (i % 2) * .25, rng.randf() * TAU)
-	W.add_prop("balloon", S.ring(c, 38, 9) + Vector3(0, .6, 0), 1.3, .4)
+	W.yards.append([S.ring(c, 38, 9), .4])
 	S.fire_bowl(c, 1.5)
 	for a in [60, 180, 300]:
 		S.lamp(S.ring(c, a, 7.5))
 	town.pen(S.ring(c, 190, 31), 10, 9, .5, ["goat", "goat", "sheep"])
+	S.P("snowman", S.ring(c, 238, 12), 1.0, S.face(S.ring(c, 238, 12), c))
+	for a in [0, 120, 240]:
+		S.P("bench", S.ring(c, a, 5.0), 1.0, S.face(S.ring(c, a, 5.0), c))
+	S.P("wagon", S.ring(c, 88, 24), 1.0, 2.0)
+	for a in [268, 276, 284, 292]:      # a bit of garden wall, and the drying ground
+		S.P("fence", S.ring(c, a, 14), 1.0, -a * D3 + PI / 2)
 	# ---- the end of the snail's shell
 	c = S.pad("snailhead")
 	S.P("great_bell", c, 1.0, S.face(c, c + S._low(c, 40)))
@@ -557,6 +564,7 @@ func _camps() -> void:
 
 # ------------------------------------------------------------ streams that come down in steps
 func _steps() -> void:
+	var turned := 0
 	for q in T.info.steps:
 		var u := Vector3(q[2], 0, q[3])
 		var c := Vector3(q[0], 0, q[1])
@@ -564,6 +572,19 @@ func _steps() -> void:
 		var low: float = q[5]
 		if top - low < 1.5:
 			continue
+		# which way is down? The water knows best
+		var dn := Vector3.ZERO
+		for i in 24:
+			var e := Vector3(cos(i * TAU / 24), 0, sin(i * TAU / 24))
+			for r in [5.0, 8.0, 11.0]:
+				var y: float = T.water.stands(c.x + e.x * r, c.z + e.z * r)
+				if y > .01 and T.h(c.x + e.x * r, c.z + e.z * r) < y + .3:
+					dn += e * (1.0 if absf(y - low) < absf(y - top) else -1.0)
+		if dn.length() > 4.0:
+			if dn.dot(u) < 0:
+				turned += 1
+			u = dn.normalized()
+		T.water.spouts.append(c)
 		var pts := []
 		var on := -99.0
 		for i in range(-6, 9):        # where the bed lets go
@@ -581,7 +602,8 @@ func _steps() -> void:
 			var d := c + u * (on + .4 + 2.6 * sqrt(t))
 			var y := lerpf(top, low, t * t * .55 + t * .45)
 			pts.append(Vector3(d.x, maxf(y, T.h(d.x, d.z) + .35) if k < 2 else low + .1, d.z))
-		S._ribbon(pts, q[6] * .82)
+		S._ribbon(pts, q[6] * .82, true)
+	print("   land steps the wrong way round: ", turned, " of ", T.info.steps.size())
 
 
 # ------------------------------------------------------------ the ways down

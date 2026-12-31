@@ -35,7 +35,23 @@ func _spawn(k: String, p: Vector3, o := {}):
 		var s := SHADE.new()
 		s.pos = p
 		return s
+	if o.get("team", 0) == 1 and p.y - own.global_position.y < 6.0:
+		p = footing(p)
 	return G.main.spawn(k, p, o)
+
+
+## where somebody called to p would stand. Up on a tower or a whale: not beyond the edge of it
+func footing(p: Vector3) -> Vector3:
+	var o: Vector3 = own.global_position
+	var T = G.terrain
+	if o.y > T.walk(o.x, o.z, o.y) + 1.5 and T.built(o, .5, 1.5) > -90.0:
+		for i in 6:
+			var q := o.lerp(Vector3(p.x, o.y, p.z), 1.0 - i * .19)
+			var y: float = T.built(q, 1.6, 3.0)
+			if y > -90.0:
+				return Vector3(q.x, y, q.z)
+		return o
+	return Vector3(p.x, T.foot(p + Vector3(0, 1.5, 0), 4.0), p.z) if p.y < T.walk(p.x, p.z, p.y) + 5.0 else p
 
 
 ## what the wand is pointed at

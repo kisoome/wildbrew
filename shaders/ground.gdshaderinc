@@ -141,6 +141,31 @@ void fragment() {
 	vec3 sy = street(wp.xz);
 #endif
 	if (sy.x > 0.) c = mix(c, mix(vec3(.44, .385, .34), vec3(.62, .56, .49), sy.z) * mix(1., .52, sy.y) * mix(.93, 1.06, band(n1, .5, .1)), sy.x * step(.8, bare_n.y));
+	// lanes: bare earth in the grass, flat stones in the snow, hard pale ground in the sand
+#ifdef SLAB
+	float ln = lane(rp.xz);
+#else
+	float ln = lane(wp.xz);
+#endif
+	if (ln > .02) {
+		float lw = band(ln + (n2 - .5) * .55 + (n3 - .5) * .22, .40, .07) * smoothstep(.62, .78, bare_n.y);
+		float white = smoothstep(.50, .66, min(g.r, min(g.g, g.b)));
+		vec3 dirt = mix(vec3(.50, .345, .20), g.rgb * vec3(.70, .60, .52), max(dune, mes)) * mix(.86, 1.08, band(n1 * .5 + n2 * .5, .5, .05)) * (1. - gd.a * .10);
+		vec2 cq = wp.xz * 1.15;      // stones: whichever middle is nearest, and how near the next one is
+		vec2 ci = floor(cq);
+		float d1 = 9., d2 = 9., id = 0.;
+		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+			vec2 k = ci + vec2(float(x), float(y));
+			vec2 o = k + .5 + (vec2(h21(k), h21(k + 17.)) - .5) * .62 - cq;
+			float dq = dot(o, o);
+			if (dq < d1) { d2 = d1; d1 = dq; id = h21(k + 5.); } else d2 = min(d2, dq);
+		}
+		float gap = (1. - smoothstep(.05, .13, sqrt(d2) - sqrt(d1))) * (1. - far);
+		vec3 slabs = mix(vec3(.27, .27, .33), vec3(.43, .41, .45), mix(id, .5, far)) * (.88 + s1.x * .24);
+		float drift = max(gap, band(n2 * .7 + n3 * .3 + (.55 - ln) * .35, .60, .04));      // snow lies between them and creeps over
+		vec3 path_ = mix(dirt, mix(slabs, vec3(.66, .72, .84), drift), white);
+		c = mix(c, path_, lw);
+	}
 	float r1 = s1.x;	// dug earth
 	float dn = p.b + (n2 - .5) * .45 * step(.02, p.b);
 	// layers that wander, only where a layer is thicker than a pixel, over the same chiselled faces as the rock
@@ -199,6 +224,16 @@ void fragment() {
 	// snow keeps some blue in it, with wind-drawn drifts, so it never burns out to paper white
 	float sn = smoothstep(.62, .78, min(c.r, min(c.g, c.b)));
 	c = mix(c, c * mix(vec3(.47, .58, .80), vec3(.60, .69, .84), band(n1 + (n2 - .5) * .25, .48, .05)), sn);
+#ifndef CAVE
+	// rain: darker, and in the hollows of it a bit of sky
+	if (weather.y > .01) {
+		float wk = weather.y * (1. - sn) * (1. - vol * .5);
+		c *= mix(1., mix(.70, .60, steep), wk);
+		float pud = wk * band(n1 * .55 + n2 * .45, .625, .015) * smoothstep(.985, .997, bare_n.y) * (1. - smoothstep(60., 140., dist));
+		float rip = texture(noise_tex, wp.xz * .9 + fx_time * vec2(.35, .27)).r;
+		c = mix(c, haze.rgb * mix(.42, .66, band(rip, .56, .04)), pud * .75);
+	}
+#endif
 	// frost
 	float fr = p.g + (n2 - .5) * .55 * step(.02, p.g);
 	float sp = band(n3, .60, .02);

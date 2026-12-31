@@ -1,6 +1,6 @@
 extends "res://scripts/legends.gd"
 ## The spectacular half of the legends: sky, sea, storms, drawn lines and things that wake up.
-const SELF := ["fly", "titan", "giant", "haste", "invis", "phoenix", "mist", "blink", "timestop", "rewind", "turnsky", "clones", "keep", "moon", "feather", "rainbow", "cleave", "tidebind", "stonecall", "telek", "nuke", "supernova", "zeus", "shrine", "kame", "sparrow", "punch", "flurry", "blackhole", "furnace", "hollow"]
+const SELF := ["fly", "titan", "giant", "haste", "invis", "phoenix", "mist", "blink", "timestop", "rewind", "turnsky", "fairsky", "clones", "keep", "moon", "feather", "rainbow", "cleave", "tidebind", "stonecall", "telek", "nuke", "supernova", "zeus", "shrine", "kame", "sparrow", "punch", "flurry", "blackhole", "furnace", "hollow"]
 const Line := preload("res://scripts/line.gd")
 var free := false        # the last cast was only the first half of a spell
 var rb = null            # first end of a rainbow, waiting for the second
@@ -214,13 +214,28 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 	G.fx.decal(p, 26, 0, "light", 4.2, 2.6, 1.4)
 	mag.field(p + Vector3(0, 14, 0), 36, 26, 0, 24, 3.6)
 	t = 0.0
+	var off := Vector3.ZERO
+	var kept := false
 	while t < 4.2:
 		await frame()
 		var dt := tick()
+		var r0: float = n.scale.x / unit * .98
+		var mt := _borne(n.global_position, (b - a).normalized(), r0, 1.3, [Color(1.7, 1.75, 2.0), Color("bcd0ff")], dt) if t > .5 else 0
+		if mt == 1:      # four hands on it, and it does not get any further
+			n.global_position = held_at
+			hot.global_position = held_at - (b - a).normalized() * r0 * .42
+			off = held_at - a.lerp(b, pow(minf(t / 4.2, 1), 2.3))
+			if is_instance_valid(shade):
+				shade.visible = false
+			continue
+		if mt == 2:
+			kept = true
+			break
 		t += dt
+		off = off.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
 		var k := pow(minf(t / 4.2, 1), 2.3)
 		var was := n.global_position
-		n.global_position = a.lerp(b, k)
+		n.global_position = a.lerp(b, k) + off
 		var sz := lerpf(46.0, 19.0, smoothstep(0.0, .85, k))
 		n.scale = Vector3.ONE * unit * sz
 		n.rotation.y += dt * .25
@@ -236,6 +251,26 @@ func _moon(_f: Vector3, aim: Vector3) -> void:
 	tr.dead = true
 	if is_instance_valid(shade):
 		shade.queue_free()
+	if kept:      # back where it belongs, a good deal faster than it came
+		_snd("whoosh_big", 8, .5)
+		_flash(Color(.85, .9, 1), .5)
+		var s0: Vector3 = n.global_position
+		var z0: float = n.scale.x / unit
+		G.fx.trail(n, "light", z0 * .7, 40, .9)
+		var home: Vector3 = own.cam.global_position + sky.moon_pos() * 620.0 if own.cam != null else a
+		t = 0.0
+		while t < 1.5:
+			await frame()
+			t += tick()
+			var u := 1.0 - pow(1.0 - minf(t / 1.5, 1.0), 2.4)
+			n.global_position = s0.lerp(home, u)
+			n.rotation.x += tick() * 5.0 * (1.0 - u)
+			n.scale = Vector3.ONE * unit * lerpf(z0, 46.0, u)
+		n.queue_free()
+		if not sky.moon_dead:
+			sky.moon_gone = 0.0
+		moon_busy = false
+		return
 	_snd("nuke", 2, 1.15)
 	_ink(p, [[1, Color(1, 1, 1), Color(.03, .03, .12), .10], [2, Color(.02, .02, .10), Color(.80, .88, 1), .09], [3, Color(.30, .36, .90), Color(0.03, 0.04, 0.14), .07]])
 	_inferno(p, 24, [Color(.98, .98, 1), Color(.60, .66, .95), Color(.24, .24, .36)], 5.0, false)

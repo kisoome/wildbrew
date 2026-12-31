@@ -3,6 +3,7 @@ render_mode ambient_light_disabled, specular_disabled, world_vertex_coords, cull
 #include "res://shaders/horde.gdshaderinc"
 // One of very many, so far off that a picture will do: eight sides of it, and a few steps of its run (guise.gd takes them)
 uniform sampler2D album : source_color, filter_linear_mipmap, repeat_disable;
+uniform float gold = 0.0;
 uniform vec4 cells[24];      // first row, how many
 varying vec2 how;
 varying vec4 side;      // to its right, and how far that way
@@ -39,6 +40,7 @@ void fragment() {
 	vec3 amb = mix(vec3(.40, .42, .66), vec3(.24, .26, .52), night);
 	amb = mix(amb, mood.rgb * .8 + .1, mood.a * .6);
 	EMISSION = mix(c * amb * 1.1, vec3(1.6), how.y * .8);
+	EMISSION += gold * smoothstep(.55, .95, abs(side.w)) * vec3(.7, .47, .1);
 	ROUGHNESS = 1.;
 }
 #include "res://shaders/toonlight.gdshaderinc"

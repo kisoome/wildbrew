@@ -45,6 +45,9 @@ func _guise(own: int, P) -> Node3D:
 
 func join(c, P) -> void:
 	c.guise = _guise(c.own_, P)
+	c.wear = c.guise
+	if c.golden and c.flies:
+		c.guise.gild = true
 	c.slot = c.guise.enter(c)
 	c.seen_ = clock
 	c.seat = take_seat(c.own_)
@@ -55,6 +58,25 @@ func join(c, P) -> void:
 		c.show_(clock)
 	elif c.guise.out < FIRST:
 		embody(c)
+
+
+## gold on, gold off: the same person, somewhere else in the wardrobe
+func dress(c) -> void:
+	var g = c.wear
+	if c.golden and c.flies and g.gold_ != null and g.gold_.ready_ and (g.gold_.flat_ or DisplayServer.get_name() == "headless"):
+		var L := head(c.own_)
+		if L.get("gold", false) and L.get("can", false) and (c.d.get("fly", 0.0) > 0 or c.air):
+			g = g.gold_
+	if g == c.guise:
+		return
+	c.guise.leave(c.slot)
+	c.guise = g
+	c.slot = g.enter(c)
+	c.ca = -1
+	if c.whole or not c.seen:
+		g.hide_(c.slot)
+	else:
+		c.show_(clock)
 
 
 func part(c) -> void:
@@ -102,7 +124,13 @@ func hole(k) -> int:
 func embody(c) -> bool:
 	if c.whole:
 		return true
-	var b = c.guise.body()
+	var b = c.wear.body()
+	var f := "golden" if c.guise.gilt else ""      # as it was a moment ago, without any fuss about it
+	if b.form != f:
+		b.form = f
+		b.restyle()
+	if f != "":
+		b.states["golden"] = G.now + .3
 	c.body = b
 	c.whole = true
 	c.set_process(true)
@@ -135,7 +163,7 @@ func plain(c) -> void:
 	c.pa = fposmod(b.step_ph / TAU, 1.0)
 	c.mag = null
 	c.legs = null
-	c.guise.give(b)
+	c.wear.give(b)
 	c.la = c.global_position
 	c.lb = c.la
 	c.seen_ = clock
@@ -165,7 +193,7 @@ func _who_is_near(eye: Vector3) -> void:
 			idle.append([c.global_position.distance_to(eye), c])
 	idle.sort_custom(func(a, b): return a[0] > b[0])
 	for q in idle:
-		if (q[0] > 12.0 or n > near_()) and q[1].guise.ready_:
+		if (q[0] > 12.0 or n > near_()) and q[1].wear.ready_:
 			plain(q[1])
 			n -= 1
 	for k in guises:
@@ -178,9 +206,10 @@ func _who_is_near(eye: Vector3) -> void:
 			var c = g.who[q[1]]
 			if c == null or c.whole or c.dead or not c.seen:
 				continue
-			if g.bodies.is_empty() and g.out >= NEAR + HANDS:
+			var w = c.wear
+			if w.bodies.is_empty() and w.out >= NEAR + HANDS:
 				break
-			var made: bool = g.bodies.is_empty()
+			var made: bool = w.bodies.is_empty()
 			embody(c)
 			n += 1
 			if made:      # (a new one takes a moment: one at a time)
@@ -198,7 +227,7 @@ func head(id: int) -> Dictionary:
 		h.at = o
 		h.v = P.vel * Vector3(1, 0, 1)
 		h.sp = h.v.length()
-		h.high = o.y - G.terrain.walk(o.x, o.z, o.y)
+		h.high = o.y - G.terrain.surf(o).y
 		h.can = P.has_state("fly") or P.steed.on() and P.steed.flies()
 		h.size = P.size
 		h.look = P.mdl.rotation.y
@@ -255,8 +284,13 @@ func _process(dt: float) -> void:
 			if guises[k].dirty and guises[k].ready_:      # the last of them have gone: that has to be seen as well
 				guises[k].flush(clock, 0.0)
 		return
-	for k in guises:
+	for k in guises.keys():
 		var g = guises[k]
+		if g.ready_ and g.gild and g.gold_ == null:
+			g.gold_ = GUISE.new()
+			guises[k + " g"] = g.gold_
+			add_child(g.gold_)
+			g.gold_.begin(g.id, g.look, true)
 		if g.ready_ and not g.met:
 			g.met = true
 			for c in all:
@@ -286,6 +320,8 @@ func _process(dt: float) -> void:
 		k += 1
 		if not c.whole:
 			c.tick(clock)
+			if not c.dead:
+				dress(c)
 	round_ = lerpf(round_, dt * n / maxf(1.0, k), .25)
 	hit_t -= dt
 	if hit_t <= 0:
@@ -310,15 +346,20 @@ func _process(dt: float) -> void:
 		for k_ in guises:
 			guises[k_].sort_out(cam.global_position, ahead, rich)
 	for k_ in guises:
-		guises[k_].flush(clock, 1.0 if k_.begins_with("%d " % G.net.me) and head(G.net.me).get("gold", false) else 0.0)
+		guises[k_].flush(clock, 1.0 if k_.begins_with("%d " % G.net.me) and head(G.net.me).get("gold", false) and (guises[k_].gold_ == null or not guises[k_].gold_.ready_) else 0.0)
 
 
 ## everybody has gone home: forget how they looked
 func clear() -> void:
 	for k in guises.keys():
-		if guises[k].n <= 0 and guises[k].ready_ and guises[k].out <= 0 and (guises[k].flat_ or DisplayServer.get_name() == "headless"):
-			guises[k].queue_free()
+		if not guises.has(k) or guises[k].gilt:      # (gold goes with the plain one)
+			continue
+		var l := [guises[k]] + ([guises[k].gold_] if guises[k].gold_ != null else [])
+		if l.all(func(g): return g.n <= 0 and g.ready_ and g.out <= 0 and (g.flat_ or DisplayServer.get_name() == "headless")):
+			for g in l:
+				g.queue_free()
 			guises.erase(k)
+			guises.erase(k + " g")
 
 
 ## that will do, thank you all. False if there was nobody
@@ -346,7 +387,7 @@ func gone() -> void:
 		if not c.dead:
 			c.dead = true
 			if c.whole and is_instance_valid(c.body):
-				c.guise.give(c.body)
+				c.wear.give(c.body)
 				c.body = null
 				c.whole = false
 			part(c)
@@ -365,7 +406,8 @@ func _foresee() -> void:
 		clear()
 	for s in G.bar:
 		if s != null and s.leg == "manyme":
-			_guise(0 if G.net.me == 1 else G.net.me, G.player)
+			var g = _guise(0 if G.net.me == 1 else G.net.me, G.player)
+			g.gild = g.gild or G.bar.any(func(q): return q != null and q.leg == "golden")
 			return
 
 
