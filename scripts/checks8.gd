@@ -3559,15 +3559,137 @@ func _hooks() -> void:
 	C.ok(P.vel.x > 14.0, "twice to the right and you go right: %.0f m/s" % P.vel.x)
 	bot.clear()
 	M.auto_in = Vector2.ZERO
-	var hp0: float = P.hp
-	G.god = false
-	t0 = G.now
-	while P.air and G.now - t0 < 6.0:
-		await M.get_tree().process_frame
-	var v2 := Vector2(P.vel.x, P.vel.z).length()
+	# somewhere flat to come down on
+	var flat_ := Vector3.ZERO
+	var best_ := 9e9
+	for i in 260:
+		var c := Vector3(fmod(i * 617.0, 5200.0) - 2600.0, 0, fmod(i * 1031.0, 5200.0) - 2600.0)
+		var lo := 9e9
+		var hi := -9e9
+		for k in 9:
+			var y: float = T.h(c.x + (k % 3 - 1) * 14.0, c.z - k * 9.0) + (99.0 if k % 2 == 0 and G.world.near(Vector3(c.x, 0, c.z - k * 9.0), 7.0).any(func(e): return e.r > .2) else 0.0)
+			lo = minf(lo, y); hi = maxf(hi, y)
+		if hi - lo < best_ and lo > T.pond(c.x, c.z) + 1.0:
+			best_ = hi - lo
+			flat_ = c
+	var come := func(high_: float, v: Vector3) -> Array:      # [what it did to you, how fast sideways, the pose]
+		P.hp = G.max_hp()
+		P.yaw = 0.0
+		P.global_position = T.at(flat_) + Vector3(0, high_, 0)
+		P.vel = v
+		P.air = true
+		L.rig.flown = v.length() > 20.0
+		P.ghost_t = 0.0
+		G.god = false
+		var h0: float = P.hp
+		var from_ := G.now
+		var tr := []
+		while P.air and G.now - from_ < 6.0:
+			tr.append(Vector2(P.vel.x, P.vel.z).length())
+			await M.get_tree().process_frame
+		print("rooms came down at %.0f %.0f: %s flat, then %.1f %s vy %.1f" % [P.global_position.x, P.global_position.z, tr.slice(-3).map(func(z): return snappedf(z, .1)), Vector2(P.vel.x, P.vel.z).length(), P.wire.get("mode", ""), L.rig.vy if L.worn() else -1.0])
+		await G.wait(.25)
+		G.god = true
+		return [h0 - P.hp, Vector2(P.vel.x, P.vel.z).length(), P.wire.get("mode", "")]
+	var got_: Array = await come.call(22.0, Vector3(0, 0, -30))
+	C.ok(got_[0] > 5.0 and got_[2] != "slide", "from 22 m up it hurts (%.0f) and there is no slide (%s)" % [got_[0], got_[2]])
+	await G.wait(1.0)
+	got_ = await come.call(1.6, Vector3(0, -4, -8))
+	C.ok(got_[2] != "slide", "too slow for a slide: %.0f m/s, %s" % [got_[1], got_[2]])
+	await G.wait(1.0)
+	got_ = await come.call(2.5, Vector3(0, -6, -32))
+	C.ok(got_[2] == "slide" and got_[0] < 1.0 and got_[1] > 18.0, "fast and low: you slide, %.0f m/s, hurt %.0f" % [got_[1], got_[0]])
+	C.ok(absf(P.sk.get_bone_pose_rotation(P.bi.legL).get_euler().x + 1.25) < .15, "on your heels, legs still (%.2f)" % P.sk.get_bone_pose_rotation(P.bi.legL).get_euler().x)
+	var way0 := atan2(P.vel.x, P.vel.z)
+	P.yaw = 0.0
+	M.auto_in = Vector2(1, 0)      # to the right
 	await G.wait(.4)
-	var v3 := Vector2(P.vel.x, P.vel.z).length()
-	C.ok(v2 > 12.0 and v3 > v2 * .55 and P.hp >= hp0 - 1.0, "you land and slide: %.0f, then %.0f m/s, health %.0f of %.0f" % [v2, v3, P.hp, hp0])
+	var bent := absf(wrapf(atan2(P.vel.x, P.vel.z) - way0, -PI, PI))
+	C.ok(bent > .5 and P.vel.x > 0, "and it goes where you steer it: %.0f degrees in .4 s" % rad_to_deg(bent))
+	M.auto_in = Vector2.ZERO
+	t0 = G.now
+	while P.wire.get("mode", "") == "slide" and G.now - t0 < 6.0:
+		await M.get_tree().process_frame
+	await G.wait(.4)
+	C.ok(G.now - t0 < 4.0 and P.wire.get("mode", "") == "" and Vector2(P.vel.x, P.vel.z).length() < 1.0, "left alone it is over in %.1f s and you stand (%s, %.1f m/s)" % [G.now - t0 - .4, P.wire.get("mode", ""), Vector2(P.vel.x, P.vel.z).length()])
+	await come.call(2.5, Vector3(0, -6, -32))
+	P.yaw = 0.0
+	M.auto_in = Vector2(0, 1)      # back
+	t0 = G.now
+	while P.wire.get("mode", "") == "slide" and G.now - t0 < 6.0:
+		await M.get_tree().process_frame
+	C.ok(G.now - t0 < .8, "pulling back stops you in %.1f s" % (G.now - t0))
+	M.auto_in = Vector2.ZERO
+	await G.wait(.6)
+	# holding the gas does not keep it going, and it is quiet with no line out
+	got_ = await come.call(2.5, Vector3(0, -6, -32))
+	bot["gas"] = true
+	M.auto_in = Vector2(0, -1)
+	Sfx.heard = []
+	t0 = G.now
+	while P.wire.get("mode", "") == "slide" and G.now - t0 < 6.0:
+		await M.get_tree().process_frame
+	C.ok(G.now - t0 < 2.4, "gas and forwards held: still over in %.1f s" % (G.now - t0))
+	C.ok(not Sfx.heard.has("gear_whir"), "no reeling without a hook")
+	bot.clear()
+	M.auto_in = Vector2.ZERO
+	await G.wait(.6)
+	# running and jumping is only that, gas or no gas
+	for g_ in [false, true]:
+		P.global_position = T.at(flat_)
+		P.vel = Vector3(0, 0, -8.6)
+		M.auto_in = Vector2(0, -1)
+		await G.wait(.3)
+		P.jump()
+		bot["gas"] = g_
+		var slid := false
+		t0 = G.now
+		while G.now - t0 < 2.2:
+			slid = slid or P.wire.get("mode", "") == "slide"
+			await M.get_tree().process_frame
+		C.ok(not slid, "a running jump%s ends on your feet" % (" with gas" if g_ else ""))
+		bot.clear()
+		M.auto_in = Vector2.ZERO
+		await G.wait(.8)
+	# up against a cliff
+	var foot_ := Vector3.INF
+	for i in 40000:
+		var c := Vector3(fmod(i * 617.3, 5200.0) - 2600.0, 0, fmod(i * 1031.0, 5200.0) - 2600.0)
+		var y: float = T.h(c.x, c.z)
+		if y > T.pond(c.x, c.z) + 1.0 and absf(T.h(c.x, c.z + 9.0) - y) < 1.0 and absf(T.h(c.x, c.z - 4.0) - y) < 1.0 and T.h(c.x, c.z - 15.0) - y > 11.0 and G.world.near(c, 7.0).all(func(e): return e.r < .3):
+			foot_ = c
+			break
+	if foot_ != Vector3.INF:
+		var keep := flat_
+		flat_ = foot_ + Vector3(0, 0, 6.0)
+		var y0: float = T.h(foot_.x, foot_.z)
+		P.yaw = 0.0
+		P.global_position = T.at(flat_) + Vector3(0, .5, 0)
+		P.vel = Vector3(0, -4, -34)
+		P.air = true
+		L.rig.flown = true
+		var most_ := 0.0
+		var slid := false
+		t0 = G.now
+		while G.now - t0 < 1.5:
+			most_ = maxf(most_, P.global_position.y - y0)
+			slid = slid or P.wire.get("mode", "") == "slide"
+			await M.get_tree().process_frame
+		C.ok(most_ < 6.0, "into a cliff at 34 m/s: %.1f m up it at most (slid %s)" % [most_, slid])
+		flat_ = keep
+	else:
+		C.ok(false, "no cliff found")
+	# Space twice: up
+	P.global_position = T.at(flat_)
+	P.vel = Vector3.ZERO
+	await G.wait(.6)
+	P.jump()
+	for z in [true, false, true, false]:
+		bot["jump"] = z
+		await G.wait(.07)
+	C.ok(P.vel.y > 15.0, "Space twice shoots you up at %.0f m/s" % P.vel.y)
+	bot.clear()
+	await G.wait(3.5)
 	G.god = true
 	# reeling round a point: the speed stays
 	await G.wait(1.0)
@@ -3587,14 +3709,54 @@ func _hooks() -> void:
 		L.rig.cd = 0.0
 		if sp > 0:
 			await G.wait(.06)
+		if sp == 0:      # held: nothing yet
+			var h0_: float = c.hp
+			for z in 40:
+				P.try_cast(z == 0)
+				await M.get_tree().physics_frame
+			C.ok(L.rig.wound and c.hp == h0_, "held back, and nobody is hurt yet (%s, %.0f)" % [L.rig.wound, h0_ - c.hp])
 		P.try_cast(true)
 		await G.wait(.6)
+		C.ok(not L.rig.wound, "let go")
 		hurt.append(99999.0 - c.hp)
 	C.ok(hurt[0] > 10.0 and hurt[1] > hurt[0] * 2.5, "a cut standing still does %.0f, one in passing %.0f" % hurt)
 	P.sel = 1
 	await G.wait(.2)
 	C.ok(L.worn(), "another spell in your hand, and the hooks are still there")
+	# the spin: arms and blades go round with the body
 	P.sel = 0
+	M.clear_mobs()
+	L.rig.cd = 0.0
+	await G.wait(.8)
+	L.blade(1)
+	var seen_ := []
+	for i in 24:
+		await M.get_tree().process_frame
+		var X: Transform3D = P.mdl.global_transform.affine_inverse() * P.sk.global_transform
+		var hipz: Vector3 = (X * P.sk.get_bone_global_pose(P.bi.hips)).basis.x
+		var arm: Vector3 = (X * P.sk.get_bone_global_pose(P.bi.handL)).origin - (X * P.sk.get_bone_global_pose(P.bi.handR)).origin
+		var bl: Vector3 = P.mdl.global_basis.inverse() * (L.rig.blade.L.global_basis.y - L.rig.blade.R.global_basis.y)
+		if L.rig.slash < .55:
+			seen_.append([absf(wrapf(atan2(hipz.x, hipz.z) - atan2(arm.x, arm.z), -PI, PI)), absf(wrapf(atan2(hipz.x, hipz.z) - atan2(bl.x, bl.z), -PI, PI)), atan2(hipz.x, hipz.z)])
+	C.ok(seen_.size() > 5 and seen_.all(func(q): return q[0] < .6 and q[1] < .9), "arms and blades turn with the body: off by %.2f and %.2f at most, over %d looks" % [seen_.map(func(q): return q[0]).max(), seen_.map(func(q): return q[1]).max(), seen_.size()])
+	# keys: Control both, Shift gas
+	P.global_position = T.at(Vector3(-1532, 0, -990)) + Vector3(0, .2, 0)
+	P.vel = Vector3.ZERO
+	P.yaw = best.yaw
+	P.pitch = .16
+	await G.wait(.6)
+	bot.clear()
+	bot["both"] = true
+	await G.wait(.8)
+	C.ok(L.rig.L.state == 2 and L.rig.R.state == 2, "Control throws both (%d %d)" % [L.rig.L.state, L.rig.R.state])
+	var e0: float = P.vel.length()
+	bot["gas"] = true
+	await G.wait(.4)
+	C.ok(L.rig.gas and L.rig.plume.pts.size() > 2, "Shift is the gas, and it leaves one stream (%d points)" % L.rig.plume.pts.size())
+	bot.clear()
+	await G.wait(.3)
+	C.ok(L.rig.L.state in [0, 3] and L.rig.R.state in [0, 3], "let go of Control and both come back")
+	P.sel = 1
 	P.unmake()
 	await G.wait(.3)
 	C.ok(not L.worn() and not P.has_state("gear"), "off again")

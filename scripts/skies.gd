@@ -6,7 +6,7 @@ const NICE := 360.0      # seconds it stays that way
 
 func _fairsky(_f: Vector3, _a: Vector3) -> void:
 	var X = G.main.sky.wx
-	var top: float = X.fronts.deck_y
+	var top: float = X.lid(pp())
 	var foot := pp()
 	_snd("chime", 1, .7)
 	_snd("whoosh_big", 0, 1.3)

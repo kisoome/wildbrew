@@ -8,6 +8,7 @@ uniform vec3 run = vec3(0.);  // how far that has taken them (it starts again af
 uniform float amount : hint_range(0., 1.) = 0.;
 uniform vec2 size = vec2(.012, .5);      // across, and along the way it flies. The second 0: a round flake
 uniform vec4 col : source_color = vec4(.8, .9, 1., .5);
+uniform vec3 moonlit = vec3(.42);   // what is left of its colour at night. Water has a light of its own: whatever there is, it catches
 uniform float wob = 0.;
 uniform float roof = 0.;      // under cover: how far around the eye nothing falls
 uniform float ring = 0.;      // 1: drops that have landed, as rings on the ground
@@ -37,7 +38,7 @@ void vertex() {
 		if (p.y < land(p.xz)) al = 0.;
 		vec3 to = p - cam;
 		float d = length(to);
-		al *= smoothstep(box.x * .5, box.x * .34, max(abs(to.x), abs(to.z))) * smoothstep(.5, 1.6, d);
+		al *= smoothstep(box.x * .5, box.x * .34, max(abs(to.x), abs(to.z))) * smoothstep(1.0, 3.6, d);
 		if (roof > .1) al *= smoothstep(roof, roof + 3., length(to.xz));
 		float w = max(size.x * mix(.6, 1.5, fract(id * 13.3)), d * .0011);
 		if (size.y > .001) {
@@ -53,6 +54,6 @@ void fragment() {
 	float r = length(UV);
 	float a = size.y > .001 ? 1. - smoothstep(.3, 1., abs(UV.y)) : 1. - smoothstep(.72, .92, r);
 	if (ring > .5) a = (1. - smoothstep(.10, .24, abs(r - .74))) * .9;
-	ALBEDO = col.rgb * mix(1., .42, night) * (1. + weather.w * .8);
+	ALBEDO = col.rgb * mix(vec3(1.), moonlit, night) * (1. + weather.w * .8);
 	ALPHA = a * al * col.a;
 }

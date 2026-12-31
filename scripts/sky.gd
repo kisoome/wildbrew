@@ -1,11 +1,17 @@
 extends Node3D
 ## Clouds you can fly through, weather that belongs to each land, and spells that rearrange the heavens.
+const CELLS := preload("res://scripts/cells.gd")
+const TILE := 7600.0     # the same clouds again after so many metres
+const PER := 640.0       # and so long, from the first wisp to the last
 const MOON := Vector3(-.35, .55, -.6)
 const AIR := {  # fog colour, fog thickness, what drifts in the air
 	"meadow": [Color(.70, .83, .96), .00022, "seeds"], "forest": [Color(.62, .80, .78), .00036, "seeds"], "peaks": [Color(.84, .91, 1.0), .00040, "snow"], "volcano": [Color(.50, .34, .33), .00075, "embers"], "canyon": [Color(.96, .80, .68), .00026, "sand"],
 	"lake": [Color(.70, .87, .98), .00022, "seeds"], "swamp": [Color(.50, .64, .54), .0016, "spores"], "autumn": [Color(.98, .84, .68), .00028, "leaves"], "desert": [Color(.98, .85, .66), .00038, "sand"], "jungle": [Color(.62, .84, .74), .00060, "spores"]}
 var mats := []
 var mms := []
+var puffs := []          # [where, half its size, when its turn is, its time]: to know whether one is in it
+var dens := .62
+var soak := -1.0
 var fog_c := Color(.7, .83, .96)
 var fog_d := .001
 var night_k := 0.0       # 0..1 forced night
@@ -37,19 +43,26 @@ func setup() -> void:
 	for v in 4:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
 		mm.mesh = G.mesh("cloud_%d" % v).duplicate()
-		var m: ShaderMaterial = G.shader_mat("cloud")
+		var m: ShaderMaterial = CELLS.lined({"tile": TILE, "fray": 14.0}, mm.mesh.get_aabb())
 		for i in mm.mesh.get_surface_count():
 			mm.mesh.surface_set_material(i, m)
 		mats.append(m)
-		var n := 24
+		var n := 46
 		mm.instance_count = n
 		var box: AABB = mm.mesh.get_aabb()
 		var unit := 1.0 / maxf(box.size.x, box.size.z)
+		var tm := mm.mesh.generate_triangle_mesh()
 		for i in n:
 			var w := rng.randf_range(130, 330) * (1.3 if v == 0 else 1.0)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(w, w * rng.randf_range(.8, 1.15), w) * unit)
-			mm.set_instance_transform(i, Transform3D(b, Vector3(rng.randf_range(-2600, 2600), rng.randf_range(300, 470), rng.randf_range(-2600, 2600))))
+			var at := Vector3(rng.randf_range(-.5, .5) * TILE, rng.randf_range(300, 470), rng.randf_range(-.5, .5) * TILE)
+			var turn := (i + rng.randf()) / n
+			var hour := rng.randf()
+			mm.set_instance_transform(i, Transform3D(b, at))
+			mm.set_instance_custom_data(i, Color(turn, hour, 0, 0))
+			puffs.append([at, Transform3D(b, Vector3.ZERO).affine_inverse(), box, turn, hour, tm, b])
 		var q := MultiMeshInstance3D.new()
 		q.multimesh = mm
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -60,7 +73,9 @@ func setup() -> void:
 	wx = load("res://scripts/weather.gd").new()
 	add_child(wx)
 	wx.setup()
-	mats.append(wx.fronts.deck_m)
+	mats.append(wx.cells.mat)
+	for m in mats.duplicate():      # and what is inside them
+		mats.append(m.next_pass)
 	_drift("snow", 260, 6.0, 0, Color(1, 1, 1), .055, Vector3(1.2, -2.2, .5), .5)
 	_drift("leaves", 60, 8.0, 2, Color(1.0, .52, .14), .17, Vector3(1.6, -.9, .8), .8)
 	_drift("embers", 110, 4.0, 0, Color(1.6, .62, .14), .06, Vector3(.4, 1.8, .2), 1.0)
@@ -148,9 +163,15 @@ func _process(dt: float) -> void:
 	_parting(d)
 	for q in mms:
 		q.visible = clear_k < .98
-		q.position.x = fmod(G.now * 1.6, 5200.0)
+		q.position.x = fmod(wx.clock() * 1.6, TILE)
 		var eye: Vector3 = G.player.cam.global_position
-		q.custom_aabb = AABB(Vector3(eye.x - q.position.x - 2800.0, 150, eye.z - 2800.0), Vector3(5600, 600, 5600))
+		q.custom_aabb = AABB(Vector3(eye.x - q.position.x - TILE * .52, 150, eye.z - TILE * .52), Vector3(TILE * 1.04, 600, TILE * 1.04))
+	var many: float = {"clear": .62, "cloud": 1.0, "mist": .5}.get(wx.kind, .3)
+	dens = many if wx.fresh else move_toward(dens, many, d * .02)
+	for i in [0, 1, 2, 3, 5, 6, 7, 8]:
+		mats[i].set_shader_parameter("dens", dens)
+		mats[i].set_shader_parameter("sky_t", fposmod(wx.clock() / PER, 1.0))
+	_soaked(G.player.cam.global_position)
 	_breaking(d)
 	var c: Vector3 = G.player.cam.global_position
 	var b: String = G.terrain.biome_at(c.x, c.z)
@@ -171,6 +192,30 @@ func _process(dt: float) -> void:
 	if cur == "sand" and wx.v.sand < .05 or cur == "snow" and wx.v.snow < .05:      # on a clear day nothing comes down
 		air[cur].emitting = false
 	air[cur].global_position = c + G.player.vel * .7
+
+
+## how deep in one of the white ones the eye is. The same sums as in cloud.gdshader
+func _soaked(eye: Vector3) -> void:
+	soak = -1.0
+	if eye.y < 200.0 or eye.y > 900.0 or clear_k > .5:
+		return
+	var off: float = mms[0].position.x
+	var now_ := wx.clock() / PER as float
+	for q in puffs:
+		var o: Vector3 = q[0]
+		var x := wrapf(eye.x - o.x - off, -TILE * .5, TILE * .5)
+		if absf(x) > 300.0:
+			continue
+		var z := wrapf(eye.z - o.z, -TILE * .5, TILE * .5)
+		if absf(z) > 300.0:
+			continue
+		var life := fposmod(now_ + q[4], 1.0)
+		var form := smoothstep(0.0, .14, life) * smoothstep(1.0, .84, life) * smoothstep(q[3], q[3] + .25, dens * 1.25)
+		if wx.fronts.open_t >= 0 and Vector2(eye.x - wx.fronts.open_at.x, eye.z - wx.fronts.open_at.z).length() < wx.fronts.open_r:
+			form = 0.0
+		var l: Vector3 = q[1] * Vector3(x, eye.y - o.y, z)
+		if form > .5 and q[2].has_point(l):
+			soak = maxf(soak, CELLS.deep(q[5], Transform3D(q[6], Vector3.ZERO), l))
 
 
 # ------------------------------------------------------------ the end of the moon

@@ -4,7 +4,7 @@ render_mode unshaded, shadows_disabled, fog_disabled, cull_front, depth_draw_nev
 // A cloud with an inside. Only looked into where its own small box is on the screen, and empty air is crossed in long strides.
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float go = 0.0;      // how fast it is going: it draws out behind
-uniform float here = 1.0;    // 0: not yet
+uniform float born = 1.0;    // 0: not yet
 uniform vec4 lit : source_color = vec4(1., .93, .52, 1.);
 uniform vec4 mid : source_color = vec4(1., .76, .20, 1.);
 uniform vec4 low : source_color = vec4(.86, .43, .16, 1.);
@@ -23,7 +23,7 @@ float blobs(vec3 p) {
 		b.z -= back * go * .75;
 		b.x += sin(fx_time * 1.7 + float(i) * 2.1) * .025 + sin(fx_time * 3.1 - b.z * 2.) * back * .07;
 		b.y += sin(fx_time * 1.3 + float(i) * 1.7) * .02;
-		b.w *= here * (1. + .04 * sin(fx_time * 1.9 + float(i)));
+		b.w *= born * (1. + .04 * sin(fx_time * 1.9 + float(i)));
 		float q = length((p - b.xyz) * vec3(1., 1.45, 1. - back * go * .35)) - b.w;
 		float h = clamp(.5 + .5 * (d - q) / .17, 0., 1.);
 		d = mix(d, q, h) - .17 * h * (1. - h);

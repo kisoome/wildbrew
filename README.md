@@ -40,10 +40,12 @@ With the hook gear on:
 | Key | Action |
 | --- | --- |
 | Q / E | Left / right hook, for as long as you hold it |
-| Space | Gas. Tap a direction twice for a burst |
-| Wheel | Reel in and out |
+| Ctrl | Both hooks at once |
+| Space twice, quickly | A burst of gas straight up |
+| Shift | Gas. Tap a direction twice for a burst |
+| Wheel | Up: longer line. Down: shorter |
 | Left mouse / right mouse | Cut / spin |
-| R | Take it off |
+| R | Take it off, whatever spell you are holding |
 
 ## The world
 

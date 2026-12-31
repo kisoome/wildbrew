@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 14
+const VER := 15
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
@@ -1242,6 +1242,8 @@ func _on_sky(a: Array) -> void:
 	X.lead = a[0] - G.now
 	if a[1] == "" or X.KIND.has(a[1]):
 		X.force = a[1]
+	X.where = a[3] if a.size() > 4 and a[3] is Vector2 and a[3].is_finite() else null
+	X.since = a[4] if a.size() > 4 and a[4] is float and is_finite(a[4]) else 0.0
 	X.fair = G.now + minf(a[2], 900.0) if a[2] > 0 else X.fair
 
 

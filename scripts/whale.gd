@@ -12,7 +12,8 @@ const WAY := [
 	[Vector2(500, 1900), Vector2(900, 620), Vector2(.0041, .0078), Vector2(4.0, 1.7), .42]]      # that one is with her mother
 var way := 0
 var deck
-var fins := []
+var hide_ := []           # her own skin, a piece for every bone: that is what one stands on
+static var _parts := {}      # the same for all of them; each has its own size
 var fall := 0.0
 var lies := -1.0
 var sing := 20.0
@@ -39,22 +40,56 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 	deck = DECK.new()
 	add_child(deck)
 	deck.top_level = true
-	var q := PackedVector3Array()
-	for i in range(1, 10):
-		var a := i * PI / 10.0
-		for j in 12:
-			q.append(Vector3(sin(a) * cos(j * TAU / 12) * 3.2, sin(a) * sin(j * TAU / 12) * 2.8, 2.5 + cos(a) * 6.8) * sc)
-	q.append(Vector3(0, 0, 9.3) * sc)
-	deck.hull(q)
-	q = PackedVector3Array()
-	for r in [[-2.0, 2.4, .1], [-5.8, 1.6, .25], [-9.5, .95, .5], [-12.8, .5, .7]]:
-		for j in 8:
-			q.append(Vector3(cos(j * TAU / 8) * r[1], r[2] + sin(j * TAU / 8) * r[1], r[0]) * sc)
-	deck.hull(q)
-	for s in ["L", "R"]:
-		var e := 1.0 if s == "L" else -1.0
-		fins.append([deck.box(Vector3(3.8, .5, 2.0) * sc, Transform3D()), "fin" + s, Vector3(4.1 * e, -1.1, 2.0)])
-		fins.append([deck.box(Vector3(2.9, .45, 1.5) * sc, Transform3D()), "ftip" + s, Vector3(6.8 * e, -1.05, .2)])
+	if _parts.is_empty():
+		_skin()
+	var big := Transform3D(Basis.from_scale(Vector3.ONE * sc), Vector3.ZERO)
+	for how in _parts:
+		var c := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(big * (_parts[how][1] as PackedVector3Array))
+		c.shape = sh
+		deck.add_child(c)
+		hide_.append([c, _parts[how][0]])
+
+
+## every triangle of her, sorted by the bones that carry it.
+func _skin() -> void:
+	_parts = {}
+	for mi in mdl.find_children("*", "MeshInstance3D", true, false):
+		if mi.skin == null:
+			continue
+		for sf in mi.mesh.get_surface_count():
+			var A: Array = mi.mesh.surface_get_arrays(sf)
+			var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+			var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+			var B: PackedInt32Array = A[Mesh.ARRAY_BONES]
+			var W: PackedFloat32Array = A[Mesh.ARRAY_WEIGHTS]
+			var n: int = B.size() / V.size()
+			for f in range(0, I.size(), 3):
+				var much := {}
+				for k in 3:
+					for e in n:
+						var o: int = I[f + k] * n + e
+						much[B[o]] = much.get(B[o], 0.0) + W[o]
+				var all := 0.0      # in sixths: whatever hangs on the same bones equally much is one piece
+				var mix := []
+				for k in much:
+					var w6 := roundi(much[k] * 2.0)
+					if w6 > 0:
+						mix.append([k, w6])
+						all += w6
+				mix.sort()
+				var key := str(mix)
+				if not _parts.has(key):
+					var bones := []
+					for m in mix:
+						var nm: String = mi.skin.get_bind_name(m[0])
+						bones.append([sk.find_bone(nm) if nm != "" else mi.skin.get_bind_bone(m[0]), m[1] / all])
+					_parts[key] = [bones, PackedVector3Array()]
+				var F: PackedVector3Array = _parts[key][1]
+				for k in 3:
+					F.append(V[I[f + k]])
+				_parts[key][1] = F
 
 
 func mid() -> Vector3:
@@ -109,11 +144,15 @@ func _process(dt: float) -> void:
 	_swim_pose()
 	if dead:
 		return
-	if far < 90.0 or deck == G.player.deck:
-		for q in fins:
-			var i: int = bi[q[1]]
-			var x: Transform3D = sk.get_bone_global_pose(i) * sk.get_bone_global_rest(i).affine_inverse() * Transform3D(Basis(), q[2])
-			q[0].transform = Transform3D(x.basis.orthonormalized(), x.origin * sc)
+	if far < 50.0 or deck == G.player.deck or far < 160.0 and Engine.get_process_frames() % 6 == way % 6:
+		for q in hide_:
+			var bs := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
+			var o := Vector3.ZERO
+			for e in q[1]:      # between two bones it goes halfway with each, as the skin does
+				var x: Transform3D = sk.get_bone_global_pose(e[0]) * sk.get_bone_global_rest(e[0]).affine_inverse()
+				bs.x += x.basis.x * e[1]; bs.y += x.basis.y * e[1]; bs.z += x.basis.z * e[1]
+				o += x.origin * e[1]
+			q[0].transform = Transform3D(bs.orthonormalized(), o * sc)
 	sing -= dt
 	if sing < 0:
 		sing = randf_range(24, 50)

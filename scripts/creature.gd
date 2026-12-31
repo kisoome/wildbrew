@@ -917,6 +917,12 @@ func say(s: String, sec := 3.5) -> void:
 	talk_t = sec
 
 
+## somebody's animal: it only runs from you if you have hurt it
+const KEPT := ["cow", "pig", "sheep", "packcamel", "chicken"]
+func kept() -> bool:
+	return pen > 0 or kind in KEPT
+
+
 ## deer bolt, foxes slip away, birds take off, and boars take it personally
 var pen := 0.0          # how far from home it may go: farm animals stay on the farm
 func _wild_ai(dt: float, sp: float) -> void:
@@ -930,7 +936,7 @@ func _wild_ai(dt: float, sp: float) -> void:
 		if dist < see:
 			_angry()
 			return
-	elif dist < see and scared < t:
+	elif dist < see and scared < t and not kept():      # (those that live with people know people)
 		scared = t + randf_range(2.0, 3.6)
 		if w == "bird" or randf() < .3:
 			Sfx.at(d.snd, global_position, -6, randf_range(.9, 1.2))

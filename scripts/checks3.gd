@@ -71,8 +71,8 @@ func go(c_, M_, part: String) -> void:
 		G.ui.show_panel("friend")
 		await G.wait(.3)
 		await c.snap(M, "net_menu")
-	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee", "update25"] else "arena" if kind == "loop" else "sandbox")   # the same buttons a player presses
-	if kind in ["story", "saga", "update25"]:   # nothing wanders into the test
+	G.ui._open_door("new" if kind in ["story", "saga", "match", "flee", "update25", "wires26"] else "arena" if kind == "loop" else "sandbox")   # the same buttons a player presses
+	if kind in ["story", "saga", "update25", "wires26"]:   # nothing wanders into the test
 		G.rules.mobs = false
 	ok(G.net.hosting and M.playing, "door opens")
 	if kind == "luna":
@@ -3685,7 +3685,7 @@ func c_all25(_a) -> Dictionary:
 	var other = G.net.rival.n
 	var K = G.world.kettles
 	return {"back": G.world.gems.back.keys(), "crystals": G.crystals, "pots": K.list.map(func(q): return [q.p, q.left]), "hot": K.near(P.global_position), "force": X.force, "fair": X.fair > G.now, "slides": X.slides.on.size(),
-		"whales": G.creatures.filter(func(w): return w.kind == "whale").map(func(w): return w.global_position), "arms": other != null and other.has_state("arms") and other.more != null, "folk": G.creatures.filter(func(w): return w.kind == "local" and not w.dead).size(), "p": P.global_position, "hp": P.hp, "clock": X.clock()}
+		"whales": G.creatures.filter(func(w): return w.kind == "whale").map(func(w): return w.global_position), "arms": other != null and other.has_state("arms") and other.more != null, "folk": G.creatures.filter(func(w): return w.kind == "local" and not w.dead).size(), "p": P.global_position, "hp": P.hp, "clock": X.clock(), "cloud": [X.cells.called.at, X.cells.on[X.cells.called.key].get("grow", 0.0)] if X.cells.called != null else null}
 
 
 func c_hit25(a) -> void:
@@ -3764,6 +3764,8 @@ func update25() -> void:
 	await G.wait(9.5)
 	u = await ask("all25")
 	ok(u.force == "storm" and absf(u.clock - X.clock()) < 1.5, "the same weather: %s, clocks %.1f %.1f" % [u.force, u.clock, X.clock()])
+	var mine_ = c_all25(null).cloud
+	ok(mine_ != null and u.cloud != null and mine_[0].distance_to(u.cloud[0]) < 1.0 and absf(mine_[1] - u.cloud[1]) < .08, "the same cloud in the same place, as far along: %s %s" % [mine_, u.cloud])
 	await ask("leg25", ["fairsky"])
 	await G.wait(3.0)
 	u = await ask("all25")
@@ -3854,3 +3856,60 @@ func c_gold_why(_a) -> Array:
 	for z in M.horde.all:
 		o.append([z.nid, snappedf(z.phase, .001), z.flies, z.golden, z.whole, z.d.get("fly", 0.0) > 0, z.guise.gilt, z.visible, z.cloud])
 	return o
+
+
+## the hooks: whatever I do, the other one sees me do it
+func wires26() -> void:
+	var P = G.player
+	put(G.terrain.at(Vector3(0, 0, -200)))
+	await ask("put", [G.terrain.at(Vector3(6, 0, -200))])
+	await G.wait(1.0)
+	c_leg25(["gear"])
+	await G.wait(1.5)
+	var L = M.legends
+	ok(L.worn(), "mine are on")
+	var bot := {}
+	L.rig["bot"] = bot
+	# wound up, for as long as it is held
+	for i in 40:
+		L.wind()
+		await M.get_tree().process_frame
+	var u: Dictionary = await wind_ask_(L)
+	ok(u.get("wind", false), "they see me wind up: %s" % [u])
+	await G.wait(.7)
+	u = await ask("wire26")
+	ok(not u.get("wind", true), "and let go")
+	# up there: a burst
+	for q in [["d", "right"], ["s", "back"]]:
+		P.global_position = G.terrain.at(Vector3(0, 0, -200)) + Vector3(0, 60, 0)
+		P.vel = Vector3(0, 0, -25)
+		P.air = true
+		await G.wait(.6)
+		bot[q[0]] = true
+		await G.wait(.07)
+		bot.erase(q[0])
+		await G.wait(.07)
+		bot[q[0]] = true
+		await G.wait(.12)
+		bot.clear()
+		u = await ask("wire26")
+		ok(u.get("ago", 9.0) < .8 and absf(wrapf(u.ba - P.wire.ba, -PI, PI)) < .6 and u.mode == "air", "they see me burst to the %s: %s, here %.2f" % [q[1], u, P.wire.ba])
+		await G.wait(.8)
+
+
+## (while it is still being held)
+func wind_ask_(L) -> Dictionary:
+	var box := {}
+	var go := func(): box["u"] = await ask("wire26")
+	go.call()
+	for i in 200:
+		L.wind()
+		await M.get_tree().process_frame
+		if box.has("u"):
+			break
+	return box.get("u", {})
+
+
+func c_wire26(_a) -> Dictionary:
+	var n = G.net.rival.n
+	return {"mode": n.wire.get("mode", "?"), "wind": n.wire.get("wind", false), "ago": n.t - float(n.wire.get("burst", -9.0)), "ba": n.wire.get("ba", 9.0)}

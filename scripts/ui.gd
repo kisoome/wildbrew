@@ -23,6 +23,7 @@ var goal: Label
 var quest_l: Label
 var clock: Label
 var cross: Control
+var gearkeys: Label
 var hooks := []            # [is there something to hook on to, what the left one is doing, what the right one is doing]
 var name_l: Label
 var ban: VBoxContainer
@@ -255,6 +256,10 @@ func _hud() -> void:
 	hk.name = "keys"
 	hk.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(place(hk, 1, 1, Vector2(-22, -16), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN))
+	gearkeys = ol(lab("Q E one hook   Ctrl both   Wheel up longer, down shorter   Shift gas\nDirection twice: burst   Space twice: up   R take the hooks off", 15, Color("dce8ff")), 6)      # for as long as you wear them
+	gearkeys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gearkeys.visible = false
+	hud.add_child(place(gearkeys, 1, 1, Vector2(-22, -74), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN))
 
 
 # ------------------------------------------------------------ messages
@@ -415,6 +420,7 @@ func _process(dt: float) -> void:
 			if is_instance_valid(loots[id].l):
 				loots[id].l.queue_free()
 			loots.erase(id)
+	gearkeys.visible = p.has_state("gear") and not p.dead
 	bossb.visible = boss_c != null and is_instance_valid(boss_c) and not boss_c.dead and boss_c.global_position.distance_to(p.global_position) < 130
 	if bossb.visible:
 		var low := 118.0 if G.duel.on else 82.0      # under the line that says which wave it is

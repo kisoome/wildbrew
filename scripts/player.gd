@@ -37,6 +37,7 @@ const KATA := preload("res://scripts/kata.gd")
 const WIELD := preload("res://scripts/wield.gd")
 const ARMS := preload("res://scripts/arms.gd")
 var more = null        # the second pair of arms, while you have one
+const BURST := .52
 var wire := {}         # on two wires: what that does to the rest of you, for as long as somebody keeps saying so (see gear.gd)
 var beat := {}         # drumming: where both hands are, for as long as somebody keeps saying so (see drums.gd)
 var pose_u := 0.0      # how far along a pose that has two halves is
@@ -90,6 +91,11 @@ var raincloud: Node3D
 var coyote := 0.0
 var reach_t := 0.0
 var cape := Vector3.ZERO
+var cloth := Vector2.ZERO      # how far the cape is off your back, and to the side
+var cloth_ph := 0.0
+var kicked := 0.0
+var locks := Vector2.ZERO      # long hair, likewise
+var locks_t := 0.0
 var qs := 0.0            # quicksilver speed, yours to set
 var gas := false         # for checks: pretend the left button is held
 var glide := 0.0
@@ -782,7 +788,7 @@ func geared() -> bool:
 
 ## R: everything back as it was, wherever it is on the bar and even if it is not
 func unmake() -> void:
-	if geared():
+	if has_state("gear") and not dead:      # whatever is in your hand
 		lg.take_off()
 		return
 	if drumming():
@@ -816,7 +822,7 @@ func try_cast(first: bool, tick := false) -> void:
 			lg.tap(false)
 		return
 	if geared() and quick_s == null:
-		lg.blade(0)
+		lg.wind()
 		return
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
@@ -1451,8 +1457,6 @@ func jump() -> void:
 		air = true
 		Sfx.at("jump", global_position, -6)
 		return
-	if has_state("gear") and air and coyote <= 0:      # in the air that button is the gas
-		return
 	if dead or charging() and not charging_run() or has_state("fly") or has_state("wisp") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
 	if coyote > 0 or jumps > 0:
@@ -1495,7 +1499,7 @@ func _ground_snd() -> String:
 func soft_fall() -> bool:
 	if has_state("leapt"):
 		return true
-	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash", "gear"]:
+	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash"]:
 		if has_state(q):
 			return true
 	if has_buff("void") or has_side("bomb") or kin.soft() or steed.on():
@@ -1849,7 +1853,7 @@ func _spring(dt: float, sp: float, fly: bool, swim: bool) -> void:
 	var fc := Vector3(sin(mdl.rotation.y), 0, cos(mdl.rotation.y))
 	var turn := wrapf(mdl.rotation.y - pry, -PI, PI) / maxf(dt, .001)
 	pry = mdl.rotation.y
-	if air and pair and vel.y - pv.y > 5.0 and not fly and has_state("dash") == false:   # the second jump is a somersault
+	if air and pair and vel.y - pv.y > 5.0 and not fly and has_state("dash") == false and not wire.get("mode", "") == "air":   # the second jump is a somersault
 		flip_t = .5
 		flip_s = -1.0 if vel.dot(fc) < -1.0 else 1.0
 	if air and not pair and vel.y > 4:
@@ -2055,6 +2059,52 @@ func _drum_pose(dt: float, k: float, go: float) -> void:
 	_reach_to(beat, minf(1.0, dt * 48.0))
 
 
+## which way cloth hangs that is fixed to this bone: down, and away with the wind of your own speed. Seen from the body as it lies in the air now,
+## so on somebody lying on the wind it streams along the back. Never through the body, never over the head
+func _hang(bone: String) -> Vector2:
+	var d := Vector3(0, -9.8, 0) - vel * vel.length() * .065
+	d = ((sk.global_basis * sk.get_bone_global_pose(bi[bone]).basis).orthonormalized().inverse() * d).normalized()
+	var a := atan2(-d.z, -d.y)
+	if a < -1.9:      # straight up from below: it billows behind you
+		a += TAU
+	return Vector2(clampf(a, -.06, 1.15), clampf(-d.x * .6, -.4, .4))
+
+
+## how far a cape has to stand off for both legs to stay in front of it
+func _heels() -> float:
+	var to := (sk.get_bone_global_pose(bi.chest) * sk.get_bone_rest(bi.cape1)).affine_inverse()
+	var a := 0.0
+	for z in [["shinL", 0.0, .065], ["shinR", 0.0, .065], ["shinL", -.11, .07], ["shinR", -.11, .07], ["footL", 0.0, .09], ["footR", 0.0, .09]]:
+		var p: Vector3 = to * (sk.get_bone_global_pose(bi[z[0]]) * Vector3(0, z[1], 0))
+		var far := Vector2(p.y, p.z).length()
+		if p.y < -.05 or p.z < 0:
+			a = maxf(a, atan2(-p.z, -p.y) + z[2] / maxf(far, .12))
+	return clampf(a, 0.0, 1.3)
+
+
+## a burst of gas, for as long as it takes: over forwards, over backwards, or round to one side. Out of it into the way you fly from there
+func _burst_pose(u: float, a: float, q: float) -> Dictionary:
+	var turn := TAU * (1.0 - pow(1.0 - u, 2.2))
+	var tuck := sin(minf(1.0, u * 1.25) * PI)
+	var side := absf(a) > .8 and absf(a) < 2.35
+	var ax := Vector3(0, 0, -signf(a)) if side else Vector3(1, 0, 0) if absf(a) <= .8 else Vector3(-1, 0, 0)
+	var lie_ := Vector3(.35, 0, 0) if side else Vector3(.9, 0, 0) if absf(a) <= .8 else Vector3(-.35, 0, 0)
+	sk.set_bone_pose_rotation(bi.hips, (Quaternion(ax, turn) * Quaternion.from_euler(lie_ * smoothstep(.3, 1.0, u))).normalized())
+	if side:      # long, not a ball: one knee up, the other leg follows
+		var s := signf(a)      # (left is plus)
+		b("chest", .12, s * .45 * tuck, 0, q); b("head", -.15, s * .5 * tuck, 0, q)
+		b("legL", (-1.25 if s > 0 else -.15) * tuck, 0, .10, q); b("legR", (-1.25 if s < 0 else -.15) * tuck, 0, -.10, q)
+		b("shinL", (1.7 if s > 0 else .55) * tuck + .2, 0, 0, q); b("shinR", (1.7 if s < 0 else .55) * tuck + .2, 0, 0, q)
+		return {"R": Vector3(-.20 - .16 * float(s < 0), .10, .10 - .22 * float(s > 0)), "L": Vector3(.20 + .16 * float(s > 0), .10, .10 - .22 * float(s < 0))}
+	if absf(a) <= .8:      # a tight ball, and out of it like an arrow
+		b("chest", .55 * tuck, 0, 0, q); b("head", .35 * tuck - .5 * (1.0 - tuck), 0, 0, q)
+		b("legL", -1.7 * tuck, 0, .05, q); b("legR", -1.6 * tuck, 0, -.05, q); b("shinL", 1.9 * tuck + .15, 0, 0, q); b("shinR", 1.9 * tuck + .3, 0, 0, q)
+		return {"R": Vector3(-.24, -.02, .16).lerp(Vector3(-.34, -.10, -.14), 1.0 - tuck), "L": Vector3(.24, -.02, .16).lerp(Vector3(.34, -.10, -.14), 1.0 - tuck)}
+	b("chest", -.30 * tuck, 0, 0, q); b("head", -.25 * tuck + .15, 0, 0, q)      # backwards: arched, arms wide, feet first to stop on
+	b("legL", -.9 * tuck - .35, 0, .16, q); b("legR", -.55 * tuck - .25, 0, -.16, q); b("shinL", .9 * tuck + .2, 0, 0, q); b("shinR", 1.2 * tuck + .3, 0, 0, q)
+	return {"R": Vector3(-.40, .12, .02), "L": Vector3(.40, .12, .02)}
+
+
 ## two blades, and a wire that has other plans for your hips
 func _gear_pose(dt: float, k: float, go: float, sn: float) -> void:
 	var q := minf(1.0, dt * 16.0)
@@ -2072,9 +2122,21 @@ func _gear_pose(dt: float, k: float, go: float, sn: float) -> void:
 			b("shinL", .62, 0, 0, q); b("shinR", 1.05, 0, 0, q); b("footL", .5, 0, 0, q); b("footR", .4, 0, 0, q)
 			h["R"] = Vector3(-.37, -.03 - .04 * lean, -.10)
 			h["L"] = Vector3(.37, -.03 + .04 * lean, -.10)
+			var one: float = wire.get("one", 0.0)      # on one wire: that side leads, the other trails
+			if one != 0.0:
+				b("chest", .10 - tilt * .12, one * .38 + lean * .15, 0, q)
+				b("legL", -.55 if one > 0 else .30, 0, .10, q); b("legR", -.55 if one < 0 else .30, 0, -.08, q)
+				b("shinL", 1.15 if one > 0 else .45, 0, 0, q); b("shinR", 1.15 if one < 0 else .45, 0, 0, q)
+				h["L" if one > 0 else "R"] = Vector3(.30 * one, -.02, .14)
+				h["R" if one > 0 else "L"] = Vector3(-.40 * one, .02, -.16)
+			var bu: float = (t - float(wire.get("burst", -9.0))) / BURST
+			if bu < 1.0:
+				h.merge(_burst_pose(bu, wire.get("ba", 0.0), 1.0 - exp(-dt * 26.0)), true)
 			pose_low = lerpf(pose_low, 0.0, q)
 		"slide":
-			b("hips", -.20, .35 * way, 0, q); b("chest", .42, -.2 * way, 0, q); b("head", -.15, -.1 * way, 0, q)
+			q = lerpf(q, 1.0, smoothstep(0.0, .16, t - float(wire.get("since", t))))      # all the way into it, not half
+			var st_: float = wire.get("steer", 0.0)      # leaning into the bend
+			b("hips", -.20, .35 * way, st_ * .30, q); b("chest", .42, -.2 * way, st_ * .18, q); b("head", -.15, -.1 * way, -st_ * .25, q)
 			b("legL", -1.25, 0, .22, q); b("shinL", .75, 0, 0, q); b("legR", -.35, 0, -.25, q); b("shinR", 1.75, 0, 0, q); b("footL", .35, 0, 0, q)
 			h["R"] = Vector3(-.36, -.10, .06)
 			h["L"] = Vector3(.40, .10, -.10)
@@ -2087,12 +2149,17 @@ func _gear_pose(dt: float, k: float, go: float, sn: float) -> void:
 				b("chest", .26 * e, -sn * .12 * go, 0, k)
 			pose_low = lerpf(pose_low, 0.0, k)
 	if u >= 0.0:
-		q = minf(1.0, dt * 40.0)
+		q = minf(1.0, dt * 60.0)
 		if wire.spin:      # all of you
-			b("hips", .55, u * u * (3.0 - 2.0 * u) * TAU * 2.0 * way, 0, 1.0)
+			var turn := Vector3(.55, u * u * (3.0 - 2.0 * u) * TAU * 2.0 * way, 0)
+			b("hips", turn.x, turn.y, 0, 1.0)
 			b("chest", .05, 0, 0, q)
-			h["R"] = Vector3(-.44, .06, .02)
-			h["L"] = Vector3(.44, .06, .02)
+			var round_ := Basis.from_euler(turn)      # arms and blades go round with you
+			h["R"] = round_ * Vector3(-.44, .06, .02)
+			h["L"] = round_ * Vector3(.44, .06, .02)
+			h["Re"] = round_ * h["Re"]
+			h["Le"] = round_ * h["Le"]
+			q = 1.0
 		else:      # both of them, from one side to the other
 			var a := lerpf(2.1, -1.9, smoothstep(.12, .78, u)) * way
 			b("chest", .16, a * .42, 0, q)
@@ -2101,6 +2168,15 @@ func _gear_pose(dt: float, k: float, go: float, sn: float) -> void:
 			h["L"] = Vector3(sin(a + .28) * .40, .02 - .04 * cos(a), .05 + cos(a + .28) * .34)
 			h["Re"] = Vector3(-.8, -.6, -.2)
 			h["Le"] = Vector3(.8, -.6, -.2)
+	elif wire.get("wind", false):      # wound up, and held there
+		q = minf(1.0, dt * 18.0)
+		var a := (2.2 + sin(t * 9.0) * .02) * way
+		b("chest", .20, a * .46, 0, q); b("head", -.10, -a * .36, 0, q)
+		a *= .66
+		h["R"] = Vector3(sin(a - .28) * .40, .06 + .10 * cos(a), .05 + cos(a - .28) * .34)
+		h["L"] = Vector3(sin(a + .28) * .40, .02 - .04 * cos(a), .05 + cos(a + .28) * .34)
+		h["Re"] = Vector3(-.8, -.6, -.2)
+		h["Le"] = Vector3(.8, -.6, -.2)
 	_reach_to(h, q)
 
 
@@ -2226,6 +2302,8 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	if (form == "wolf" and kin.changing() or form != "wolf" and has_state("wolf")) and not steed.on():      # busy turning into something: they stay as they stood
 		if face_y == INF:
 			fc = mdl.rotation.y
+	elif t - float(wire.get("burst", -9.0)) < BURST and air and cast_t <= 0 and not steed.on():      # they face as they faced, and go over
+		fc = wire.bf
 	elif t < strike_t and not steed.on():      # the arm goes out at whoever you ran into
 		fc = strike_y
 	elif t < beat.get("till", -9.0) and beat.has("face") and not steed.on():
@@ -2250,6 +2328,8 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		fc = atan2(vel.x, vel.z)
 	face_y = fc
 	mdl.rotation.y = lerp_angle(mdl.rotation.y, fc, minf(1, dt * (12 if cast_t <= 0 or cast_k in ["ninja", "sparks", "disc", "carryR"] else 20)))
+	if t < wire.get("till", -9.0) and wire.get("mode", "") == "slide":      # on your heels: those legs are not running
+		sp = 0.0
 	var k := minf(1, dt * 14)
 	var go := clampf(sp / 6.0, 0, 1.25)
 	var run := clampf((sp - 6.0) / 3.0, 0, 1)
@@ -2336,7 +2416,17 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		bend = -Basis(sk.get_bone_pose_rotation(bi.head)).get_euler().x * smoothstep(.2, .8, soar)
 	trail = lerpf(trail, clampf(bend + .10 * float(bend > .1), 0, 1.35), minf(1, dt * 9))
 	var fl := sin(t * 7) * .06 * (1 + go)
-	b("cape1", cape.x * .75 + fl, 0, cape.z, 1); b("cape2", cape.x * .55 + sin(t * 7 - 1) * .10 * (1 + go), 0, cape.z * .7 + sin(t * 4) * .03, 1)
+	var gale := clampf(vel.length() / 32.0, 0, 1)
+	cloth = cloth.lerp(_hang("chest"), minf(1, dt * 8))
+	var kick := _heels()      # a leg going back takes the cloth along
+	kicked = lerpf(kicked, kick, minf(1, dt * (30.0 if kick > kicked else 7.0)))
+	var off_ := maxf(cloth.x, kicked)
+	cloth_ph += dt * (6.0 + 9.0 * gale)
+	var rip := (.05 + .05 * minf(go, 1.0) + .05 * gale)
+	b("cape1", off_ * .74 + sin(cloth_ph) * rip * .7, 0, cloth.y * .7, 1); b("cape2", off_ * .34 + sin(cloth_ph - 1.3) * rip * 1.7, sin(cloth_ph * .6) * .10 * gale, cloth.y * .4 + sin(t * 4) * .03, 1)
+	var wired: bool = t < wire.get("till", -9.0) and wire.get("mode", "") == "air"
+	locks = locks.lerp(_hang("head") if wired else Vector2(cape.x * 1.0, cape.z * 1.4), minf(1, dt * 8)) if wired or locks_t > 0 else Vector2(cape.x, cape.z * 1.4)
+	locks_t = .4 if wired else maxf(0.0, locks_t - dt)
 	tail_go = lerpf(tail_go, minf(go, 1.0), minf(1, dt * 5))
 	wag_ph = fposmod(wag_ph + dt * (2.2 + 5.0 * tail_go), TAU)      # it swings on from where it is, faster or slower
 	age_ += dt
@@ -2345,7 +2435,7 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 	if rope:
 		rope.goal = 1.0 if calm_t > 20.0 else 0.0      # nothing to fight: a monkey tail goes round the waist
 	var wag := sin(wag_ph)
-	b("mane1", cape.x * .45 + fl * .5 + trail, 0, cape.z * .6, 1); b("mane2", cape.x * .55 + sin(t * 6 - 1.4) * .07 * (1 + go), 0, cape.z * .8 + sin(t * 3.1) * .03, 1)
+	b("mane1", locks.x * .45 + fl * .5 + trail, 0, locks.y * .43, 1); b("mane2", locks.x * .55 + sin(t * 6 - 1.4) * .07 * (1 + go), 0, locks.y * .57 + sin(t * 3.1) * .03, 1)
 	b("tail1", cape.x * .35 - .10 * tail_go - .75 * lie, wag * .16, cape.z * .3, 1); b("tail2", cape.x * .22 + sin(t * 2.0) * .07, wag * .20 + sin(t * 1.3) * .08, 0, 1); b("tail3", sin(t * 2.0 - .9) * .13, sin(wag_ph - .9) * .30, 0, 1)
 	flap += dt * (14.0 if fly else 9.0 if air and vel.y > 0 else 2.0)
 	var wo := (.10 + sin(flap) * (.55 if fly else .40)) if fly or air else .55 + sin(flap) * .06

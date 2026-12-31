@@ -583,7 +583,7 @@ func _move(dt: float) -> void:
 		"cloud":
 			n.position.y = sin(t * 3.0) * .06
 			pose_.set_shader_parameter("go", lerpf(float(pose_.get_shader_parameter("go") if pose_.get_shader_parameter("go") != null else 0.0), clampf(sp / 30.0, 0, 1), minf(1, dt * 3)))
-			pose_.set_shader_parameter("here", smoothstep(0.0, 1.0, _in()))
+			pose_.set_shader_parameter("born", smoothstep(0.0, 1.0, _in()))
 			tr.amount_ratio = clampf((sp - 1.5) / 14.0, 0.0, 1.0)
 			tr.emitting = sp > 1.5
 		_:

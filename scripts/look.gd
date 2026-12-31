@@ -458,8 +458,11 @@ static func _cut(d: String, names: Array, o: Dictionary) -> Array:
 						_into(A, o)
 				if not _hide(A, d, n, e[0], o):
 					continue
+				if d == "wear" and not _layer(A, n, e[0], S):
+					continue
 				if d == "body" and o.pants >= 0:
 					_slim(A, n, o)
+				_joints(A, n, S.skin)
 			else:
 				var w: String = _split(n)[0]
 				var side := -1.0 if o.hatside == 1 else 1.0
@@ -823,6 +826,88 @@ static func _limbs(A: Array, skin: Skin) -> PackedByteArray:
 	return out
 
 
+## Skin and everything over it bend at the same places by the same amount, so nothing underneath comes out at an elbow or a knee.
+## And a skirt goes along with the legs that are in it
+static func _joints(A: Array, n: String, skin: Skin) -> void:
+	if n.begins_with("armour") or n.begins_with("guard") or _has("no_joints"):
+		return
+	var at := {}
+	for i in skin.get_bind_count():
+		at[String(skin.get_bind_name(i))] = i
+	if not at.has("foreL") or not at.has("shinL"):
+		return
+	var L := _limbs(A, skin)
+	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var J = A[Mesh.ARRAY_BONES]
+	var W = A[Mesh.ARRAY_WEIGHTS]
+	var w: int = J.size() / V.size()
+	var skirt := n.begins_with("top") or n.begins_with("pants")
+	var open_: bool = n.begins_with("top") or n.begins_with("pants") and (_split(n)[1] in SKIRTS or n.begins_with("pants10b"))      # one round both legs: no knee in it
+	var low_y := 9.0
+	for p in V:
+		low_y = minf(low_y, p.y)
+	var long_: bool = open_ and n.begins_with("top") and low_y < .26
+	for i in V.size():
+		var p := V[i]
+		if L[i] == 0 and not (skirt and p.y < .46):
+			continue
+		var h := {}
+		for k in w:
+			if W[i * w + k] > 0:
+				h[J[i * w + k]] = h.get(J[i * w + k], 0.0) + W[i * w + k]
+		var mine := 0.0      # (a strap round a thigh is no skirt)
+		for q in ["legL", "legR", "shinL", "shinR"]:
+			mine += h.get(at[q], 0.0)
+		if mine > .985 and n.begins_with("top"):
+			continue
+		if L[i] == 0 or L[i] > 2 and open_:
+			for q in ["legL", "legR", "shinL", "shinR", "footL", "footR"]:
+				if h.has(at[q]):
+					h[at.hips] = h.get(at.hips, 0.0) + h[at[q]]
+					h.erase(at[q])
+			var hip: float = h.get(at.hips, 0.0)
+			if at.has("chest") and h.has(at.chest):      # a coat hangs from the shoulders, and is pushed by the legs all the same
+				var c := smoothstep(.46, .34, p.y)
+				hip += h[at.chest] * c
+				h[at.chest] *= 1.0 - c
+			var go := hip * smoothstep(.46, .34, p.y) * .96
+			if long_:      # room for what you sit on
+				V[i] = p + Vector3(p.x * .3, 0, p.z).normalized() * .038 * smoothstep(-.02, -.07, p.z) * smoothstep(.47, .41, p.y) * smoothstep(.20, .30, p.y)
+			var left := smoothstep(-.065, .065, p.x)
+			var low := smoothstep(.24, .10, p.y) * .55 * smoothstep(.03, -.08, p.z)      # a heel only ever comes up behind
+			h[at.hips] = hip - go
+			for q in [["L", left], ["R", 1.0 - left]]:
+				var g: float = go * q[1]
+				h[at["leg" + q[0]]] = h.get(at["leg" + q[0]], 0.0) + g * (1.0 - low)
+				h[at["shin" + q[0]]] = h.get(at["shin" + q[0]], 0.0) + g * low
+		else:
+			var s := "L" if L[i] in [1, 3] else "R"
+			var a: int = at[("arm" if L[i] < 3 else "leg") + s]
+			var b: int = at[("fore" if L[i] < 3 else "shin") + s]
+			var both: float = h.get(a, 0.0) + h.get(b, 0.0)
+			var u := smoothstep(-.22, .22, _along(p)[0]) if L[i] < 3 else smoothstep(.255, .165, p.y)
+			h[a] = both * (1.0 - u)
+			h[b] = both * u
+			if L[i] > 2:
+				var f: int = at["foot" + s]
+				both = h[b] + h.get(f, 0.0)
+				u = smoothstep(.100, .045, p.y)
+				h[b] = both * (1.0 - u)
+				h[f] = both * u
+		var ks := h.keys()
+		if ks.size() > w:
+			ks.sort_custom(func(x, y): return h[x] > h[y])
+		var sum := 0.0
+		for k in mini(w, ks.size()):
+			sum += h[ks[k]]
+		for k in w:
+			J[i * w + k] = ks[k] if k < ks.size() else 0
+			W[i * w + k] = h[ks[k]] / sum if k < ks.size() else 0.0
+	A[Mesh.ARRAY_VERTEX] = V
+	A[Mesh.ARRAY_BONES] = J
+	A[Mesh.ARRAY_WEIGHTS] = W
+
+
 ## gloves that go over a sleeve; the others go up inside it
 const ON_TOP := [4, 8]
 
@@ -881,6 +966,7 @@ static func _cuffs(A: Array, n: String, o: Dictionary) -> void:
 
 ## straight trouser legs go down into boots; baggy ones hang over them
 const INTO := [6, 7]
+const SKIRTS := [4, 5]
 const BOOTS := [0, 3, 4, 6]
 
 
@@ -973,6 +1059,35 @@ static func _within(A: Array, id: String, slot: String, i: int, skin: Skin, deep
 	return out
 
 
+## do these trousers hang over that shoe, or does its shaft go round them
+static func _hangs(pants: int, shoes: int) -> bool:
+	if pants < 0 or pants in SKIRTS or pants in INTO and shoes in BOOTS:
+		return false
+	var key := "hangs_%d_%d" % [pants, shoes]
+	if not _has(key):
+		var hem := _hem(pants)
+		var r := []
+		for z in [_solid("pants", pants)[1], _solid("shoes", shoes)[1]]:
+			var most := 0.0
+			var n := 0
+			for p in z:
+				if p.y > hem + .02 and p.y < hem + .09:
+					most += Vector2(absf(p.x) - .078, p.z).length()
+					n += 1
+			r.append(most / n if n > 0 else -1.0)
+		_keep(key, hem < .2 and r[1] > 0 and r[0] > r[1] - .004)
+	return _got(key)
+
+
+## how far down the trousers go
+static func _hem(i: int) -> float:
+	var F: PackedVector3Array = _solid("pants", i)[1]
+	var y := 9.0
+	for p in F:
+		y = minf(y, p.y)
+	return y
+
+
 ## what is under cloth is not there at all, so it cannot come through however you bend. A narrow rim stays at every edge
 static func _hide(A: Array, d: String, n: String, e: int, o: Dictionary) -> bool:
 	var w := _split(n)
@@ -991,6 +1106,12 @@ static func _hide(A: Array, d: String, n: String, e: int, o: Dictionary) -> bool
 			if q[k]:
 				gone[k] = 1
 				any = true
+		if w[0] == "shoes" and s == "pants" and _hangs(o.pants, o.shoes):      # a trouser leg hangs over it: all of the shaft goes, not only what is inside just now
+			var hem := _hem(o.pants)
+			for k in V.size():
+				if V[k].y > hem + .018:
+					gone[k] = 1
+					any = true
 	if not any:
 		return true
 	var rim := PackedByteArray()
@@ -998,6 +1119,67 @@ static func _hide(A: Array, d: String, n: String, e: int, o: Dictionary) -> bool
 	for t in range(0, I.size(), 3):
 		if not (gone[I[t]] and gone[I[t + 1]] and gone[I[t + 2]]):
 			rim[I[t]] = 1; rim[I[t + 1]] = 1; rim[I[t + 2]] = 1
+	var J := PackedInt32Array()
+	for t in range(0, I.size(), 3):
+		if rim[I[t]] or rim[I[t + 1]] or rim[I[t + 2]]:
+			J.append(I[t]); J.append(I[t + 1]); J.append(I[t + 2])
+	A[Mesh.ARRAY_INDEX] = J
+	return J.size() > 0
+
+
+## and the same within one garment: a shirt under a jacket that are sold together. Only where the outer one lies close on it
+static func _layer(A: Array, n: String, e: int, S: Dictionary) -> bool:
+	var w := _split(n)
+	if not w[0] in ["top", "pants", "shoes", "gloves", "armour"] or _has("show_all") or _has("no_layer"):
+		return true
+	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var key := "layer_%d" % e
+	if not _has(key):
+		var F := PackedVector3Array()
+		var B := PackedByteArray()
+		for m in S.s:
+			var z := _split(m)
+			if z[0] != w[0] or z[1] != w[1]:
+				continue
+			for q in S.s[m]:
+				if q[0] == e:
+					continue
+				var C := _arrays(S, q[0])
+				var L := _limbs(C, S.skin)
+				for k in C[Mesh.ARRAY_INDEX]:
+					F.append(C[Mesh.ARRAY_VERTEX][k])
+				for k in range(0, C[Mesh.ARRAY_INDEX].size(), 3):
+					B.append(L[C[Mesh.ARRAY_INDEX][k]])
+		var under := PackedByteArray()
+		if F.size() > 0:
+			under.resize(V.size())
+			var N: PackedVector3Array = A[Mesh.ARRAY_NORMAL]
+			var L := _limbs(A, S.skin)
+			var t := TriangleMesh.new()
+			t.create_from_faces(F)
+			for k in V.size():
+				var at := V[k] + N[k] * .0004
+				for hop in 3:
+					var h: Dictionary = t.intersect_segment(at, V[k] + N[k] * .034)
+					if h.is_empty():
+						break
+					var f: int = h.face_index * 3
+					if (F[f + 2] - F[f]).cross(F[f + 1] - F[f]).dot(N[k]) > 0:
+						under[k] = int(B[h.face_index] == L[k])
+						break
+					at = h.position + N[k] * .0008
+		_keep(key, under)
+	var gone: PackedByteArray = _got(key)
+	if gone.is_empty() or gone.size() != V.size():
+		return true
+	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	var rim := PackedByteArray()
+	rim.resize(V.size())
+	for round_ in 2:      # (two rows of it stay at every edge)
+		var on := rim.duplicate()
+		for t in range(0, I.size(), 3):
+			if (not (gone[I[t]] and gone[I[t + 1]] and gone[I[t + 2]])) if round_ == 0 else (on[I[t]] or on[I[t + 1]] or on[I[t + 2]]):
+				rim[I[t]] = 1; rim[I[t + 1]] = 1; rim[I[t + 2]] = 1
 	var J := PackedInt32Array()
 	for t in range(0, I.size(), 3):
 		if rim[I[t]] or rim[I[t + 1]] or rim[I[t + 2]]:

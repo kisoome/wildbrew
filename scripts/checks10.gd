@@ -943,7 +943,7 @@ func _fronts() -> void:
 		X.force = q[0]
 		X.fresh = true
 		await look.call(c + Vector3(0, q[1], 0), c + Vector3(120, q[1] + (14 if q[1] < 400 else -40), -160), 50)
-		print("rooms fronts: %s at %d: rain here %.2f, down there %.2f, lid at %.0f" % [q[0], q[1], X.v.rain, X.base.rain, Fr.deck_y])
+		print("rooms fronts: %s at %d: rain here %.2f, down there %.2f, lid at %.0f, soaked %.2f" % [q[0], q[1], X.v.rain, X.base.rain, X.lid(P.cam.global_position), X.cells.soak])
 	c = G.terrain.at(Vector3(-1500, 0, -1700))
 	for q in [] if C.opt("dry", "") != "" else [["blizzard", 5.0], ["snow", 420.0]]:
 		X.force = q[0]
@@ -1034,15 +1034,20 @@ func _slide() -> void:
 		C.ok(bad > .3 and now_ < .08, "%s goes when it is asked to" % q[0])
 	# sand stays where there is sand
 	X.fair = -1.0
-	X.force = "sandstorm"
 	P.global_position = G.terrain.at(Vector3(-1500, 0, -1700))
 	await G.wait(.6)
-	C.ok(X.kind != "sandstorm" and X.fronts.pw < .05, "no sandstorm in the snow")
+	X.force = "sandstorm"
+	await G.wait(.6)
+	print("rooms slide: in the snow: kind %s, sand %.2f of %.2f, from %s, at %s, room %.2f" % [X.kind, X.fronts.pw, X.fronts.pw_goal, X.fronts.from, X.fronts.c, X.fronts._room(X.fronts.c)])
+	C.ok(X.v.sand < .05 and X.fronts.pw < .05, "no sandstorm in the snow")
 	var Fr = X.fronts
 	C.ok(Fr._room(Vector3(2150, 0, 1870)) > .9 and Fr._room(Vector3(1150, 0, 1300)) < .3, "and it thins out towards the edge (%.2f, %.2f, %.2f)" % [Fr._room(Vector3(2150, 0, 1870)), Fr._room(Vector3(1500, 0, 1650)), Fr._room(Vector3(1150, 0, 1300))])
 	# over the clouds
-	X.force = "storm"
 	P.global_position = G.terrain.at(Vector3(-60, 0, 230))
+	await G.wait(.6)
+	X.force = "storm"
+	X.fresh = true
+	await G.wait(.2)
 	X.fresh = true
 	await G.wait(.4)
 	var below: float = X.v.rain
@@ -1504,3 +1509,420 @@ func _same() -> void:
 		var d := [l[0].global_position.distance_to(l[1].global_position), l[0].global_position.distance_to(l[2].global_position), l[1].global_position.distance_to(l[2].global_position)]
 		print("rooms same: %.2f %.2f %.2f m apart" % d)
 		C.ok(d.min() > .6, "three on one spot step apart")
+
+
+## every shader there is, compiled for real: one that does not is drawn as a grey block. (Only with a window: the quiet runs never compile any)
+func _shades() -> void:
+	var n := 0
+	var bad := []
+	for f in DirAccess.get_files_at("res://shaders"):
+		if not f.ends_with(".gdshader"):
+			continue
+		var s: Shader = load("res://shaders/" + f)
+		var m := ShaderMaterial.new()
+		m.shader = s
+		n += 1
+		if s.get_shader_uniform_list().is_empty() and "uniform" in s.code.replace("global uniform", ""):
+			bad.append(f)
+	print("rooms shades: %d compiled, without any settings to show for it: %s" % [n, bad])
+	C.ok(bad.is_empty(), "every shader compiles")
+
+
+## the feet of somebody on a whale are where her skin is
+func _whaleback() -> void:
+	var P = G.player
+	var S = M.saga
+	await G.wait(1.0)
+	var w = S.pod[0]
+	print("rooms whaleback pieces %d, triangles %d" % [w.hide_.size(), w.hide_.reduce(func(a, q): return a + q[0].shape.get_faces().size() / 3, 0)])
+	var off := []
+	for z in [6.0, 3.0, 0.0, -3.0, -6.0]:
+		for x in [-1.6, 0.0, 1.6]:
+			P.vel = Vector3.ZERO
+			P.global_position = w.global_transform * (Vector3(x, 5.0, z) * w.sc)
+			P.deck = null
+			await G.wait(1.6)
+			var at: Vector3 = w.global_transform.affine_inverse() * P.global_position / w.sc
+			var top := _skin_top(w, P.global_position)      # (or beside it: one can stand on a rim)
+			for c in 6:
+				top = maxf(top, _skin_top(w, P.global_position + Vector3(cos(c * TAU / 6), 0, sin(c * TAU / 6)) * .33))
+			off.append(snappedf(P.global_position.y - top, .01) if top > -1e8 else 99.0)
+			print("rooms whaleback at %.1f %.1f: stands %.2f above the skin, on her %s" % [at.x, at.z, off[-1], P.deck == w.deck])
+	var t0 := Time.get_ticks_usec()
+	w._skin()
+	var t1 := Time.get_ticks_usec()
+	for i in 50:
+		w._process(.0001)
+	print("rooms whaleback costs: %.1f ms once, %.2f ms a frame near her" % [(t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 50000.0])
+	var near_ := off.filter(func(v): return v < 50.0)
+	C.ok(near_.size() > 8 and near_.all(func(v): return absf(v) < .25), "feet on the skin: %s" % [near_])
+
+
+## the height of what is drawn, right now, bent as it is (worked out here: without a window nobody else does)
+func _skin_top(w, p: Vector3) -> float:
+	var best := -1e9
+	for mi in w.mdl.find_children("*", "MeshInstance3D", true, false):
+		if mi.skin == null:
+			continue
+		var X := []
+		for i in mi.skin.get_bind_count():
+			var nm: String = mi.skin.get_bind_name(i)
+			var bo: int = w.sk.find_bone(nm) if nm != "" else mi.skin.get_bind_bone(i)
+			X.append(w.sk.global_transform * w.sk.get_bone_global_pose(bo) * mi.skin.get_bind_pose(i))
+		for sf in mi.mesh.get_surface_count():
+			var A: Array = mi.mesh.surface_get_arrays(sf)
+			var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+			var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+			var n: int = A[Mesh.ARRAY_BONES].size() / V.size()
+			var Q := PackedVector3Array()
+			for v in V.size():
+				var q := Vector3.ZERO
+				for e in n:
+					q += (X[A[Mesh.ARRAY_BONES][v * n + e]] * V[v]) * A[Mesh.ARRAY_WEIGHTS][v * n + e]
+				Q.append(q)
+			for f in range(0, I.size(), 3):
+				var h = Geometry3D.ray_intersects_triangle(p + Vector3(0, 30, 0), Vector3.DOWN, Q[I[f]], Q[I[f + 1]], Q[I[f + 2]])
+				if h != null and h.y > best:
+					best = h.y
+	return best
+
+
+func _wearpics() -> void:
+	var W = load("res://scripts/checks11.gd").new()
+	W.C = C
+	W.M = M
+	await W.pics()
+
+
+func _wearout() -> void:
+	var W = load("res://scripts/checks11.gd").new()
+	W.C = C
+	W.M = M
+	await W.outs()
+
+
+## a farm animal lets you walk right up to it, until you hurt it. A wild one does not
+func _herd() -> void:
+	var P = G.player
+	var c: Vector3 = G.terrain.at(Vector3(60, 0, 60))
+	P.global_position = c
+	P.vel = Vector3.ZERO
+	for q in [["cow", 0.0, false], ["pig", 0.0, false], ["sheep", 0.0, false], ["packcamel", 0.0, false], ["horse", 9.0, false], ["goat", 9.0, false], ["horse", 0.0, true], ["deer", 0.0, true]]:
+		var a = M.spawn(q[0], G.terrain.at(P.global_position + Vector3(1.8, 0, 0)), {"team": 2})
+		a.pen = q[1]
+		a.home = a.global_position
+		var ran := false
+		for i in 40:
+			await G.wait(.05)
+			ran = ran or a.scared > a.t
+		C.ok(ran == q[2], "%s %s: %s" % [q[0], "in a pen" if q[1] > 0 else "loose", "runs" if ran else "stays"])
+		if not q[2]:
+			a.damage(3.0, "earth", Vector3.ZERO)
+			await G.wait(.3)
+			C.ok(a.scared > a.t, "%s runs once it is hurt" % q[0])
+		a.queue_free()
+		G.creatures.erase(a)
+
+
+## on the hooks, seen as whoever plays sees it: the line, the gas, the slide
+func _hookpics() -> void:
+	var P = G.player
+	var L = M.legends
+	var T = G.terrain
+	G.look = JSON.parse_string(FileAccess.get_file_as_string("user://look.json")) if C.opt("look", "") == "mine" else G.look
+	P.restyle()
+	G.day_t = float(C.opt("time", ".42"))
+	G.bar[0] = D.leg_spell("gear")
+	P.sel = 0
+	P.global_position = T.at(Vector3(-1532, 0, -990)) + Vector3(0, .2, 0)
+	P.vel = Vector3.ZERO
+	await G.wait(2.0)
+	P.try_cast(true)
+	await G.wait(.5)
+	var best := {}
+	var far := 0.0
+	for i in 72:
+		P.yaw = i * TAU / 72.0
+		P.pitch = .16
+		await M.get_tree().process_frame
+		await M.get_tree().process_frame
+		var q: Dictionary = L._seek()
+		if q.get("kind", "") == "prop" and q.p.distance_to(P.mid()) > far:
+			far = q.p.distance_to(P.mid())
+			best = {"yaw": P.yaw}
+	P.yaw = best.get("yaw", 0.0)
+	await G.wait(1.0)
+	var out := Image.create(1280, 720, false, Image.FORMAT_RGB8)
+	var n := 0
+	var bot := {}
+	L.rig["bot"] = bot
+	print("rooms hookpics worn %s, best %.0f m, seek %s" % [L.worn(), far, L._seek().get("kind", "")])
+	bot["L"] = true
+	bot["R"] = true
+	for w in [.45, .45, .5]:
+		await G.wait(w)
+		await _tile_(out, n)
+		n += 1
+	bot.clear()
+	P.global_position = T.at(Vector3(0, 0, -200)) + Vector3(0, 30, 0)
+	P.vel = Vector3(0, 4, -26)
+	P.yaw = 0.0
+	P.pitch = -.05
+	P.air = true
+	bot.gas = true
+	for w in [.7, .5]:
+		await G.wait(w)
+		await _tile_(out, n)
+		n += 1
+	bot.clear()
+	M.photo = true      # the stream, from beside
+	bot.gas = true
+	P.vel = Vector3(0, 6, -30)
+	for w in [.05, .5]:
+		await G.wait(w)
+		P.cam.global_position = P.mid() + Vector3(17, 3, 9)
+		P.cam.look_at(P.mid() + Vector3(0, 0, 9))
+		await _tile_(out, n)
+		n += 1
+	M.photo = false
+	bot.clear()
+	P.global_position = T.at(Vector3(-1618, 0, 1424)) + Vector3(0, 2.5, 0)
+	P.yaw = 0.0
+	P.vel = Vector3(0, -6, -32)
+	P.air = true
+	await G.wait(.55)
+	await _tile_(out, n)
+	out.save_png("user://rooms_hookpics.png")
+	print("rooms hookpics %d" % n)
+
+
+func _tile_(out: Image, n: int) -> void:
+	await RenderingServer.frame_post_draw
+	var im: Image = M.get_viewport().get_texture().get_image()
+	im.convert(Image.FORMAT_RGB8)
+	im.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+	if n >= out.get_height() / 360 * 2:
+		out.crop(1280, (n / 2 + 1) * 360)
+	out.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(n % 2 * 640, n / 2 * 360))
+
+
+## rain is somewhere: it comes, it goes with the wind, it ends, and it is still there when you have flown away
+func _cells() -> void:
+	var X = M.sky.wx
+	var L = X.cells
+	var P = G.player
+	M.clear_mobs()
+	X.wild = true
+	X.force = ""
+	X.lead = 5000.0
+	X.fresh = true
+	var kinds := {}
+	var dry := 0
+	var wet := 0
+	var hi := 0.0
+	# the whole country at forty moments
+	for k in 40:
+		X.lead = 5000.0 + k * 977.0
+		var t: float = X.clock()
+		var w: Vector2 = L._wind(t)
+		var all := []
+		for x in range(-4, 5):
+			for y in range(-4, 5):
+				var i := Vector2i(floori(-w.x / L.LAT) + x, floori(-w.y / L.LAT) + y)
+				var ph := (hash([i.x, i.y]) % 1000) / 1000.0
+				var c: Dictionary = L._born(i, floori(t / L.LIFE + ph), ph)
+				if not c.is_empty():
+					c.k = 1.0
+					c.at = c.base + w
+					var a: Vector2 = L._age(c, t)
+					if a.y > .3 and L._suits(c.kind, c.at) > .5:
+						all.append(c)
+						kinds[c.kind] = kinds.get(c.kind, 0) + 1
+		for j in 60:
+			var q := Vector2(randf_range(-3900, 3900), randf_range(-3900, 3900))
+			if all.any(func(c): return c.at.distance_to(q) < c.r * .8):
+				wet += 1
+			else:
+				dry += 1
+	print("rooms cells: something falls on %.0f%% of the country; raining clouds seen %s" % [100.0 * wet / (wet + dry), kinds])
+	C.ok(wet > dry * .03 and wet < dry * .5, "rain is here and there")
+	C.ok(kinds.has("drizzle") and kinds.has("rain") and kinds.has("storm"), "light rain, heavy rain and thunderstorms")
+	# one of them, close by
+	X.wild = false
+	var o: Vector3 = G.terrain.at(Vector3(-60, 0, 230))
+	P.global_position = o
+	await G.wait(.5)
+	X.force = "storm"
+	X.fresh = true
+	await G.wait(.6)
+	var here: float = X.v.rain
+	var c: Dictionary = L.on[L.called.key]
+	var at: Vector2 = c.at
+	C.ok(here > .8, "it pours under it: %.2f" % here)
+	P.global_position = G.terrain.at(o + Vector3(1500, 0, 0)) + Vector3(0, 60, 0)
+	await G.wait(5.0)
+	C.ok(X.v.rain < .03, "and not a kilometre and a half away: %.2f" % X.v.rain)
+	C.ok(L.on.size() == 1 and L.on.values()[0].at.distance_to(at) < 1.0 and c.node.visible, "it is still where it was, and one can see it from here")
+	P.global_position = o
+	await G.wait(5.0)
+	C.ok(X.v.rain > .8, "and it is still raining there: %.2f" % X.v.rain)
+	var n0: int = L.hits
+	await G.wait(20.0)
+	print("rooms cells: %d strikes in twenty seconds" % (L.hits - n0))
+	C.ok(L.hits > n0, "there is lightning in it")
+	# how strong each is
+	var how := []
+	for k in ["drizzle", "rain", "storm"]:
+		X.force = k
+		X.fresh = true
+		await G.wait(.3)
+		X.fresh = true
+		await G.wait(.4)
+		how.append(X.v.rain)
+	C.ok(how[0] > .1 and how[0] < .3 and how[1] > .5 and how[1] < .75 and how[2] > .9, "light, heavy, thunder: %s" % [how])
+	X.force = ""
+
+
+func _grows() -> void:
+	var X = M.sky.wx
+	var L = X.cells
+	M.clear_mobs()
+	G.player.global_position = G.terrain.at(Vector3(-60, 0, 230))
+	# a new one takes its time
+	X.force = ""
+	X.fresh = true
+	L.reset()
+	await G.wait(.5)
+	X.force = "rain"
+	var grew := []
+	for i in 9:
+		await G.wait(5.0)
+		grew.append(snappedf(L.on.values()[0].grow, .01))
+	var step := 0.0
+	for i in range(1, grew.size()):
+		step = maxf(step, grew[i] - grew[i - 1])
+	print("rooms cells: grown %s, rain %.2f" % [grew, X.v.rain])
+	C.ok(step < .3 and grew[-1] > .9 and X.v.rain > .4, "it gathers, bit by bit")
+	X.force = ""
+	await G.wait(14.0)
+	C.ok(L.on.is_empty() or L.on.values()[0].grow < .6, "and thins out again")
+	X.force = ""
+	X.fair = -1.0
+
+
+func _cellpics() -> void:
+	M.clear_mobs()
+	M.photo = true
+	G.ui.visible = false
+	var X = M.sky.wx
+	var L = X.cells
+	var P = G.player
+	var what: String = C.opt("what", "born")
+	var cols := int(C.opt("cols", "4"))
+	var S := Vector2i(int(C.opt("w", "640")), int(C.opt("h", "380")))
+	var c: Vector3 = G.terrain.at(Vector3(-60, 0, 230))
+	G.day_t = float(C.opt("hour", ".42"))
+	B._grid(cols, 2, S.x, S.y)
+	var see := func(o: Vector3, to: Vector3, n: int):
+		for i in n:
+			P.global_position = G.terrain.at(o)
+			M.foot = o
+			P.cam.global_position = o
+			P.cam.look_at(to)
+			P.cam.fov = 70
+			P.cam.current = true
+			await M.get_tree().process_frame
+		await B._put(cols, S.x, S.y)
+	var l := []      # [kind, seconds old, from where, to where]
+	var far := c + Vector3(1500, 90, 700)
+	var mid := c + Vector3(0, 400, 0)
+	match what:
+		"born":
+			for s in [6.0, 14.0, 20.0, 26.0, 32.0, 38.0, 60.0]:
+				l.append(["storm", s, far, mid])
+			l.append(["storm", 60.0, c + Vector3(2600, 300, 1200), mid])
+		"kinds":
+			for k in ["drizzle", "rain", "storm"]:
+				l.append([k, 90.0, far, mid])
+				l.append([k, 90.0, c + Vector3(0, 3, 0), c + Vector3(90, 22, -120)])
+			l.append(["storm", 90.0, c + Vector3(700, 4, 300), c + Vector3(0, 120, 0)])
+			l.append(["storm", 90.0, c + Vector3(500, 900, 900), c + Vector3(0, 450, 0)])
+		"in":
+			for h in [250.0, 330.0, 360.0, 400.0, 470.0, 560.0, 700.0, 1000.0]:
+				l.append(["storm", 90.0, c + Vector3(40, h, 20), c + Vector3(400, h - 30.0, -300)])
+		"cold":
+			var p: Vector3 = G.terrain.at(Vector3(-1500, 0, -1700))
+			var a: Vector3 = G.terrain.at(Vector3(1960, 0, -2000))
+			for q in [["snow", p], ["blizzard", p], ["ash", a], ["ashstorm", a]]:
+				l.append([q[0], 90.0, q[1] + Vector3(1300, 160, 500), q[1] + Vector3(0, 330, 0)])
+				l.append([q[0], 90.0, q[1] + Vector3(0, 4, 0), q[1] + Vector3(100, 14, -120)])
+	for q in l:
+		var g: Vector3 = q[3]
+		L.reset()
+		X.force = ""
+		X.fair = -1.0
+		var ground: Vector3 = {"cold": q[3]}.get(what, c)
+		for k in 3:
+			await M.get_tree().process_frame
+		X.force = q[0]
+		X.where = Vector2(ground.x, ground.z)
+		X.since = X.clock() - q[1]
+		L.call_up(q[0], X.where, X.since)
+		X.wet = 1.0 if q[2].distance_to(ground) < 400 else 0.0
+		for k in 40:
+			P.global_position = G.terrain.at(q[2])
+			M.foot = q[2]
+			P.cam.global_position = q[2]
+			P.cam.look_at(g)
+			await M.get_tree().process_frame
+		await see.call(q[2], g, 3)
+		print("rooms cellpics %s %.0f s: rain %.2f, soaked %.2f, grown %.2f, %d ms a frame" % [q[0], q[1], X.v.rain, X.cells.soak, L.on.values()[0].get("grow", 0.0) if not L.on.is_empty() else 0.0, int(1000.0 / maxf(1.0, Engine.get_frames_per_second()))])
+	M.photo = false
+	B._save("cells_" + what)
+
+
+## a white one, from its first wisp to its last, and what it is like in the middle of it
+func _fluffpics() -> void:
+	M.clear_mobs()
+	M.photo = true
+	G.ui.visible = false
+	var K = M.sky
+	var X = K.wx
+	var P = G.player
+	G.day_t = float(C.opt("hour", ".42"))
+	X.force = "clear"
+	X.fresh = true
+	B._grid(4, 3, 640, 380)
+	for i in 5:
+		await M.get_tree().process_frame
+	var q: Array = K.puffs.filter(func(p): return p[3] < .35 and absf(p[0].x) < 2600 and absf(p[0].z) < 2600)[int(C.opt("n", "3"))]
+	var mid := Vector3.ZERO      # the thickest place in it
+	var most := 0.0
+	var size: Vector3 = q[6].get_scale() * q[2].size
+	for k in 400:
+		var l: Vector3 = q[2].position + q[2].size * Vector3(randf(), randf(), randf())
+		var d: float = K.CELLS.deep(q[5], Transform3D(q[6], Vector3.ZERO), l)
+		if d > most:
+			most = d
+			mid = q[6] * l
+	print("rooms fluff: %s large, %.0f m thick at the best place, outside of it %.1f" % [size.round(), most, K.CELLS.deep(q[5], Transform3D(q[6], Vector3.ZERO), q[2].position - Vector3(0, .5, 0))])
+	for i in 12:
+		var life: float = [.03, .12, .5, .94, .5, .5, .5, .5, .5, .5, .5, .5][i]
+		X.lead = 0.0
+		X.lead = fposmod(life - q[4], 1.0) * K.PER - fposmod(G.now, K.PER) + K.PER
+		var off: float = fmod(X.clock() * 1.6, K.TILE)
+		var o: Vector3 = q[0] + mid + Vector3(off, 0, 0)
+		o.x = wrapf(o.x, -3800, 3800)
+		var from_: Vector3 = o + Vector3(330, -40, 210) * [1.0, 1.0, 1.0, 1.0, .6, .4, .3, .22, .15, .08, .0, -.2][i]
+		for k in 45:
+			P.global_position = Vector3(from_.x, G.terrain.h(from_.x, from_.z), from_.z)
+			M.foot = from_
+			P.cam.global_position = from_
+			P.cam.look_at(from_ - Vector3(330, -10, 210))
+			P.cam.fov = 70
+			P.cam.current = true
+			await M.get_tree().process_frame
+		print("rooms fluff: %.2f of its life, soaked %.2f" % [life, K.soak])
+		await B._put(4, 640, 380)
+	M.photo = false
+	B._save("fluff")

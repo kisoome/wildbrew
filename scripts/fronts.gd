@@ -1,18 +1,12 @@
 extends Node3D
-## Weather that is somewhere. The clouds that rain falls out of, with a sunny side one can fly up to; and in the desert, now and then,
+## In the desert, now and then,
 ## a wall of sand a kilometre across that rolls through and falls to dust before it gets anywhere else.
-const DECK := 80          # clouds in the lid
-const TILE := 2400.0
 const PUFFS := 72
 const R := Vector3(200, 175, 470)      # half as deep, how high, half as wide
 const RUN := 1950.0
 const HOME := Vector3(2150, 0, 1870)   # the middle of the desert
 const DRY := ["desert", "canyon"]
 var wx
-var deck_m: ShaderMaterial
-var decks := []
-var deck_y := 330.0
-var dens := 0.0
 var sand_m: ShaderMaterial
 var sand := []
 var puff := []            # [where it belongs, how large, turn, how much of it there is]
@@ -34,20 +28,8 @@ func setup(w) -> void:
 	wx = w
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	deck_m = G.shader_mat("cloud", {"tile": TILE, "fray": 26.0}).duplicate()
-	sand_m = G.shader_mat("cloud", {"roam": 0.0, "fray": 130.0}).duplicate()
+	sand_m = G.shader_mat("cloud", {"roam": 0.0, "fray": 130.0, "lumps": .12}).duplicate()
 	for v in 4:
-		var a := _many(v, DECK / 4, deck_m)
-		var box: AABB = a.multimesh.mesh.get_aabb()
-		var unit := 1.0 / maxf(box.size.x, box.size.z)
-		for i in DECK / 4:
-			var n := v * DECK / 4 + i
-			var s := rng.randf_range(560, 860)
-			var q := Vector3(((n % 10) + rng.randf_range(.1, .9)) / 10.0 - .5, 0, ((n / 10) + rng.randf_range(.1, .9)) / 8.0 - .5) * TILE
-			q.y = rng.randf_range(-16, 34)
-			a.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * .42, s) * unit), q))
-			a.multimesh.set_instance_custom_data(i, Color((n * 37 % DECK) / float(DECK), 0, 0, 0))
-		decks.append(a)
 		sand.append(_many(v, PUFFS / 4, sand_m))
 	for i in PUFFS:
 		# most of them in front, where it rolls; the rest over the top and down the back
@@ -61,7 +43,7 @@ func _many(v: int, n: int, m: ShaderMaterial) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = G.mesh("cloud_%d" % v).duplicate()
+	mm.mesh = load("res://scripts/cells.gd")._heap(v + 10, false)
 	for i in mm.mesh.get_surface_count():
 		mm.mesh.surface_set_material(i, m)
 	mm.instance_count = n
@@ -72,16 +54,6 @@ func _many(v: int, n: int, m: ShaderMaterial) -> MultiMeshInstance3D:
 	q.visible = false
 	add_child(q)
 	return q
-
-
-## how far above the clouds we are: 0 below, 1 in the sun
-func above(y: float) -> float:
-	return smoothstep(deck_y - 15.0, deck_y + 75.0, y)
-
-
-## and in the middle of them there is nothing to see
-func within(y: float) -> float:
-	return dens * smoothstep(deck_y - 55.0, deck_y - 5.0, y) * (1.0 - smoothstep(deck_y + 35.0, deck_y + 85.0, y))
 
 
 ## how deep in the sand somebody is, 0..1
@@ -120,18 +92,6 @@ func tick(dt: float, cam: Vector3) -> void:
 			open_r = -1000.0
 		for m in G.main.sky.mats:
 			m.set_shader_parameter("fair", Vector3(open_at.x, open_at.z, open_r))
-	# ---- the lid
-	var want: float = wx.base.deck * (1.0 - G.main.sky.clear_k)
-	dens = move_toward(dens, want, dt * (.12 if want > dens else .10 if open_t >= 0 else .20)) if not wx.fresh else want
-	deck_y = lerpf(deck_y, maxf(330.0, G.terrain.h(cam.x, cam.z) + 150.0), minf(1.0, dt * .15) if not wx.fresh else 1.0)
-	for q in decks:
-		q.visible = dens > .01
-		q.position = Vector3(fmod(G.now * 3.0, TILE), deck_y, fmod(G.now * 1.05, TILE))
-	if dens > .01:
-		deck_m.set_shader_parameter("dens", dens)
-		deck_m.set_shader_parameter("dim", clampf(wx.base.dark * 1.15, 0, .9))
-		var tn: Color = wx.tint
-		deck_m.set_shader_parameter("paint", Color(tn.r, tn.g, tn.b, .55 if wx.kind in ["ash", "ashstorm"] else .0))
 	# ---- the wall
 	var on := false
 	var now_: float = wx.clock()

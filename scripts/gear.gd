@@ -7,6 +7,8 @@ const HEAVY := 20.0       # what pulls down
 const PULL := 34.0        # what one wire pulls
 const JET := 17.0         # what the gas pushes
 const FAST := 80.0
+const SKID := 22.0         # nobody runs or jumps this fast: only somebody who has been flying slides
+const CUT := .20          # how long a cut takes
 const STEEL := [Color(1.7, 1.8, 2.0), Color("cfe0ff"), Color("8aa4d8")]
 var rig := {}             # what you are wearing
 
@@ -16,6 +18,7 @@ func cast(s: Dictionary, from: Vector3, aim: Vector3) -> void:
 		"k_hook": _word(s, aim)
 		"k_gas": _burst_(aim)
 		"k_blade": _blade(int(s.k), int(s.q))
+		"k_wind": _wind(int(s.k), int(s.q))
 		_: super(s, from, aim)
 
 
@@ -41,7 +44,7 @@ func _gear(_f: Vector3, _a: Vector3) -> void:
 		return
 	own.states["gear"] = INF
 	var dark := G.shader_mat("toon", {"tint": Color(.20, .20, .25), "spec_amt": 2.0})
-	rig = {"blade": {}, "box": {}, "t": 0.0, "gas": false, "jet": 0.0, "hiss": 0.0, "wheel": 0.0, "cd": 0.0, "slash": 9.0, "kind": 0, "way": 1.0, "dash": 0.0, "tap": ["", -9.0], "was": {}, "wall": 0.0, "can": false, "look": 0.0, "air": {"L": null, "R": null}, "at": {"L": Vector3.DOWN, "R": Vector3.DOWN}}
+	rig = {"blade": {}, "box": {}, "t": 0.0, "gas": false, "jet": 0.0, "wheel": 0.0, "skid": false, "two": false, "off": 9.0, "vy": 0.0, "head": 0.0, "cd": 0.0, "slash": 9.0, "wound": false, "grip": 0, "frame": 0, "kind": 0, "way": 1.0, "dash": 0.0, "tap": ["", -9.0], "was": {}, "wall": 0.0, "flown": false, "hop": -9.0, "can": false, "look": 0.0, "air": {"L": null, "R": null}, "at": {"L": Vector3.DOWN, "R": Vector3.DOWN}}
 	var K := rig
 	for s in ["L", "R"]:
 		var tip := Node3D.new()
@@ -50,17 +53,34 @@ func _gear(_f: Vector3, _a: Vector3) -> void:
 		c.top_radius = .006; c.bottom_radius = .045; c.height = .20; c.radial_segments = 10; c.rings = 1
 		G.fx.mi(c, dark, Vector3.ZERO, tip).rotation.x = -PI * .5
 		tip.visible = false
-		var w := _arm(dark)
+		var rope := CylinderMesh.new()
+		rope.top_radius = 1.0; rope.bottom_radius = 1.0; rope.height = 1.0; rope.radial_segments = 7; rope.rings = 8; rope.cap_top = false; rope.cap_bottom = false
+		var w := MeshInstance3D.new()
+		var long := ArrayMesh.new()      # along z, like everything that gets stretched
+		var ra := rope.get_mesh_arrays()
+		var rv: PackedVector3Array = ra[Mesh.ARRAY_VERTEX]
+		for i in rv.size():
+			rv[i] = Vector3(rv[i].x, -rv[i].z, rv[i].y)
+		ra[Mesh.ARRAY_VERTEX] = rv
+		long.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ra)
+		w.mesh = long
+		w.material_override = G.shader_mat("wire", {})
+		w.extra_cull_margin = 80
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(w)
 		w.visible = false
 		rig[s] = {"state": 0, "p": Vector3.ZERO, "v": Vector3.ZERO, "who": null, "off": Vector3.ZERO, "kind": "", "e": null, "t": 0.0, "tip": tip, "wire": w, "test": 0.0, "n": Vector3.UP}
 		rig.blade[s] = G.model("hookblade")
 		rig.box[s] = G.model("hookbox")
 		add_child(rig.blade[s])
 		add_child(rig.box[s])
+	var gas_ = load("res://scripts/plume.gd").new()
+	add_child(gas_)
+	K["plume"] = gas_
 	_snd("metal", -2, 1.5)
 	_snd("snip", -4, .8)
 	if not ghost:
-		_toast("Hold Q and E for the hooks, Space for gas. R takes it off again", Color("dce8ff"))
+		_toast("Hold Q or E for one hook, Control for both, Shift for gas, Space twice to shoot up. R takes it off again", Color("dce8ff"))
 	while is_instance_valid(own) and not own.dead and (own.has_state("gear") or ghost and K.t < 1.0):
 		await frame()
 		if not is_instance_valid(own):
@@ -82,6 +102,8 @@ func _undress(K: Dictionary) -> void:
 		for n in [K[s].tip, K[s].wire, K.blade[s], K.box[s], K.air[s]]:
 			if n != null and is_instance_valid(n):
 				n.queue_free()
+	if is_instance_valid(K.get("plume")):
+		K.plume.let_go()
 	rig = {}
 	if is_instance_valid(own):
 		own.states.erase("gear")
@@ -101,16 +123,32 @@ func _keys(K: Dictionary, dt: float) -> void:
 	var on: bool = G.ui.open == "" and not G.ui.typing and not own.stuck()
 	var bot: Dictionary = K.get("bot", {})      # for checks: what somebody would be holding
 	var held := func(k: int, n: String) -> bool: return on and (Input.is_physical_key_pressed(k) or bot.get(n, false))
-	K.gas = held.call(KEY_SPACE, "gas") or held.call(KEY_SHIFT, "gas") and own.air
+	K.gas = held.call(KEY_SHIFT, "gas") and (own.air or hanging())
+	K.two = held.call(KEY_CTRL, "both") and not own.has_state("fly")      # both of them at once, for as long as it is held (flying by magic it is the key for down)
+	var sp: bool = held.call(KEY_SPACE, "jump")
+	if sp and not K.was.get("jump", false):      # twice, quickly: straight up
+		if K.t - K.hop < .30 and own.air and K.dash <= 0 and not own.has_state("fly"):
+			K.dash = .55
+			K.hop = -9.0
+			_tell_("gas", "k_gas", own.mid() + Vector3(0, 10, 0))
+		else:
+			K.hop = K.t
+	K.was["jump"] = sp
 	K.cd -= dt
 	K.dash -= dt
+	if K.wound and (not on or G.main.stop_held and own.stuck()):
+		_tell_("wind0", "k_wind", own.aim, {"k": 0, "q": int(K.way > 0)})
+	elif K.wound and Time.get_ticks_msec() - K.grip > 45 and Engine.get_process_frames() - K.frame > 1:      # let go: there it goes
+		_tell_("blade0%d" % int(K.way > 0), "k_blade", own.aim, {"k": 0, "q": int(K.way > 0)})
+		K.cd = .22
 	K.wheel = move_toward(K.wheel, 0.0, dt * 2.2)
 	for s in ["L", "R"]:
-		var q: bool = held.call(KEY_Q if s == "L" else KEY_E, s)
+		var own_: bool = held.call(KEY_Q if s == "L" else KEY_E, s)
+		var q: bool = own_ or K.two
 		var h: Dictionary = K[s]
 		if q and not K.was.get(s, false):
-			if s == "L" or own.air or G.main._near_use().is_empty():      # (somebody to talk to comes first)
-				_shoot_(K, s, held.call(KEY_E if s == "L" else KEY_Q, "R" if s == "L" else "L"))
+			if s == "L" or own.air or K.two or G.main._near_use().is_empty():      # (somebody to talk to comes first)
+				_shoot_(K, s, K.two or held.call(KEY_E if s == "L" else KEY_Q, "R" if s == "L" else "L"))
 		elif not q and h.state in [1, 2] and h.t > .12:
 			_tell_("hook%s0" % s, "k_hook", h.p, {"side": s, "go": 0})
 		K.was[s] = q
@@ -161,9 +199,9 @@ func _touch(a: Vector3, b: Vector3) -> Dictionary:
 	for i in n:
 		var len_ := best / n
 		for e in wor.near(a + d * (i + .5) * len_, len_ * .5 + 1.5):
-			if seen.has(e.id) or e.r <= 0 or not e.on:
+			if seen.has(e.get("id", e.p)) or e.r <= 0 or not e.on or e.k == "solid":      # (walls are met above)
 				continue
-			seen[e.id] = true
+			seen[e.get("id", e.p)] = true
 			var box: AABB = G.prop_aabb(e.k)
 			var tall: float = box.end.y * e.s
 			if tall < 1.6:
@@ -220,13 +258,13 @@ func _word(s: Dictionary, at_: Vector3) -> void:
 			h.v = d * (SHOT + maxf(0.0, own.vel.dot(d)))
 			h.who = null
 			h.e = null
-			Sfx.at("hook_shot", h.p, -1, randf_range(.95, 1.08))
+			Sfx.at("hook_shot", h.p, -9, randf_range(.95, 1.08))
 			G.fx.puffs(h.p, .16 * own.size, "wind", 3, .3, Color("f2f6ff"))
 		2:
 			h.state = 2
 			h.p = at_
 			h.t = 0.0
-			Sfx.at("hook_bite", at_, 2)
+			Sfx.at("hook_bite", at_, -5)
 			G.fx.burst(at_, "metal", 9, 5, .12, .3, 12, STEEL)
 			if h.kind == "who" or ghost:
 				h.who = null
@@ -243,7 +281,24 @@ func _word(s: Dictionary, at_: Vector3) -> void:
 			if h.state in [1, 2]:
 				h.state = 3
 				h.t = 0.0
-				Sfx.at("reel", own.mid(), -10, 1.2)
+				Sfx.at("reel", own.mid(), -17, 1.2)
+
+
+## coming in fast and low you slide on. Dropping out of the sky you land like anybody else, and it hurts like anybody else
+func skims(flat: float, down: float) -> bool:
+	return flat >= SKID and down <= 17.0 and down < flat * .8 and worn() and (rig.flown or ghost) and rise() < .6
+
+
+## how steeply it goes up in front of you: 1 is forty-five degrees
+func rise() -> float:
+	var way := Vector3(own.vel.x, 0, own.vel.z)
+	if way.length() < .5:
+		return 0.0
+	way = way.normalized()
+	var p: Vector3 = own.global_position
+	var n: Vector3 = ter.normal(p.x, p.z, p.y)
+	var q := p + way * 1.6
+	return maxf(-way.dot(n) / maxf(n.y, .05), (ter.walk(q.x, q.z, p.y + 1.2) - p.y) / 1.6)
 
 
 ## where it holds
@@ -298,7 +353,7 @@ func _wire(h: Dictionary, s: String, dt: float) -> void:
 	h.tip.visible = on
 	h.wire.visible = on
 	if on:
-		_stretch(h.wire, a, h.p, .016)
+		_stretch(h.wire, a, h.p, 1.0)
 		var d: Vector3 = h.p - a
 		if d.length() > .05:
 			d = d.normalized()
@@ -316,12 +371,12 @@ func _caught(h: Dictionary) -> void:
 	own.push_t = maxf(own.push_t, own.t + .05)
 
 
-## the wheel: closer, or further out
+## the wheel. Up: more line, down: less
 func reel(k: float) -> bool:
 	if not hanging():
 		return false
-	rig.wheel = clampf(rig.wheel + k * .4, -.8, .8)
-	Sfx.at("reel", own.mid(), -7)
+	rig.wheel = clampf(rig.wheel - k * .4, -.8, .8)
+	Sfx.at("reel", own.mid(), -14)
 	return true
 
 
@@ -338,11 +393,27 @@ func drive(dt: float, wish: Vector3) -> bool:
 	var flat := Vector2(v.x, v.z).length()
 	if not own.air and l.is_empty():
 		rig.wall = 0.0
-		if flat < 11.0:
+		if not rig.skid:
 			return false
-		var k := exp(-dt * (.55 if not rig.gas else .25))      # fast, and the ground has little to say about it
-		var q := Vector3(v.x, 0, v.z) + wish * 14.0 * dt
-		q = q.limit_length(flat) * k
+		# down on your heels, on what is left of the speed. It goes where you point it: across to turn, back to brake, on to keep it
+		var way := Vector3(v.x, 0, v.z) / maxf(flat, .01)
+		var slow := 9.0 + flat * .55
+		if wish.length() > .1:
+			var w := wish.normalized()
+			var ang := way.signed_angle_to(w, Vector3.UP)
+			if absf(ang) > 1.9:      # heels in
+				slow += 42.0
+			else:
+				way = way.rotated(Vector3.UP, clampf(ang, -2.4 * dt, 2.4 * dt))
+				slow = lerpf(6.0 + flat * .42, slow + 3.0, clampf(absf(ang) / 1.6, 0, 1))
+		var up := rise()
+		if up > .9 or own.is_on_wall():      # that is a wall
+			rig.skid = false
+			own.vel = Vector3(0, minf(v.y, 0.0), 0)
+			return false
+		slow += maxf(0.0, up) * 55.0
+		var sl: Vector3 = ter.normal(own.global_position.x, own.global_position.z, own.global_position.y)
+		var q := way * maxf(0.0, flat - slow * dt) + Vector3(sl.x, 0, sl.z).normalized() * maxf(0.0, Vector2(sl.x, sl.z).length() - .22) * 14.0 * float(up < 0.0) * dt      # (down something steep it goes on)
 		own.vel = Vector3(q.x, maxf(v.y - HEAVY * dt, -8.0), q.z)
 		rig.jet += dt
 		if rig.jet > .05:
@@ -371,7 +442,7 @@ func drive(dt: float, wish: Vector3) -> bool:
 		var n := (m - p).normalized()
 		if absf(rig.wheel) > .05 or gas and v.dot(n) < 0:      # round it goes, and none of the speed is lost
 			var sp := v.length() + 5.0 * dt
-			var most = 1.539 * (1.0 - rig.wheel)      # (wheel up: in)
+			var most = 1.539 * (1.0 - rig.wheel)      # (wheel down: in)
 			var to := v.normalized() if v.length() > .1 else n
 			var ang := n.angle_to(to)
 			if ang > most and ang > .001:
@@ -403,25 +474,54 @@ func _burst_(at_: Vector3) -> void:
 		return
 	var d = at_ - own.mid()
 	d = d.normalized()
-	Sfx.at("gas", own.mid(), 3, .8)
-	for i in 5:
-		G.fx.puffs(own.mid() - d * (.3 + i * .35), .38 * own.size, "wind", 3, .55, Color("f4f8ff"))
+	Sfx.at("gas", own.mid(), -6, .85)
+	own.states["gasjet"] = G.now + .30
+	own.wire["burst"] = own.t
+	own.wire["bf"] = own.mdl.rotation.y
+	own.wire["ba"] = wrapf(atan2(d.x, d.z) - own.mdl.rotation.y, -PI, PI) if d.y < .8 else PI
+	rig.flown = true
 	_hoop(own.mid() - d * .4, d, .2, 1.9 * own.size, .3, Color("eaf2ff"), .1, .18)
 	if ghost:
 		return
 	var v: Vector3 = own.vel
+	if d.y > .8:      # up: whatever you were falling is forgotten
+		own.vel = Vector3(v.x * .9, maxf(v.y, 0.0) * .4 + 24.0, v.z * .9)
+		return
 	var was := v.length()
+	var fell := v.y
 	v += d * 30.0
 	own.vel = v.normalized() * minf(v.length(), maxf(was + 6.0, 42.0))
-	own.vel.y = maxf(own.vel.y, 1.5)
+	own.vel.y = maxf(own.vel.y, minf(fell + 6.0, 1.5))      # (a fall it only softens)
 
 
 # ------------------------------------------------------------ the blades
+## the left button, every step it is down: both blades back, for as long as you like. They come round when you let go
+func wind() -> void:
+	if not worn():
+		return
+	if not rig.wound:
+		if rig.cd > 0:
+			return
+		rig.way = -rig.way
+		_tell_("wind1%d" % int(rig.way > 0), "k_wind", own.aim, {"k": 1, "q": int(rig.way > 0)})
+	rig.grip = Time.get_ticks_msec()
+	rig.frame = Engine.get_process_frames()
+
+
+func _wind(on: int, way: int) -> void:
+	if not worn():
+		return
+	rig.wound = on == 1
+	rig.way = 1.0 if way else -1.0
+	if on and rig.slash > .3:
+		rig.slash = 9.0
+
+
 ## 0: across, 1: all the way round
 func blade(kind: int) -> void:
 	if not worn() or rig.cd > 0:
 		return
-	rig.cd = .36 if kind == 0 else .80
+	rig.cd = .22 if kind == 0 else .80
 	rig.way = -rig.way
 	_tell_("blade%d%d" % [kind, int(rig.way > 0)], "k_blade", own.aim, {"k": kind, "q": int(rig.way > 0)})
 
@@ -430,11 +530,12 @@ func _blade(kind: int, way: int) -> void:
 	if not worn():
 		return
 	var K := rig
+	K.slash = .02 if K.wound and kind == 0 else 0.0
+	K.wound = false
 	K.kind = kind
-	K.slash = 0.0
 	K.way = 1.0 if way else -1.0
 	Sfx.at("slash", own.mid(), 0, 1.25 if kind == 0 else 1.0)
-	var L := .30 if kind == 0 else .62
+	var L := CUT if kind == 0 else .62
 	var hit := {}
 	var t := 0.0
 	while t < L and is_instance_valid(own) and worn():
@@ -442,7 +543,7 @@ func _blade(kind: int, way: int) -> void:
 		if not is_instance_valid(own):
 			break
 		t += mine()
-		if ghost or t < .05:
+		if ghost or t < .02:
 			continue
 		var p: Vector3 = own.mid() + own.facing() * (.9 if kind == 0 else 0.0)
 		var r: float = (2.7 if kind == 0 else 3.3) * own.size
@@ -477,11 +578,32 @@ func _wear(K: Dictionary, dt: float) -> void:
 	var v: Vector3 = own.vel
 	var flat := Vector2(v.x, v.z).length()
 	K.slash += dt
-	var L := .30 if K.kind == 0 else .62
+	var L := CUT if K.kind == 0 else .62
 	var su: float = K.slash / L
 	var W: Dictionary = own.wire
 	W["till"] = own.t + .12
-	W["mode"] = "air" if own.air and (hang or flat > 9.0 or absf(v.y) > 7.0) else "slide" if not own.air and flat > 11.0 else ""
+	var up_: bool = own.air and (hang or flat > 9.0 or absf(v.y) > 7.0)
+	if hang:
+		K.flown = true
+	if own.air:
+		K.off = 0.0 if up_ else K.off + dt      # how long since that was flying and not just a hop
+		K.vy = -v.y
+		if K.skid and K.off > .3:
+			K.skid = false
+	elif not hang and K.off < .3 and skims(flat, K.vy):
+		K.skid = true
+		K.off = 9.0
+	elif hang or flat < (8.0 if not ghost else 9.5):
+		K.skid = false
+	if not own.air and not hang and not K.skid:      # down again: the next jump is only a jump
+		K.flown = false
+	W["mode"] = "air" if up_ else "slide" if not own.air and K.skid else ""
+	if W.mode != "slide":
+		W["since"] = own.t
+	W["steer"] = lerpf(W.get("steer", 0.0), clampf(wrapf(atan2(v.x, v.z) - K.head, -PI, PI) / maxf(dt, .001) * .4, -1, 1) if K.skid else 0.0, minf(1, dt * 9))
+	K.head = atan2(v.x, v.z)
+	if K.skid and not own.air:
+		Sfx.hum("skid%d" % own.get_instance_id(), "sand", -20.0 + clampf(flat * .3, 0, 9.0), .8 + clampf(flat * .01, 0, .4), own.global_position)
 	W["lean"] = 0.0
 	if hang:
 		var to := Vector3.ZERO
@@ -489,7 +611,9 @@ func _wear(K: Dictionary, dt: float) -> void:
 			if K[s].state == 2:
 				to += (_end(K[s]) - own.mid()).normalized()
 		W.lean = clampf((m.orthonormalized().inverse() * to).x, -1.0, 1.0)
+	W["one"] = 0.0 if not hang or K.L.state == 2 and K.R.state == 2 else 1.0 if K.L.state == 2 else -1.0
 	W["cut"] = su if su < 1.0 else -1.0
+	W["wind"] = K.wound
 	W["spin"] = K.kind == 1
 	W["way"] = K.way
 	own.bare_t = maxf(own.bare_t, own.t + .2)
@@ -506,15 +630,17 @@ func _wear(K: Dictionary, dt: float) -> void:
 		if su < 1.0:      # straight out from the shoulder, wherever the hand is on its way round
 			want = (p - chest) * Vector3(1, .5, 1)
 			want = want.normalized() + m.z.normalized() * .1
+		elif K.wound:      # behind you, points back
+			want = ((p - chest) * Vector3(1, .3, 1)).normalized() - m.z.normalized() * .75 + Vector3(0, .12 * q * K.way, 0)
 		elif W.mode == "air":
 			want = m * Vector3(q * .55, .05, -.85)
 		elif W.mode == "slide":
 			want = m * Vector3(q * .8, .22, -.6)
 		else:
 			want = m * Vector3(q * .30, -.38, -.88) if flat > 3.0 else m * Vector3(q * .34, -.86, .25)
-		var y: Vector3 = (K.at[s] as Vector3).lerp(want.normalized(), 1.0 - exp(-dt * (40.0 if su < 1.0 else 12.0))).normalized()
+		var y: Vector3 = (K.at[s] as Vector3).lerp(want.normalized(), 1.0 - exp(-dt * ((60.0 if K.kind == 0 else 120.0) if su < 1.0 else 26.0 if K.wound else 12.0))).normalized()
 		K.at[s] = y
-		var lead: Vector3 = (Vector3.UP.cross(y) * -K.way) if su < 1.0 else Vector3.DOWN      # the edge goes first
+		var lead: Vector3 = (Vector3.UP.cross(y) * -K.way) if su < 1.0 or K.wound else Vector3.DOWN      # the edge goes first
 		var x := y.cross(lead)
 		x = x.normalized() if x.length() > .05 else m.x.normalized()
 		var bl: Node3D = K.blade[s]
@@ -531,13 +657,8 @@ func _wear(K: Dictionary, dt: float) -> void:
 		if sw != null and not sw.step(dt):
 			sw.queue_free()
 			K.air[s] = null
+	if worn() and hang and not hid and v.length() > 9.0:      # a line is out: the wheels in the boxes, letting out and taking in
+		Sfx.hum("whir%d" % own.get_instance_id(), "gear_whir", -27.0 + clampf(v.length() * .25, 0, 9.0), .75 + clampf(v.length() * .012, 0, .6), own.mid())
+	K.plume.at(hips * Vector3(0, -.05, -.38), own.has_state("gasjet") and own.air and not hid, dt)
 	if own.has_state("gasjet") and own.air and not hid:
-		K.jet += dt
-		K.hiss -= dt
-		if K.jet > .035:
-			K.jet = 0.0
-			var back := hips * Vector3(0, -.05, -.38)
-			G.fx.puffs(back - v * .01, .20 * own.size, "wind", 2, .5, Color("f4f7fc"), .5, .0)
-		if K.hiss <= 0:
-			K.hiss = .34
-			Sfx.at("gas", own.mid(), -7, randf_range(.9, 1.1))
+		Sfx.hum("jet%d" % own.get_instance_id(), "gear_jet", -15.0, .96 + clampf(v.length() * .004, 0, .16), own.mid())

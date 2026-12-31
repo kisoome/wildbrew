@@ -1065,31 +1065,47 @@ def ring():
 
 
 def hooks():
-    """wire and gas"""
+    """wire and gas: a valve pops, a thin wire runs out, steel bites, and gas breathes. Small sounds: they come several times a second"""
+    def spool(d, r0, r1, q=1.):      # a little wheel running over its catch
+        o = Z(d); at = .004
+        while at < d - .012:
+            u = at / d
+            add(o, struck(np.array([2650, 3900, 5350.]) * rng.uniform(.97, 1.03), [.7, .5, .3], [.0022, .0018, .0012], .012), at, rng.uniform(.6, 1.) * q)
+            at += 1. / (r0 * (r1 / r0) ** u) * rng.uniform(.94, 1.06)
+        return o
     def shot():
-        d = .42; t = T(d)
-        x = noise(d, 700, 7000) * np.exp(-t * 34) * 1.3 + noise(d, 90, 500) * np.exp(-t * 26) * 2.0
-        zip_ = air(d, 2200, 5200, .16, .1) * bump(d, .05) * .55
-        ring = struck(np.array([1840, 2710, 3390, 4620.]), [.5, .4, .3, .2], [.05, .04, .03, .02], d)
-        return room(np.tanh(x + ring * .5) + zip_, .5, .10, 7000)
-    vary("hook_shot", 3, shot, .6)
+        d = .50; t = T(d)
+        pop = noise(d, 260, 1500, 2) * np.exp(-t * 60) * 1.5 + noise(d, 1500, 5200, 2) * np.exp(-t * 30) * .55      # the valve
+        click = struck(np.array([1480, 2230, 3120.]) * rng.uniform(.97, 1.03), [.5, .4, .25], [.012, .009, .006], d) * .35
+        w = np.minimum(1, t / .03) * np.exp(-t * 7.5)
+        wire = air(d, 3600, 1700, .10, .05) * w * .34 + air(d, 5200, 3000, .3, .1) * w * .16      # it whistles as it goes, and lower the further it is
+        return room(np.tanh(pop) * .8 + click + wire + spool(d, 150, 70) * w * .30, .35, .08, 5200)
+    vary("hook_shot", 4, shot, .5)
     def bite():
-        d = .30
-        x = struck(np.array([920, 1475, 2330, 3150, 4410.]) * rng.uniform(.94, 1.06), [1, .8, .6, .4, .3], [.030, .024, .018, .012, .008], d)
-        add(x, rock(.8, .12), .0, 1.4)
-        return room(x, .4, .10, 5600)
-    vary("hook_bite", 3, bite, .6)
+        d = .22; t = T(d)
+        x = struck(np.array([1120, 1790, 2640, 3480.]) * rng.uniform(.94, 1.06), [.8, .6, .4, .2], [.016, .012, .008, .005], d) * .6
+        add(x, noise(.05, 180, 1100, 2) * np.exp(-T(.05) * 90) * 1.6, .0)
+        add(x, struck(np.array([2100, 3300.]), [.4, .2], [.006, .004], .05), .036, .5)      # the claws open
+        return room(x, .3, .08, 4600)
+    vary("hook_bite", 4, bite, .5)
     def gas():
-        d = .55; t = T(d)
-        x = noise(d, 1400, 9000) * np.minimum(1, t / .012) * np.exp(-t * 5.5) + noise(d, 180, 900) * np.minimum(1, t / .012) * np.exp(-t * 9) * .9
-        return room(x * (1 + .25 * drift(d, 30, -1, 1)), .4, .08, 8000)
+        d = .60; t = T(d)
+        x = noise(d, 900, 4800, 2) * np.minimum(1, t / .02) * (np.exp(-t * 7) + .25 * np.exp(-t * 3.2)) + noise(d, 160, 620, 2) * np.minimum(1, t / .015) * np.exp(-t * 14) * .8
+        return room(x * (1 + .15 * drift(d, 22, -1, 1)), .4, .10, 5200)
     vary("gas", 3, gas, .5)
+    L = 3.
+    def jet():      # as long as the valve is open
+        d = L + .5
+        return noise(d, 1100, 4300, 2) * (1 + .16 * drift(d, 14, -1, 1)) + noise(d, 200, 700, 2) * .45 * (1 + .3 * drift(d, 6, -1, 1)) + air(d, 2500, 2500, .22, .12) * .5
+    save("gear_jet", looped(jet(), L), .42, loop=True)
+    def whir():
+        d = L + .5; t = T(d)
+        return filt(spool(d, 62, 62), None, 5200, 2) * 1.2 + air(d, 780, 780, .14, .05) * .22 + air(d, 1560, 1560, .10, .05) * .10
+    save("gear_whir", looped(whir(), L), .42, loop=True)
     def reel():
-        d = .24; o = Z(d); at = 0.
-        while at < d - .03:
-            add(o, wood(1250 * rng.uniform(.95, 1.05), .03, .35), at, rng.uniform(.6, 1.)); at += .021
-        return o * bump(d, .06, .6)
-    vary("reel", 2, reel, .4)
+        d = .22
+        return spool(d, 80, 130) * bump(d, .05, .6)
+    vary("reel", 2, reel, .35)
 
 
 def cellar():
@@ -1143,16 +1159,51 @@ def weather():
     def sandy():
         return np.array([noise(d, 1600, 7500, 2) * drift(d, .9, .12, 1.) ** 1.6 * .5 + crackle(d, 1500, 2600, 8000) * .35 + noise(d, 120, 420, 2) * drift(d, .5, .2, 1.) * .55 for _ in (0, 1)])
     save("amb_sand", looped(sandy(), D), .40, loop=True)
-    def thunder():
-        k = rng.uniform(5.0, 7.0); t = T(k)
-        x = noise(k, 28, 110, 3) * np.exp(-t * .75) * 1.6
-        for i in range(rng.integers(5, 9)):     # it comes from many places along the bolt, one after the other
-            at, v = rng.random() ** 1.6 * 2.6, rng.uniform(.3, 1)
-            q = T(1.6)
-            add(x, noise(1.6, 40, 420 * rng.uniform(.6, 1.8), 2) * np.minimum(1, q / .015) * np.exp(-q * rng.uniform(2.4, 5)) * 1.8, at, v)
-        add(x, noise(.5, 500, 5200, 2) * np.exp(-T(.5) * 13) * rng.uniform(.4, 1.1), .0)
-        return room(np.tanh(x * 1.1) * np.minimum(1, t / .008), 3.2, .34, 1800)
-    vary("thunder", 4, thunder, .85, fade=.8)
+    def thunder(far, k, soft):
+        # a crooked channel, kilometres long. Every few metres of it goes off at the same moment; what is further away arrives later, weaker and duller,
+        # and a stretch that lies square to you arrives all at once: that is a clap. The rest is one long roll
+        P = []
+        for br in range(1 + rng.integers(2, 4)):
+            if br == 0:
+                p, way, n, v = np.array([far, 0., 0.]), np.array([0., 0., 1.]), 420, 1.
+            else:
+                p, way, n, v = P[rng.integers(120, 380)][0].copy(), unit3(rng.normal(size=3) * (1, 1, .25)), rng.integers(120, 260), .45
+            for i in range(n):
+                if i % 14 == 0:
+                    bend = unit3(way + rng.normal(size=3) * .75)
+                if br == 0 and i > 190:      # and along under the cloud
+                    way = unit3(way * .985 + np.array([rng.normal() * .1, rng.normal() * .25, 0.]) + np.array([.02, .05, -.02]))
+                P.append((p.copy(), bend, v))
+                p = p + bend * 7.
+                p[2] = max(p[2], 0.)
+        r = np.array([np.linalg.norm(q[0]) for q in P]); t0 = r.min() / 340.
+        side = np.array([1. - abs(np.dot(q[1], q[0] / max(np.linalg.norm(q[0]), 1.))) for q in P])
+        w = np.array([q[2] for q in P]) * (.12 + side ** 2.5) / r ** .8
+        n = int(k * R); out = np.zeros(n)
+        edge = np.quantile(r, [0, .02, .08, .2, .4, .7, 1.])
+        for g in range(6):      # near ones first: they still have their edges
+            on = (r >= edge[g]) & (r <= edge[g + 1])
+            x = np.zeros(n)
+            for ri, wi in zip(r[on], w[on]):
+                i = int((ri / 340. - t0 + rng.uniform(0, .004)) * R)
+                if i < n: x[i] += wi * rng.uniform(.5, 1.2)
+            mid = r[on].mean()
+            T_ = .0035 + .007 * min(1., mid / 1500.) + .010 * min(1., mid / 4000.)      # the wave of one stretch: up, down, up. Longer from further off
+            q = np.linspace(-1, 1, max(8, int(T_ * R)))
+            x = np.convolve(x, -q * (1 - q ** 8))[:n]
+            out += filt(x, 18, float(np.clip(9.0e5 / mid, 160, 9000)), 1)
+        lo, hi, much = (350, 8000, 2.6) if far < 200 else (170, 1300, 1.5) if far < 1200 else (95, 520, 1.3)      # the ear lives up here, and so do small loudspeakers
+        out = unit(unit(out) + unit(filt(out, lo, hi, 2)) * much * .5)
+        # the hills give it back, again and again
+        m = int(2.8 * R); tail = rng.normal(size=m) * np.exp(-np.arange(m) / R * 1.5) * np.minimum(1, np.arange(m) / (.05 * R))
+        echo = np.fft.irfft(np.fft.rfft(filt(out, 25, 420, 1), n + m) * np.fft.rfft(filt(tail, 25, 500, 1), n + m), n + m)[:n]
+        x = out + unit(echo) * soft
+        x = np.tanh(x * 2.4) / 2.4      # (what is loud is loud, but the roll after it is heard too)
+        return x * np.minimum(1, np.arange(n) / R / .0015)
+    unit3 = lambda q: q / max(np.linalg.norm(q), 1e-6)
+    vary("thunder", 3, lambda: thunder(rng.uniform(45, 90), 6.5, .28), .95, fade=1.5)
+    vary("thunder_mid", 3, lambda: thunder(rng.uniform(500, 850), 7.5, .55), .80, fade=2.0)
+    vary("thunder_far", 3, lambda: thunder(rng.uniform(1900, 2700), 8.5, .9), .65, fade=2.5)
     def cricket(f, pul, rest):
         L = 9.; n = int(L * R); t = np.arange(n) / R
         o = np.zeros(n); at = .2

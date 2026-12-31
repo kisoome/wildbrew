@@ -27,7 +27,7 @@ void sky() {
 	vec3 c = mix(hor, mid, smoothstep(.0, .22, y));
 	c = mix(c, zen, smoothstep(.18, .85, y));
 	float gray = weather.x;
-	vec3 lead = mix(mix(vec3(.50, .57, .65), vec3(.30, .35, .43), smoothstep(0., .5, y)), vec3(.055, .06, .13), night);
+	vec3 lead = mix(mix(vec3(.46, .53, .61), vec3(.25, .30, .38), smoothstep(0., .5, y)), vec3(.055, .06, .13), night);
 	c = mix(c, lead, gray * .86);
 	// sun & moon
 	float sd = dot(d, normalize(sun_vec));
@@ -76,7 +76,7 @@ void sky() {
 		vec2 p = e.xz / (e.y + .22) * .12;
 		p += fx_time * vec2(.0011, .0005);
 		float packed = smoothstep(.02, .3, punch_r) * exp(-pow((ca - pr) / (.05 + punch_r * .22), 2.));     // they pile up round the hole
-		float cover = mix(.60, .36, mood.a) + clear * .5 - packed * .12 - gray * .30 * (1. - clear);
+		float cover = mix(.60, .36, mood.a) + clear * .5 - packed * .12 - gray * .10 * (1. - clear);
 		float n = fb(p);
 		float shape = smoothstep(cover, cover + .014, n);
 		float lit = fb(p + normalize(sun_vec.xz + .001) * .012);
@@ -86,7 +86,7 @@ void sky() {
 		vec3 sc = mix(vec3(.72, .74, .92), vec3(.10, .11, .30), night);
 		lc = mix(lc, vec3(1.25, .82, .62), dusk * .7 * (1. - night));
 		sc = mix(sc, vec3(.70, .38, .55), dusk * .6 * (1. - night));
-		lc = mix(lc, mix(vec3(.60, .65, .72), vec3(.10, .11, .20), night), gray * .85);
+		lc = mix(lc, mix(vec3(.50, .55, .62), vec3(.09, .10, .18), night), gray * .92);
 		sc = mix(sc, mix(vec3(.34, .39, .47), vec3(.045, .05, .11), night), gray * .85);
 		vec3 cc = mix(lc, sc, core * .75 * (1. - body * .5));
 		c = mix(c, cc, shape * smoothstep(.0, .14, d.y) * .96);
