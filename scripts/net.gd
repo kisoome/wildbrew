@@ -9,11 +9,11 @@ const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
-	["crater_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
+	["crater_", "stamp_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge", "riddle", "riddles"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -47,6 +47,7 @@ var last_ip := ""
 var called := ""         # what the host calls you, when somebody else had your name first
 var score := {}          # number -> [others taken down, times down]
 var won := 0             # duels won, ever
+var waves := 0           # and how many waves you have stood through in one go
 var war_t := -99.0
 var clock := 0.0         # real seconds, never stopped by magic
 var mobs := {}           # creature number -> creature
@@ -90,6 +91,7 @@ func _ready() -> void:
 			nick = str(d.get("name", nick)).left(16)
 			last_ip = str(d.get("ip", ""))
 			won = int(d.get("won", 0))
+			waves = int(d.get("waves", 0))
 
 
 func remember() -> void:
@@ -97,7 +99,7 @@ func remember() -> void:
 		return
 	var f := FileAccess.open("user://net.json", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"name": nick, "ip": last_ip, "won": won}))
+		f.store_string(JSON.stringify({"name": nick, "ip": last_ip, "won": won, "waves": waves}))
 
 
 ## this computer's addresses, the Radmin one first: [address, what it is]
@@ -323,7 +325,7 @@ func _make_pal(id: int, n: String, look) -> void:
 	node.looks = look if look is Dictionary else {}
 	q["node"] = node
 	q["gmag"] = load("res://scripts/magic.gd").new()
-	q["gleg"] = load("res://scripts/drums.gd").new()
+	q["gleg"] = load("res://scripts/gear.gd").new()
 	for z in [q.gmag, q.gleg]:
 		z.ghost = true
 		z.actor = node
@@ -694,8 +696,7 @@ func _on_cast(a: Array) -> void:
 		if a[2].distance_to(G.player.mid()) < 5.0:
 			aim_t = clock
 		q.node.replay(q.spells[a[0]], a[1], a[2], int(a[3]), str(a[4]))
-		if G.rules.ff:
-			G.main.legends.ape(q.node, q.spells[a[0]])
+		G.main.legends.ape(q.node, q.spells[a[0]])
 
 
 func _on_kin(a: Array) -> void:
@@ -709,6 +710,7 @@ func _on_clash(a: Array) -> void:
 
 func _on_swing(_a: Array) -> void:
 	pals[from].node.swing()
+	G.main.legends.ape_swing(pals[from].node)
 
 
 func _on_drink(a: Array) -> void:
@@ -1144,14 +1146,27 @@ func broke(b: int, i: int) -> void:
 		broken.append(i)
 
 
+func _on_riddle(a: Array) -> void:
+	G.world.riddles.hear(a)
+
+
+func _on_riddles(a: Array) -> void:
+	if client:
+		G.world.riddles.learn(a)
+
+
 func _send_things(id: int) -> void:
+	tell_to(id, "riddles", G.world.riddles.say())
 	var off := PackedInt32Array()
 	var burnt := []
 	var late := []
-	for e in G.world.props:
+	for id_ in G.world.late:
+		var e: Dictionary = G.world.late[id_]
+		if e.on:
+			late.append([e.k, e.p, e.s, e.ry, e.id])
+	for e in G.world.marked.values():
 		if e.id >= G.world.first_n:
-			if e.on:
-				late.append([e.k, e.p, e.s, e.ry, e.id])
+			continue
 		elif not e.on:
 			off.append(e.id)
 		elif e.get("ch", 0.0) > .1:

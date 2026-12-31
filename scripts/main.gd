@@ -25,7 +25,9 @@ var spawn_t := 3.0
 var slow_t := 0.0
 var save_t := 30.0
 var title_t := 0.0
-var base_paint := PackedByteArray()
+var sea: MeshInstance3D
+var foot := Vector3(1, 0, 6)      # where the grass is
+var base_paint := {}      # the rot as it was in the beginning, tile by tile
 var guards_up := {}
 var boss_day := -1
 var kills0 := 0
@@ -83,7 +85,7 @@ func _build() -> void:
 	G.terrain.setup()
 	_lap("terrain")
 	G.magic = _node("magic", "Magic")
-	legends = _node("drums", "Legends")
+	legends = _node("gear", "Legends")
 	G.magic.mag = G.magic
 	G.magic.legs = legends
 	legends.mag = G.magic
@@ -94,7 +96,12 @@ func _build() -> void:
 	G.world = _node("world", "World")
 	G.world.setup()
 	_lap("world")
-	base_paint = G.terrain.paint0.duplicate()
+	G.terrain.begin(Vector3(1, 0, 6))
+	for h in G.world.hearts:
+		var p: Vector3 = h.global_position + Vector3(4096, 0, 4096)
+		for z in range(int(p.z - 52) >> 6, (int(p.z + 52) >> 6) + 1):
+			for x in range(int(p.x - 52) >> 6, (int(p.x + 52) >> 6) + 1):
+				base_paint[z * 128 + x] = G.terrain._tile4(z * 128 + x)
 	sky = _node("sky", "Weather")
 	sky.setup()
 	horde = _node("horde", "Horde")
@@ -102,7 +109,7 @@ func _build() -> void:
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
 	saga = _node("saga", "Saga")
-	G.duel = load("res://scripts/duel.gd").new()
+	G.duel = load("res://scripts/waves.gd").new()
 	add_child(G.duel)
 	_water()
 	_grass()
@@ -156,7 +163,7 @@ func _sky() -> void:
 	env.glow_hdr_scale = 1.6
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.fog_enabled = true
-	env.fog_density = .0028
+	env.fog_density = .0004
 	env.fog_sky_affect = 0.0
 	env.fog_height = 5.0
 	env.fog_height_density = .002
@@ -181,14 +188,68 @@ func _sky() -> void:
 	add_child(sun)
 
 
+## The sea has no end. A disc that comes along with you: small steps where you are, ever larger ones as far as anybody could see
 func _water() -> void:
+	sea = MeshInstance3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	const SEG := 72
+	var rs := [0.0]
+	var r := 60.0
+	while r < 400000.0:
+		rs.append(r)
+		r *= 1.42
+	for i in rs.size():
+		for j in SEG:
+			st.add_vertex(Vector3(cos(j * TAU / SEG) * rs[i], 0, sin(j * TAU / SEG) * rs[i]))
+	for i in rs.size() - 1:
+		for j in SEG:
+			var a := i * SEG + j
+			var b := i * SEG + (j + 1) % SEG
+			for q in [a, a + SEG, b, b, a + SEG, b + SEG]:
+				st.add_index(q)
+	sea.mesh = st.commit()
+	sea.custom_aabb = AABB(Vector3(-14000, -2, -14000), Vector3(28000, 4, 28000))
+	sea.material_override = G.shader_mat("water")
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sea)
+	# lakes and streams up in the hills, as long as they are too far away to really run
+	var T = G.terrain
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for q in T.info.lakes:
+		var c := Vector3(q[0], q[3], q[1])
+		for j in 32:
+			for v in [Vector3.ZERO, Vector3(cos(j * TAU / 32), 0, sin(j * TAU / 32)), Vector3(cos((j + 1) * TAU / 32), 0, sin((j + 1) * TAU / 32))]:
+				st.add_vertex(c + v * q[2] * 1.9)
+	for q in T.info.rills:
+		var was := []
+		for i in range(1, q.size() - 1):
+			var a := Vector2(q[i][0], q[i][1])
+			var b := Vector2(q[i + 1][0], q[i + 1][1])
+			var n := maxi(1, int(a.distance_to(b) / 8.0))
+			var s = (b - a).normalized().orthogonal() * (q[0] + 7.0)
+			for k in n + 1:
+				var p := a.lerp(b, k / float(n))
+				var y := -999.0
+				for z in [-3.0, 0.0, 3.0]:
+					for x in [-3.0, 0.0, 3.0]:
+						var l: float = T.water.stands(p.x + x, p.y + z)
+						if l > .01:
+							y = l if y < -900 else minf(y, l)
+				if y < -900:
+					was = []
+					continue
+				var now := [Vector3(p.x - s.x, y, p.y - s.y), Vector3(p.x + s.x, y, p.y + s.y)]
+				if was.size() > 0:
+					for v in [was[0], was[1], now[0], was[1], now[1], now[0]]:
+						st.add_vertex(v)
+				was = now
 	var m := MeshInstance3D.new()
-	var p := PlaneMesh.new()
-	p.size = Vector2(9000, 9000)
-	p.subdivide_width = 220
-	p.subdivide_depth = 220
-	m.mesh = p
-	m.material_override = G.shader_mat("water")
+	m.mesh = st.commit()
+	m.material_override = G.shader_mat("water", {"high": 1.0})
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 
@@ -216,6 +277,7 @@ func _tuft(blades: int, w: float, hh: float, spread: float) -> ArrayMesh:
 				st.set_normal(Vector3.UP)
 				st.set_uv(Vector2(0, q[z][1]))
 				st.add_vertex(q[z][0])
+	st.index()
 	return st.commit()
 
 
@@ -247,6 +309,7 @@ func _bloom_mesh() -> ArrayMesh:
 			var b2 := (i + 1) * TAU / 6
 			var y := Color(1.0, .72, .08)
 			v.call(top + Vector3(0, .05, 0), .9, y); v.call(top + Vector3(cos(a), .55, sin(a)) * .04 * q[2], .9, y); v.call(top + Vector3(cos(b2), .55, sin(b2)) * .04 * q[2], .9, y)
+	st.index()
 	return st.commit()
 
 
@@ -272,66 +335,85 @@ func _fern_mesh() -> ArrayMesh:
 			var p1: Vector3 = at_.call(t + .10)
 			for e in [-1.0, 1.0]:
 				v.call(p0, t); v.call(p1, t + .1); v.call(at_.call(t + .13) + s * e * w - Vector3(0, w * .25, 0), minf(1.0, t + .3))
+	st.index()
 	return st.commit()
 
 
-func _layer(m: Mesh, n: int, span: float, inner: float, outer: float, tall: float, flower := 0.0, fern := 0.0) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = m
-	mm.instance_count = n
-	var side := int(ceil(sqrt(float(n))))
-	var st := span / side
-	for i in n:
-		var p := Vector3((i % side + randf()) * st, 0, (i / side + randf()) * st)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU), p))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = G.shader_mat("grass", {"span": span, "inner": inner, "outer": outer, "tall": tall, "flower": flower, "fern": fern})
-	mi.custom_aabb = AABB(Vector3(-1300, -100, -1300), Vector3(2600, 600, 2600))
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+## grass is planted in patches that come along with you. What is behind you, out of reach or on bare rock costs nothing
+func _layer(m: Mesh, n: int, span: float, cells: int, inner: float, outer: float, tall: float, flower := 0.0, fern := 0.0) -> void:
+	var st := span / cells
+	var each := n / (cells * cells)
+	var mat: ShaderMaterial = G.shader_mat("grass", {"inner": inner, "outer": outer, "tall": tall, "flower": flower, "fern": fern})
+	var side := int(ceil(sqrt(float(each))))
+	for c in cells * cells:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = m
+		mm.instance_count = each
+		for i in each:
+			var p := Vector3((i % side + randf()) * st / side, 0, (i / side + randf()) * st / side)
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU), p))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		turf.append({"n": mi, "o": Vector2(c % cells, c / cells) * st, "s": span, "c": st, "in": inner - 3.0, "out": outer, "fern": fern > 0, "at": Vector2(1e9, 0), "any": false})
+
+
+var turf := []
+var turf_i := 0
+var turf_p := Vector2(1e9, 0)
+func _turf() -> void:
+	var p := Vector2(foot.x, foot.z)
+	var move := p.distance_squared_to(turf_p) > .2
+	if move:
+		turf_p = p
+	turf_i += 1
+	for i in turf.size():
+		var q: Dictionary = turf[i]
+		if not move and (i + turf_i) % 48 != 0:
+			continue
+		var o: Vector2 = q.o + ((p - q.o - Vector2.ONE * q.c * .5) / q.s).round() * q.s
+		if o != q.at or (i + turf_i) % 48 == 0:      # moved, or somebody may have been digging
+			_patch(q, o)
+		var dx := absf(p.x - o.x - q.c * .5)
+		var dz := absf(p.y - o.y - q.c * .5)
+		var h: float = q.c * .5
+		var near := Vector2(maxf(dx - h, 0), maxf(dz - h, 0)).length()
+		q.n.visible = q.any and near < q.out and Vector2(dx + h, dz + h).length() > q["in"]
+
+
+func _patch(q: Dictionary, o: Vector2) -> void:
+	var T = G.terrain
+	q.at = o
+	q.any = false
+	var lo := 1e9
+	var hi := -1e9
+	for z in 4:
+		for x in 4:
+			var a: float = o.x + q.c * x / 3.0
+			var b: float = o.y + q.c * z / 3.0
+			var y: float = T.h(a, b)
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+			if y > .2 and (q.fern or T.grass(a, b) > .04):
+				q.any = true
+	q.n.position = Vector3(o.x, 0, o.y)
+	q.n.custom_aabb = AABB(Vector3(-1, lo - 4.0, -1), Vector3(q.c + 2.0, hi - lo + 9.0, q.c + 2.0))
 
 
 func _grass() -> void:
-	_layer(_tuft(7, .040, .62, .22), 29000, 50, 0, 24.5, 1.0)
-	_layer(_tuft(5, .092, .66, .46), 27000, 136, 21, 67, 1.12)
-	_layer(_bloom_mesh(), 3800, 84, 0, 41, 1.0, 1.0)
-	_layer(_fern_mesh(), 3400, 104, 0, 50, 1.0, 0.0, 1.0)
+	_layer(_tuft(7, .040, .62, .22), 36400, 56, 8, 0, 24.5, 1.0)
+	_layer(_tuft(5, .092, .66, .46), 32850, 150, 10, 21, 67, 1.12)
+	_layer(_bloom_mesh(), 4960, 96, 7, 0, 41, 1.0, 1.0)
+	_layer(_fern_mesh(), 4090, 114, 8, 0, 50, 1.0, 0.0, 1.0)
 
 
 func _far() -> void:
-	var nz := FastNoiseLite.new()
-	nz.seed = 9
-	nz.frequency = .012
-	nz.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	for ring in 2:
-		var R: float = [1900.0, 2700.0][ring]
-		var H: float = [170.0, 420.0][ring]
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var n := 150
-		var rows := 9
-		var pt := func(i: int, k: int) -> Vector3:
-			var a := (i % n) * TAU / n
-			var t := k / float(rows - 1)
-			var c := Vector2(cos(a), sin(a))
-			var big := smoothstep(-.35, .55, sin(a * 3.0 + ring * 2.0) * .6 + sin(a * 7.0 + 1.0) * .4)
-			var pk: float = maxf(nz.get_noise_2d(c.x * 190 + ring * 400, c.y * 190), -.4) * .6 + .55
-			var y := H * pk * (.18 + .82 * big) * sin(t * PI * .5) * (1.0 + nz.get_noise_2d(i * 13.0, k * 21.0) * .22)
-			return Vector3(c.x * (R + t * 520.0), y - 6.0, c.y * (R + t * 520.0))
-		for i in n:
-			for k in rows - 1:
-				for q in [[i, k], [i + 1, k], [i, k + 1], [i + 1, k], [i + 1, k + 1], [i, k + 1]]:
-					st.add_vertex(pt.call(q[0], q[1]))
-		st.generate_normals()
-		var m := MeshInstance3D.new()
-		m.mesh = st.commit()
-		m.material_override = G.shader_mat("far", {"col": [Color(.36, .50, .70), Color(.48, .60, .84)][ring], "haze": [.16, .42][ring], "top": H})
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(m)
-	# the academy that expelled you, far away on its rock
-	var c0 := Vector3(520, 0, -1420)
+	# the academy that expelled you, on its rock out at sea. Nobody gets there
+	var c0 := Vector3(900, 0, -8300)
 	var stone: ShaderMaterial = G.shader_mat("far", {"col": Color(.62, .66, .82), "haze": .10, "top": 900.0})
 	var roof: ShaderMaterial = G.shader_mat("far", {"col": Color(.26, .30, .62), "haze": .08, "top": 900.0})
 	var cyl := func(p: Vector3, r0: float, r1: float, h: float, m: Material):
@@ -450,7 +532,8 @@ func reset_world() -> void:
 	W.fire.clear()
 	W.burning.clear()
 	W.halves.clear()
-	W.rebuild_(Vector3.ZERO, 3000)
+	W.rebuild_(Vector3.ZERO, 20000)
+	W.riddles.restore()
 	for c in W.chests:
 		if not c.on:
 			c.on = true
@@ -467,7 +550,7 @@ func reset_world() -> void:
 
 
 func apply_world() -> void:
-	G.terrain.paint0 = base_paint.duplicate()
+	_blight_back()
 	clear_mobs()
 	for id in G.world.late:   # nothing planted in another game
 		if G.world.late[id].on:
@@ -489,12 +572,22 @@ func world_hearts() -> Array:
 	return G.world.hearts.filter(func(h): return not h.visible).map(func(h): return h.get_meta("id"))
 
 
+## the rot round a heart belongs to the land for as long as the heart beats
 func _purge0(p: Vector3) -> void:
 	var T = G.terrain
+	T._rect(p, 50)
 	for z in range(-50, 51):
 		for x in range(-50, 51):
-			var i := (clampi(int(p.z + 1024) + z, 0, 2047) * 2048 + clampi(int(p.x + 1024) + x, 0, 2047)) * 4 + 3
-			T.paint0[i] = 0
+			var a := int(p.z + T.H) + z
+			var b := int(p.x + T.H) + x
+			T.was_p[(a >> 6) * T.TN + (b >> 6)][((a & 63) << 6 | (b & 63)) * 4 + 3] = 0
+
+
+## and is there again in another game
+func _blight_back() -> void:
+	for k in base_paint:
+		G.terrain.hold_tile(k)
+		G.terrain.was_p[k] = base_paint[k].duplicate()
 
 
 # ------------------------------------------------------------ creatures
@@ -573,7 +666,7 @@ func _director(dt: float) -> void:
 	for q in calm:
 		if p.distance_to(q[0]) < 75:
 			return
-	if absf(p.x) > 1000 or absf(p.z) > 1000 or p.y < .5 or G.terrain.normal(p.x, p.z).y < .75:
+	if absf(p.x) > 4070 or absf(p.z) > 4070 or p.y < .5 or G.terrain.normal(p.x, p.z).y < .75:
 		return
 	if Vector2(p.x, p.z).length() < 27 or Vector2(p.x - 44, p.z - 34).length() < 55:
 		return
@@ -817,6 +910,9 @@ func _near_use() -> Array:
 	for c in G.world.chests:
 		if c.on and c.p.distance_to(p) < 3.0:
 			return ["chest", c, "E   Open"]
+	var rd: Array = G.world.riddles.near(p)
+	if not rd.is_empty():
+		return rd
 	for s in G.world.shrines:
 		if s.global_position.distance_to(p) < 3.8 and G.now - float(s.get_meta("used")) > 240.0:
 			return ["shrine", s, "E   Listen to the shrine"]
@@ -859,6 +955,7 @@ func use() -> void:
 			G.ui.show_panel("stall")
 		"door": saga.knock()
 		"chest": G.world.open_chest(u[1])
+		"riddle": G.world.riddles.use(u[1])
 		"pick": G.world.pluck(u[1])
 		"catch": G.life.catch_it(u[1])
 		"talk": G.life.talk(u[1])
@@ -898,7 +995,7 @@ func travel(n: String) -> void:
 		return
 	var c: Vector3 = G.world.spots[n]
 	var p := c
-	var off := 36.0 if n in ["elderstone", "observatory", "colossus", "sunkenhall", "arena"] else 5.0   # not into anyone's lap
+	var off := 36.0 if saga.LAIR.values().any(func(z): return z[0] == n) else 5.0   # not into anyone's lap
 	for k in 24:
 		var q: Vector3 = c + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * (off + k * .8)
 		if off > 5.0 and saga.LAIR.keys().any(func(z): return saga.lair(z).distance_to(q) < 32.0):
@@ -958,8 +1055,10 @@ func _input(e: InputEvent) -> void:
 				var s_ = G.bar[G.player.sel]
 				if s_ == null or s_.leg != "manyme" or not horde.dismiss(G.net.me):
 					G.player.melee()
-			MOUSE_BUTTON_WHEEL_UP: _sel(posmod(G.player.sel - 1, 8))
-			MOUSE_BUTTON_WHEEL_DOWN: _sel(posmod(G.player.sel + 1, 8))
+			MOUSE_BUTTON_WHEEL_UP:
+				if not legends.reel(1.0): _sel(posmod(G.player.sel - 1, 8))
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if not legends.reel(-1.0): _sel(posmod(G.player.sel + 1, 8))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.physical_keycode
 		if o in ["death", "duel_end"]:
@@ -987,7 +1086,8 @@ func _input(e: InputEvent) -> void:
 		else:
 			match k:
 				KEY_SPACE: G.player.jump()
-				KEY_Q: G.player.drink()
+				KEY_Q:
+					if not G.player.has_state("gear"): G.player.drink()
 				KEY_R: G.player.unmake()
 				KEY_Z:
 					if G.potions.size() > 0:
@@ -1078,7 +1178,7 @@ func _process(dt: float) -> void:
 		goal = 1.0
 	if G.fx.hitstop > 0 and not G.net.live:
 		goal = minf(goal, .06)
-	var paused: bool = playing and G.ui.open in ["pause", "shop", "style", "stall", "ending", "duel"] and not G.test and not G.net.live
+	var paused: bool = playing and G.ui.open in ["pause", "shop", "style", "stall", "ending", "duel", "cards"] and not G.test and not G.net.live
 	G.ts = 0.0001 if paused else goal
 	var d := dt * G.ts
 	G.now += d
@@ -1102,12 +1202,20 @@ func _process(dt: float) -> void:
 		cam.global_position = p
 		cam.look_at(G.terrain.at(c) + Vector3(0, 6.5, 0) + (p - c).cross(Vector3.UP).normalized() * 7.0)
 		cam.fov = 58
-		RenderingServer.global_shader_parameter_set("player_pos", p + (c - p).normalized() * 12.0)
-	RenderingServer.global_shader_parameter_set("cam_pos", G.player.cam.global_position)
+		foot = p + (c - p).normalized() * 12.0
+		RenderingServer.global_shader_parameter_set("player_pos", foot)
+	var eye: Vector3 = G.player.cam.global_position
+	RenderingServer.global_shader_parameter_set("cam_pos", eye)
+	G.terrain.roam(eye)
+	_turf()
+	sea.position = Vector3(snappedf(eye.x, 32.0), 0, snappedf(eye.z, 32.0))
 	slow_t -= dt
 	if slow_t <= 0:
 		slow_t = .25
 		G.terrain.lod(G.player.cam.global_position)
+		var c = (G.player.cam.global_position / 64.0).round() * 64.0
+		for n in get_tree().get_nodes_in_group("wide"):      # what is strewn about wherever you happen to be
+			n.custom_aabb = AABB(c - Vector3(960, 500, 960), Vector3(1920, 1000, 1920))
 		if playing:
 			_slow()
 	if playing and not paused and not G.player.dead:

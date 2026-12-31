@@ -1,8 +1,9 @@
 extends Node3D
 ## Water that runs, and lava that creeps: the same thing with other numbers. The graphics card keeps the depth of every square metre of the island and moves it
 ## about in a square around you; a small patch of the result comes back so that people can swim in it.
-const N := 2048
-const H := 1024.0
+const N := 8192
+const H := 4096.0
+const WN := 2048            # what the card has of it, see terrain.gd
 const WIN := 512
 const NEAR := 96             # the patch that comes back
 const DRY := -99.0
@@ -33,6 +34,11 @@ var hot := false             # this one is lava
 var other = null
 var lakes := []              # [x, z, reach, height] of every place where lava wells up
 var rest := {}               # and every square metre of them
+var rest_t := {}             # the same, tile by tile
+var blank := PackedByteArray()
+var full := {}               # tiles of the card with some of it
+var fresh := []              # tiles that have just arrived
+var lvl: RID                 # how high lakes and streams stand
 var live := {}               # places lava has been brought to: 64 m tile -> when
 var on := true
 var hiss := 0.0
@@ -47,22 +53,22 @@ func setup(t) -> void:
 	if rd == null:
 		return
 	var U := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
-	var by: PackedByteArray = T.hs.to_byte_array()
+	var none := PackedByteArray()
 	if hot:
 		bed = other.bed
-		var s := PackedFloat32Array()
-		s.resize(N * N)
-		s.fill(-999.0)
-		for i in rest:
-			s[i] = rest[i]
-		by = s.to_byte_array()
+		lvl = other.lvl
+		first = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
+		var a := PackedFloat32Array()
+		a.resize(T.TL * T.TL)
+		a.fill(-999.0)
+		blank = a.to_byte_array()
 	else:
-		bed = T._tex(N, RenderingDevice.DATA_FORMAT_R32_SFLOAT, by, "bedmap")
-	first = T._tex(N, RenderingDevice.DATA_FORMAT_R32_SFLOAT, by, "")
-	deep = _tex(N, RenderingDevice.DATA_FORMAT_R32_SFLOAT, U)
-	pipes = _tex(N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
-	flow = _tex(N, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
-	over = _tex(N, RenderingDevice.DATA_FORMAT_R8_UNORM, U)
+		bed = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "bedmap")
+		lvl = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, T.lv.to_byte_array(), "lvlmap")
+	deep = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, U)
+	pipes = _tex(WN, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
+	flow = _tex(WN, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
+	over = _tex(WN, RenderingDevice.DATA_FORMAT_R8_UNORM, U)
 	back = _tex(NEAR, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
 	var g := Texture2DRD.new()
 	g.texture_rd_rid = flow
@@ -87,13 +93,12 @@ func link() -> void:
 		if i < 3 or i > 5 and i < 9:
 			u.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 			u.add_id(smp)
-			u.add_id([bed, T.ptex, first, null, null, null, other.deep, other.first if hot else first, T.htex][i])
+			u.add_id([bed, T.ptex, first if hot else lvl, null, null, null, other.deep, T.mtex, T.htex][i])
 		else:
 			u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 			u.add_id(over if i == 9 else [deep, pipes, flow][i - 3])
 		us.append(u)
 	uset = rd.uniform_set_create(us, sh, 0)
-	reset()
 
 
 func _tex(size: int, fmt: int, usage: int) -> RID:
@@ -107,9 +112,15 @@ func _tex(size: int, fmt: int, usage: int) -> RID:
 
 func _exit_tree() -> void:
 	if rd:
-		for r in [uset, pipe, sh, smp, RID() if hot else bed, first, deep, pipes, flow, over, back]:
+		for r in [uset, pipe, sh, smp, RID() if hot else bed, RID() if hot else lvl, first, deep, pipes, flow, over, back]:
 			if r.is_valid() and (r != uset or rd.uniform_set_is_valid(r)):   # it goes when the first of the textures in it does
 				rd.free_rid(r)
+
+
+## somebody has made a pool since then
+func relevel() -> void:
+	if rd and not hot:
+		rd.texture_update(lvl, 0, T.lv.to_byte_array())
 
 
 # ------------------------------------------------------------ asking about it
@@ -128,7 +139,14 @@ func level(x: float, z: float) -> float:
 	var i: int = clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)
 	if hot:
 		return rest[i] if rest.has(i) and T.hs[i] < rest[i] - .05 else DRY
-	return 0.0 if T.h0[i] < 0 and T.hs[i] < 0 else DRY
+	var l := stands(x, z)
+	return l if T.hs[i] < l and T.first(i) < l else DRY
+
+
+## how high it stands in this lake, this stream or the sea when nobody has touched it
+func stands(x: float, z: float) -> float:
+	var l: float = T.lv[clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)]
+	return l if l > -900.0 else 0.0
 
 
 ## which way it runs, and how fast
@@ -155,10 +173,50 @@ func reset() -> void:
 	todo.clear()
 	live.clear()
 	if rd:
-		if not hot:
-			rd.texture_update(bed, 0, T.hs.to_byte_array())
-		todo.append([4, Vector3.ZERO, 9999.0, 1.0, Vector3.ZERO, 0.0])
+		fresh.clear()
+		fresh.append(Rect2i(T.wx * T.TL, T.wz * T.TL, WN, WN))
 	got = PackedByteArray()
+
+
+## the card gets a new part of the land. by: its heights, already wrapped round
+func refill(by: PackedByteArray) -> void:
+	if rd == null:
+		return
+	if hot:
+		rd.texture_clear(first, Color(-999, 0, 0, 0), 0, 1, 0, 1)
+		full.clear()
+		for k in rest_t:
+			if T.has_tile(k):
+				_well(k)
+	else:
+		rd.texture_update(bed, 0, by)
+		var c = T.caves
+		var seen := {}
+		for t in c.bot:
+			var k: int = (t >> 11) * 128 + ((t & 511) >> 2)
+			if not seen.has(k) and T.has_tile(k):
+				seen[k] = true
+				ground(k, T._tile(T.hs, k))
+	fresh.clear()
+	fresh.append(Rect2i(T.wx * T.TL, T.wz * T.TL, WN, WN))
+	got = PackedByteArray()
+
+
+func arrive(l: Array) -> void:
+	for k in l:
+		if hot:
+			_well(k)
+		fresh.append(Rect2i(k % 128 * 64, k / 128 * 64, 64, 64))
+
+
+func _well(k: int) -> void:
+	var s := (k / 128 & 31) * 32 + (k % 128 & 31)
+	if rest_t.has(k):
+		T._send(k, rest_t[k].to_byte_array(), T.hst, first)
+		full[s] = true
+	elif full.has(s):
+		T._send(k, blank, T.hst, first)
+		full.erase(s)
 
 
 ## the ground of a 64 m tile changed. In a tunnel the water sees its floor, not the mountain on top
@@ -167,7 +225,7 @@ func ground(k: int, b: PackedFloat32Array) -> void:
 	if c.bot.size() > 0:
 		for z in 4:
 			for x in 4:
-				var t: int = ((k / 32) * 4 + z) << 8 | ((k % 32) * 4 + x)
+				var t: int = ((k / 128) * 4 + z) << 9 | ((k % 128) * 4 + x)
 				if c.bot.has(t) and c.top.has(t):
 					var f: PackedFloat32Array = c.bot[t]
 					for j in 16:
@@ -201,17 +259,24 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("pool_at", Vector3(roundf(at.x / 16.0) * 16.0, 0, roundf(at.z / 16.0) * 16.0))
 	if rd == null:
 		return
-	org = Vector2i(clampi((c.x >> 4 << 4) - WIN / 2, 0, N - WIN), clampi((c.y >> 4 << 4) - WIN / 2, 0, N - WIN))
+	var w0 := Vector2i(T.wx + 1, T.wz + 1) * 64
+	org = Vector2i(clampi((c.x >> 4 << 4) - WIN / 2, w0.x, w0.x + WN - 128 - WIN), clampi((c.y >> 4 << 4) - WIN / 2, w0.y, w0.y + WN - 128 - WIN))
 	var st := 1 / 30.0 if hot else 1 / 60.0
 	acc = minf(acc + dt * G.ts, .05)
-	if acc >= st or todo.size() > 0:
+	if acc >= st or todo.size() > 0 or fresh.size() > 0:
 		var cl := rd.compute_list_begin()
 		rd.compute_list_bind_compute_pipeline(cl, pipe)
 		rd.compute_list_bind_uniform_set(cl, uset, 0)
+		for q in fresh:
+			_run(cl, q.position, q.size, 4, 0.0, Vector4(0, 0, 9999, 1))
+		fresh.clear()
 		for q in todo:
 			var r := ceili(q[2]) + 1
-			var o := Vector2i(clampi(int(q[1].x + H) - r, 0, N - 1), clampi(int(q[1].z + H) - r, 0, N - 1))
-			var e := Vector2i(clampi(int(q[1].x + H) + r + 1, 1, N), clampi(int(q[1].z + H) + r + 1, 1, N))
+			var w1 := w0 + Vector2i.ONE * (WN - 128)
+			var o := Vector2i(clampi(int(q[1].x + H) - r, w0.x, w1.x), clampi(int(q[1].z + H) - r, w0.y, w1.y))
+			var e := Vector2i(clampi(int(q[1].x + H) + r + 1, w0.x, w1.x), clampi(int(q[1].z + H) + r + 1, w0.y, w1.y))
+			if e.x <= o.x or e.y <= o.y:
+				continue
 			_run(cl, o, e - o, q[0], 0.0, Vector4(q[1].x + H, q[1].z + H, q[2], q[3]), Vector4(q[4].x, q[4].z, q[5], 0))
 		todo.clear()
 		while acc >= st:
@@ -225,8 +290,12 @@ func _process(dt: float) -> void:
 	if not asked:
 		asked = true
 		ask_t = Time.get_ticks_msec()
-		ask_at = Vector2i(clampi(c.x - NEAR / 2, 0, N - NEAR), clampi(c.y - NEAR / 2, 0, N - NEAR))
-		rd.texture_copy(flow, back, Vector3(ask_at.x, ask_at.y, 0), Vector3.ZERO, Vector3(NEAR, NEAR, 1), 0, 0, 0, 0)
+		ask_at = Vector2i(clampi(c.x - NEAR / 2, w0.x, w0.x + WN - 128 - NEAR), clampi(c.y - NEAR / 2, w0.y, w0.y + WN - 128 - NEAR))
+		var a := Vector2i(ask_at.x & (WN - 1), ask_at.y & (WN - 1))      # the picture wraps round, a copy does not
+		var one := Vector2i(mini(NEAR, WN - a.x), mini(NEAR, WN - a.y))
+		for q in [[0, one.x, 0, one.y], [one.x, NEAR, 0, one.y], [0, one.x, one.y, NEAR], [one.x, NEAR, one.y, NEAR]]:
+			if q[1] > q[0] and q[3] > q[2]:
+				rd.texture_copy(flow, back, Vector3((a.x + q[0]) & (WN - 1), (a.y + q[2]) & (WN - 1), 0), Vector3(q[0], q[2], 0), Vector3(q[1] - q[0], q[3] - q[2], 1), 0, 0, 0, 0)
 		rd.texture_get_data_async(back, 0, _came)
 
 
@@ -247,7 +316,7 @@ func _surface() -> void:
 		m.mesh = _grid(q[0], q[1], q[2])
 		m.material_override = G.shader_mat("lava" if hot else "pool", {"step_": float(q[2])})
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.custom_aabb = AABB(Vector3(-260, -30, -260), Vector3(520, 400, 520))
+		m.custom_aabb = AABB(Vector3(-260, -30, -260), Vector3(520, 520, 520))
 		m.set_meta("step", q[2])
 		m.visible = rd != null
 		add_child(m)
@@ -288,10 +357,10 @@ func _springs() -> void:
 		var r := int(q[2])
 		for z in range(-r, r + 1):
 			for x in range(-r, r + 1):
-				if x * x + z * z < r * r and T.h0[(c.y + z) * N + c.x + x] < T.h0[low.y * N + low.x]:
+				if x * x + z * z < r * r and T.hs[(c.y + z) * N + c.x + x] < T.hs[low.y * N + low.x]:
 					low = c + Vector2i(x, z)
 		var top: float = q[3]
-		while top > T.h0[low.y * N + low.x] + .5:
+		while top > T.hs[low.y * N + low.x] + .5:
 			var seen := {low: true}
 			var st := [low]
 			var far := 0.0
@@ -300,16 +369,26 @@ func _springs() -> void:
 				far = maxf(far, Vector2(p - c).length())
 				for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 					var n: Vector2i = p + d
-					if not seen.has(n) and T.h0[n.y * N + n.x] < top + .3:
+					if not seen.has(n) and T.hs[n.y * N + n.x] < top + .3:
 						seen[n] = true
 						st.append(n)
 			if far < r * 2.4 + 4:
 				for p in seen:
-					if T.h0[p.y * N + p.x] < top:
+					if T.hs[p.y * N + p.x] < top:
 						rest[p.y * N + p.x] = top
 				lakes.append([q[0], q[1], far + 2.0, top])
 				break
 			top -= .25
+	for i in rest:
+		var x: int = i & (N - 1)
+		var z: int = i >> 13
+		var k := (z >> 6) * 128 + (x >> 6)
+		if not rest_t.has(k):
+			var a := PackedFloat32Array()
+			a.resize(4096)
+			a.fill(-999.0)
+			rest_t[k] = a
+		rest_t[k][(z & 63) << 6 | (x & 63)] = rest[i]
 
 
 ## is there any of it close enough to matter?

@@ -6,6 +6,7 @@ const S := 16
 const FAR := 8.0             # solid, as far as anyone cares
 const LOW := -46.0          # as deep as anything goes: below that nothing can be dug, and there is a floor
 const B0 := -3               # the lowest block, which holds it
+const B1 := 29
 var T = null
 var bl := {}                 # block -> 4096 distances to the nearest hollow (negative: inside it), y runs fastest
 var top := {}                # hollow tile -> 256 heights: where the rock ended before it was bored
@@ -19,7 +20,10 @@ var lock := Mutex.new()
 var mask: Image
 var mtex: ImageTexture
 var mask_new := false
-var near := {}               # 64 m pieces of flat ground that touch a hollow tile
+var base := {}               # tile -> [top, {block: distances}]: the holes that were always there
+var look := {}               # tile -> what the rock looks like in there
+var later := {}              # not on the card yet: no need for a picture of it
+var near := {}               # squares of flat ground, small and large, that touch a hollow tile
 var mat: ShaderMaterial
 static var table := []
 
@@ -50,23 +54,23 @@ func setup(t) -> void:
 
 
 func tile(x: int, z: int) -> int:
-	return (z >> 4) << 8 | (x >> 4)
+	return (z >> 4) << 9 | (x >> 4)
 
 
 func _key(bx: int, by: int, bz: int) -> int:
-	return (by + 8) << 16 | bz << 8 | bx
+	return (by + 8) << 18 | bz << 9 | bx
 
 
 ## the lowest ground here, under every roof
 func floor_(x: float, z: float) -> float:
-	var i := clampi(roundi(x + T.H), 0, 2047)
-	var j := clampi(roundi(z + T.H), 0, 2047)
+	var i := clampi(roundi(x + T.H), 0, T.N - 1)
+	var j := clampi(roundi(z + T.H), 0, T.N - 1)
 	var b = bot.get(tile(i, j)) if bot.size() > 0 else null
-	return T.hs[j * 2048 + i] if b == null else b[(j & 15) << 4 | (i & 15)]
+	return T.hs[j * T.N + i] if b == null else b[(j & 15) << 4 | (i & 15)]
 
 
 func hollow(x: float, z: float) -> bool:
-	return top.has(tile(clampi(int(x + T.H), 0, 2047), clampi(int(z + T.H), 0, 2047)))
+	return top.has(tile(clampi(int(x + T.H), 0, T.N - 1), clampi(int(z + T.H), 0, T.N - 1)))
 
 
 # ------------------------------------------------------------ what is where
@@ -110,7 +114,7 @@ func under(x: float, z: float, y: float) -> float:
 	var q := Vector3(x, y + .7, z)
 	var d := dens(q)
 	if d < 0:
-		while d < 0 and q.y < 320:
+		while d < 0 and q.y < 470:
 			q.y += maxf(.3, -d * .8)
 			d = dens(q)
 		return q.y
@@ -135,8 +139,8 @@ func under(x: float, z: float, y: float) -> float:
 func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough: float) -> void:
 	var rm := maxf(r0, r1) * (1.0 + rough) + 3.0
 	var H: float = T.H
-	var lo := Vector3i(clampi(int(minf(a.x, b.x) + H - rm), 2, 2044), floori(maxf(minf(a.y, b.y) - rm, LOW - 2)), clampi(int(minf(a.z, b.z) + H - rm), 2, 2044))
-	var hi := Vector3i(clampi(int(maxf(a.x, b.x) + H + rm) + 1, 2, 2044), ceili(minf(maxf(a.y, b.y) + rm, 310)), clampi(int(maxf(a.z, b.z) + H + rm) + 1, 2, 2044))
+	var lo := Vector3i(clampi(int(minf(a.x, b.x) + H - rm), 2, T.N - 4), floori(maxf(minf(a.y, b.y) - rm, LOW - 2)), clampi(int(minf(a.z, b.z) + H - rm), 2, T.N - 4))
+	var hi := Vector3i(clampi(int(maxf(a.x, b.x) + H + rm) + 1, 2, T.N - 4), ceili(minf(maxf(a.y, b.y) + rm, 440)), clampi(int(maxf(a.z, b.z) + H + rm) + 1, 2, T.N - 4))
 	if lo.x >= hi.x or lo.z >= hi.z or lo.y >= hi.y:
 		return
 	var ab := b - a
@@ -147,7 +151,7 @@ func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough: float) -> void:
 			var peak := -99.0   # nothing to dig above the ground
 			for z in range(0, 17, 4):
 				for x in range(0, 17, 4):
-					peak = maxf(peak, rock(mini(bx * 16 + x, 2047), mini(bz * 16 + z, 2047)))
+					peak = maxf(peak, rock(mini(bx * 16 + x, T.N - 1), mini(bz * 16 + z, T.N - 1)))
 			for by in range(lo.y >> 4, (hi.y >> 4) + 1):
 				if by * 16 > peak + 6.0:
 					break
@@ -174,11 +178,11 @@ func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough: float) -> void:
 	var ap := Vector2(a.x + H, a.z + H)
 	var bp := Vector2(b.x + H, b.z + H)
 	var tiles := {}
-	for z in range(maxi(1, (lo.z - 2) >> 4), mini(126, (hi.z + 2) >> 4) + 1):
-		for x in range(maxi(1, (lo.x - 2) >> 4), mini(126, (hi.x + 2) >> 4) + 1):
+	for z in range(maxi(1, (lo.z - 2) >> 4), mini(510, (hi.z + 2) >> 4) + 1):
+		for x in range(maxi(1, (lo.x - 2) >> 4), mini(510, (hi.x + 2) >> 4) + 1):
 			var c := Vector2(x * 16 + 7.5, z * 16 + 7.5)
 			if Geometry2D.get_closest_point_to_segment(c, ap, bp).distance_to(c) < rm + 13.5:
-				tiles[z << 8 | x] = true
+				tiles[z << 9 | x] = true
 	for t in tiles:
 		_own(t)
 	for t in tiles:
@@ -231,7 +235,7 @@ func _own(t: int) -> void:
 		return
 	var a := PackedFloat32Array()
 	for z in S:
-		var o: int = ((t >> 8) * S + z) * T.N + (t & 255) * S
+		var o: int = ((t >> 9) * S + z) * T.N + (t & 511) * S
 		a.append_array(T.hs.slice(o, o + S))
 	top[t] = a
 	seen[t] = a.duplicate()
@@ -256,8 +260,8 @@ func _peak(x: int, z: int, r: float) -> float:
 
 ## where the roof fell in, or never was, the ground is the floor of the hole
 func _settle(t: int, rc: Rect2i) -> void:
-	var x0 := (t & 255) * S
-	var z0 := (t >> 8) * S
+	var x0 := (t & 511) * S
+	var z0 := (t >> 9) * S
 	var r: PackedFloat32Array = top[t]
 	var s: PackedFloat32Array = seen[t]
 	for z in range(maxi(z0, rc.position.y), mini(z0 + S, rc.end.y + 1)):
@@ -296,9 +300,9 @@ func follow(rc: Rect2i) -> void:
 	if top.is_empty():
 		return
 	var tiles := {}
-	for tz in range(maxi(0, rc.position.y - 1) >> 4, (mini(2047, rc.end.y + 1) >> 4) + 1):
-		for tx in range(maxi(0, rc.position.x - 1) >> 4, (mini(2047, rc.end.x + 1) >> 4) + 1):
-			var t := tz << 8 | tx
+	for tz in range(maxi(0, rc.position.y - 1) >> 4, (mini(T.N - 1, rc.end.y + 1) >> 4) + 1):
+		for tx in range(maxi(0, rc.position.x - 1) >> 4, (mini(T.N - 1, rc.end.x + 1) >> 4) + 1):
+			var t := tz << 9 | tx
 			if not top.has(t):
 				continue
 			tiles[t] = true
@@ -339,15 +343,16 @@ func heal(rc: Rect2i, p: Vector3, rad: float, k: float) -> void:
 	var tiles := {}
 	for tz in range(rc.position.y >> 4, (rc.end.y >> 4) + 1):
 		for tx in range(rc.position.x >> 4, (rc.end.x >> 4) + 1):
-			var t := tz << 8 | tx
+			var t := tz << 9 | tx
 			if not top.has(t):
 				continue
 			tiles[t] = true
-			for by in range(B0, 21):
+			for by in range(B0, B1):
 				var key := _key(tx, by, tz)
 				if not bl.has(key):
 					continue
 				var v: PackedFloat32Array = bl[key]
+				var v0 = base[t][1].get(key) if base.has(t) else null
 				var i := 0
 				for z in S:
 					for x in S:
@@ -355,16 +360,17 @@ func heal(rc: Rect2i, p: Vector3, rad: float, k: float) -> void:
 						if d < 1.0:
 							var q := k * minf(1.0, (1.0 - d) * 3.0)
 							for y in S:
-								v[i + y] = lerpf(v[i + y], FAR, q)
+								v[i + y] = lerpf(v[i + y], FAR if v0 == null else v0[i + y], q)
 						i += S
 				bl[key] = v
 			var r: PackedFloat32Array = top[t]
+			var r0 = base[t][0] if base.has(t) else null
 			for z in S:
 				for x in S:
 					var d := Vector2(tx * S + x - T.H - p.x, tz * S + z - T.H - p.z).length() / rad
 					if d < 1.0:
 						var j: int = (tz * S + z) * T.N + tx * S + x
-						r[z << 4 | x] = lerpf(r[z << 4 | x], T.h0[j], k * minf(1.0, (1.0 - d) * 3.0))
+						r[z << 4 | x] = lerpf(r[z << 4 | x], T.first(j) if r0 == null else r0[z << 4 | x], k * minf(1.0, (1.0 - d) * 3.0))
 			top[t] = r
 			_settle(t, Rect2i(tx * S, tz * S, S, S))
 	_mark(tiles)
@@ -377,9 +383,11 @@ func forget(k: int) -> void:
 	var gone := {}
 	for z in 4:
 		for x in 4:
-			var t := ((k / 32) * 4 + z) << 8 | ((k % 32) * 4 + x)
+			var t := ((k / 128) * 4 + z) << 9 | ((k % 128) * 4 + x)
 			if top.has(t):
 				_drop(t)
+				if base.has(t):
+					_again(t)
 				gone[t] = true
 	if gone.is_empty():
 		return
@@ -390,8 +398,8 @@ func _drop(t: int) -> void:
 	top.erase(t)
 	seen.erase(t)
 	bot.erase(t)
-	for by in range(B0, 21):
-		bl.erase(_key(t & 255, by, t >> 8))
+	for by in range(B0, B1):
+		bl.erase(_key(t & 511, by, t >> 9))
 
 
 func clear() -> void:
@@ -404,8 +412,54 @@ func clear() -> void:
 	for t in node:
 		node[t].queue_free()
 	node.clear()
+	later.clear()
 	mask.fill(Color.BLACK)
 	mask_new = true
+	for t in base:
+		_again(t)
+	_mark(base)
+
+
+## a hole that belongs here, as it was
+func _again(t: int) -> void:
+	_own(t)
+	top[t] = base[t][0].duplicate()
+	for k in base[t][1]:
+		bl[k] = base[t][1][k].duplicate()
+
+
+## everything that is hollow now, small enough to keep
+func whole() -> Dictionary:
+	var d := {}
+	for t in top:
+		var b := {}
+		for by in range(B0, B1):
+			var k := _key(t & 511, by, t >> 9)
+			if bl.has(k):
+				var v: PackedFloat32Array = bl[k].duplicate()
+				for i in 4096:
+					v[i] = snappedf(v[i], .03125)
+				b[k] = v
+		d[t] = [top[t].duplicate(), b, seen[t].duplicate()]
+	return d
+
+
+## holes that were always there: the ways down
+func lay(d: Dictionary) -> void:
+	base = d
+	for t in d:
+		_again(t)
+		seen[t] = d[t][2].duplicate()
+		var x0: int = (t & 511) * S
+		var z0: int = (t >> 9) * S
+		for z in S:
+			for x in S:
+				var j: int = (z0 + z) * T.N + x0 + x
+				if T.hs[j] - d[t][2][z << 4 | x] > .2:
+					T.paint[j * 4 + 2] = 255
+				T.hs[j] = d[t][2][z << 4 | x]
+		T.hd[(t >> 11) * 128 + ((t & 511) >> 2)] = true
+	_mark(d)
 
 
 ## the hollow parts of a 64 m tile, for a friend
@@ -413,11 +467,11 @@ func pack(k: int) -> Dictionary:
 	var d := {}
 	for z in 4:
 		for x in 4:
-			var t := ((k / 32) * 4 + z) << 8 | ((k % 32) * 4 + x)
+			var t := ((k / 128) * 4 + z) << 9 | ((k % 128) * 4 + x)
 			if top.has(t):
 				var b := {}
-				for by in range(B0, 21):
-					var key := _key(t & 255, by, t >> 8)
+				for by in range(B0, B1):
+					var key := _key(t & 511, by, t >> 9)
 					if bl.has(key):
 						b[by] = bl[key]
 				d[t] = [top[t], b]
@@ -428,7 +482,7 @@ func unpack(k: int, d) -> void:
 	var tiles := {}
 	for z in 4:
 		for x in 4:
-			var t := ((k / 32) * 4 + z) << 8 | ((k % 32) * 4 + x)
+			var t := ((k / 128) * 4 + z) << 9 | ((k % 128) * 4 + x)
 			var had := top.has(t)
 			if had:
 				_drop(t)
@@ -438,8 +492,8 @@ func unpack(k: int, d) -> void:
 				_own(t)
 				top[t] = q[0]
 				for by in q[1]:
-					if by is int and by >= B0 and by < 21 and q[1][by] is PackedFloat32Array and q[1][by].size() == 4096:
-						bl[_key(t & 255, by, t >> 8)] = q[1][by]
+					if by is int and by >= B0 and by < B1 and q[1][by] is PackedFloat32Array and q[1][by].size() == 4096:
+						bl[_key(t & 511, by, t >> 9)] = q[1][by]
 				tiles[t] = true
 	_mark(tiles)
 
@@ -449,9 +503,12 @@ func _mark(tiles: Dictionary) -> void:
 	for t in tiles:
 		for z in range(-1, 2):
 			for x in range(-1, 2):
-				var q: int = t + z * 256 + x
+				var q: int = t + z * 512 + x
 				if top.has(q) or node.has(q):
-					dirty[q] = true
+					if here(q):
+						dirty[q] = true
+					else:
+						later[q] = true
 
 
 func busy() -> bool:
@@ -468,7 +525,7 @@ func _process(_dt: float) -> void:
 			_show(g[0], g[1][0])
 			if top.has(g[0]):
 				bot[g[0]] = g[1][1]
-				T.hd[(g[0] >> 10) * 32 + ((g[0] & 255) >> 2)] = true
+				T.hd[(g[0] >> 11) * 128 + ((g[0] & 511) >> 2)] = true
 		for id in jobs.keys():
 			if WorkerThreadPool.is_task_completed(id):
 				WorkerThreadPool.wait_for_task_completion(id)
@@ -498,14 +555,43 @@ func _process(_dt: float) -> void:
 		mask_new = false
 		near.clear()
 		for t in node:
+			if not node[t].visible:
+				continue
 			for z in [-1, 16]:
 				for x in [-1, 16]:
-					near[clampi((t >> 8) * S + z, 0, 2047) / 64 * 32 + clampi((t & 255) * S + x, 0, 2047) / 64] = true
+					var a: int = clampi((t >> 9) * S + z, 0, T.N - 1) / 64
+					var b: int = clampi((t & 511) * S + x, 0, T.N - 1) / 64
+					for l in 8:
+						near[l << 20 | a >> l << 10 | b >> l] = true
+		T.seen_from = Vector3(1e9, 0, 0)
 		mtex.update(mask)
 
 
+## the card has another part of the land now. What is outside it looks closed, and nobody is near enough to tell
+func moved() -> void:
+	for t in later.keys():
+		if here(t):
+			dirty[t] = true
+			later.erase(t)
+	mask.fill(Color.BLACK)
+	for t in node:
+		var on := here(t)
+		node[t].visible = on
+		if on:
+			mask.set_pixel(t & 127, (t >> 9) & 127, Color.WHITE)
+	mask_new = true
+
+
+func here(t: int) -> bool:
+	return T.has_tile((t >> 11) * 128 + ((t & 511) >> 2))
+
+
+func close_by(l: int, x: int, z: int) -> bool:
+	return near.has(l << 20 | z << 10 | x)
+
+
 func _far(t: int, p: Vector3) -> float:
-	return Vector2((t & 255) * S + 8 - T.H - p.x, (t >> 8) * S + 8 - T.H - p.z).length_squared()
+	return Vector2((t & 511) * S + 8 - T.H - p.x, (t >> 9) * S + 8 - T.H - p.z).length_squared()
 
 
 func _show(t: int, a: Array) -> void:
@@ -514,39 +600,44 @@ func _show(t: int, a: Array) -> void:
 		if m != null:
 			m.queue_free()
 			node.erase(t)
-		mask.set_pixel(t & 255, t >> 8, Color.BLACK)
+		if here(t):
+			mask.set_pixel(t & 127, (t >> 9) & 127, Color.BLACK)
 		mask_new = true
 		return
 	if m == null:
 		m = MeshInstance3D.new()
 		m.material_override = mat
-		m.position = Vector3((t & 255) * S - T.H, 0, (t >> 8) * S - T.H)
+		m.position = Vector3((t & 511) * S - T.H, 0, (t >> 9) * S - T.H)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		add_child(m)
+		if look.has(t):
+			m.set_instance_shader_parameter("den", look[t])
 		node[t] = m
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	m.mesh = am
-	mask.set_pixel(t & 255, t >> 8, Color.WHITE)
+	m.visible = here(t)
+	if m.visible:
+		mask.set_pixel(t & 127, (t >> 9) & 127, Color.WHITE)
 	mask_new = true
 
 
 ## everything a thread needs, so that it never looks at something that is being changed
 func _gather(t: int) -> Array:
-	var tx := t & 255
-	var tz := t >> 8
+	var tx := t & 511
+	var tz := t >> 9
 	var tops := PackedFloat32Array()
 	tops.resize(361)
 	var lo := 1e9
 	var hi := -1e9
 	for z in 19:
 		for x in 19:
-			var y := rock(clampi(tx * S + x - 1, 0, 2047), clampi(tz * S + z - 1, 0, 2047))
+			var y := rock(clampi(tx * S + x - 1, 0, T.N - 1), clampi(tz * S + z - 1, 0, T.N - 1))
 			tops[z * 19 + x] = y
 			lo = minf(lo, y)
 			hi = maxf(hi, y)
 	var bs := {}
-	for by in range(B0, 21):
+	for by in range(B0, B1):
 		for z in range(-1, 2):
 			for x in range(-1, 2):
 				var b = bl.get(_key(tx + x, by, tz + z)) if tx + x >= 0 and tz + z >= 0 else null
@@ -616,7 +707,7 @@ static func _mesh(inp: Array) -> Array:
 				var y := w * 60 - 1
 				while act != 0:
 					y += 1
-					if act & 255 == 0:
+					if act & 511 == 0:
 						act >>= 8
 						y += 7
 						continue

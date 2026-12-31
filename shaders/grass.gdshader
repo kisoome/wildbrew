@@ -1,7 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 #include "res://shaders/common.gdshaderinc"
-uniform float span = 72.0;
 uniform float inner = 0.0;
 uniform float outer = 34.0;
 uniform float tall = 1.0;
@@ -11,17 +10,18 @@ varying vec3 gc;
 varying float tip;
 varying float heat;
 void vertex() {
-	vec2 b = MODEL_MATRIX[3].xz;
-	vec2 w = b + span * floor((player_pos.xz - b) / span + .5);
-	float rnd = h21(b * 3.17);
+	vec2 w = MODEL_MATRIX[3].xz;
+	float dist = length(w - player_pos.xz);
+	if (dist > outer || dist < inner - 3.) VERTEX = vec3(0., -9999., 0.);
+	else {
+	float rnd = h21(w * 3.17);
 	vec2 u = wuv(w);
-	vec4 g = textureLod(cmap, u, 0.);
+	vec4 g = textureLod(cmap, cuv(w), 0.);
 	vec4 p = textureLod(pmap, u, 0.);
 	float y = land(w);
 	vec3 nn = land_n(w, 1.);
 	float patchy = textureLod(noise_tex, w * .021, 0.).r;
-	float dist = length(w - player_pos.xz);
-	if (fern > 0.) g.a = textureLod(kmap, u, 0.).a * smoothstep(.36, .52, textureLod(noise_tex, w * .05 + 2.1, 0.).r);
+	if (fern > 0.) g.a = textureLod(kmap, cuv(w), 0.).a * smoothstep(.36, .52, textureLod(noise_tex, w * .05 + 2.1, 0.).r);
 	float s = band(g.a, rnd * .85 + .08, .05) * smoothstep(.56, .72, nn.y) * step(.55, y);
 	s *= 1. - smoothstep(outer * .82, outer, dist);
 	s *= smoothstep(inner - 3., inner, dist + .01) ;
@@ -56,7 +56,8 @@ void vertex() {
 		vec3 pc = rnd < .35 ? vec3(1., .96, .98) : (rnd < .6 ? vec3(.25, .36, 1.) : (rnd < .82 ? vec3(1., .72, .12) : vec3(1., .25, .5)));
 		gc = COLOR.g > .5 && COLOR.b < .3 ? COLOR.rgb : mix(gc, pc * COLOR.rgb, step(.5, tip));
 	}
-	if (s < .06) VERTEX = vec3(0. / 1.) + vec3(0., -9999., 0.);
+	if (s < .06) VERTEX = vec3(0., -9999., 0.);
+	}
 }
 void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(NORMAL * .0 + vec3(0., 1., 0.)), 0.)).xyz);

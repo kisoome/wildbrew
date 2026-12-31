@@ -13,27 +13,29 @@ const MORE := {
 	"eye": ["2fa39a", "4a7ae0", "6ad8ff", "7a4a2a", "2a1a18", "5aa04a", "a85ae0", "e0a02a", "ff3a3a", "f4f4ff", "ff8ac0", "c8d02a"],
 	"": ["f4f0ea", "a8a8b4", "3a3448", "17151f", "b8283a", "e8602a", "ffb02a", "f0dc6a", "5a9a3a", "2f8f8a", "4ab0e8", "2a4ab0", "1e2850", "6a3a86", "d8689a", "7a4a2a", "c8a878"]}
 
-const HAIRS := {0: "Windswept", 1: "Side braid", 2: "Spiky", 3: "Curls", 4: "Two buns", 5: "Wild spikes", 6: "Standing spikes", 23: "Upright flame", 7: "Undercut", 8: "Brushed up", 9: "Soft and loose", 11: "Sunburst", 22: "Long mane", 19: "Mohawk", 28: "Slicked back", 21: "Over one eye", 12: "Chin length", 13: "Tied back", 26: "Long, parted", 14: "Long, straight", 10: "Royal braid", 15: "Twin tails", 16: "High ponytail", 27: "Two braids", 24: "Drills", 17: "Bob", 25: "Bowl", 18: "Cloud", 20: "Locks", 29: "None"}
+const HAIRS := {0: "Windswept", 1: "Side braid", 2: "Spiky", 3: "Curls", 4: "Two buns", 5: "Wild spikes", 6: "Standing spikes", 23: "Upright flame", 7: "Undercut", 8: "Brushed up", 9: "Soft and loose", 11: "Sunburst", 22: "Long mane", 19: "Mohawk", 28: "Slicked back", 21: "Over one eye", 30: "Framed, tied low", 12: "Chin length", 13: "Tied back", 26: "Long, parted", 14: "Long, straight", 10: "Royal braid", 15: "Twin tails", 16: "High ponytail", 27: "Two braids", 24: "Drills", 17: "Bob", 25: "Bowl", 18: "Cloud", 20: "Locks", 29: "None"}
 const EYES := {0: "Bright", 1: "Sharp", 2: "Half shut", 3: "Slit", 7: "Large", 9: "Ringed", 10: "Tiny pupils", 5: "Glowing", 8: "Blazing", 6: "Dots", 4: "Smiling", 11: "Crossed out", 14: "Grim", 15: "Three commas", 16: "Empty", 17: "Long lashes", 18: "White", 19: "One colour", 20: "Spiral", 21: "Rings"}
 const WINKS := {0: "Both open", 1: "Left one shut", 2: "Right one shut"}
 const BROWS := {0: "Soft", 1: "Heavy", 2: "Thin", 3: "Fierce", 4: "Worried", 6: "Split", 7: "Short", 5: "None"}
 const MOUTHS := {0: "Smile", 1: "Straight", 2: "Grin", 3: "Laughing", 4: "Frown", 5: "Cat", 6: "Fangs", 7: "Smirk", 8: "Stitched", 9: "Oh", 10: "Pout", 11: "Far too wide", 13: "Full lips", 12: "None"}
 const BEARDS := {0: "Clean", 1: "Short beard", 2: "Grand beard", 3: "Goatee", 4: "Moustache", 6: "Thin moustache", 5: "Jawline"}
-const MARKS := {0: "None", 1: "Whiskers", 2: "Cursed lines", 3: "Scar", 4: "Crossed scar", 5: "Freckles", 6: "Torn lines", 7: "Nose stripe", 8: "Triangles", 9: "Diamond", 10: "Tears", 11: "Painted band", 12: "Stitches", 13: "Flames", 14: "Star", 15: "Third eye", 16: "Scar across the nose", 17: "Long scar"}
-const MASKS := {0: "None", 1: "Round glasses", 2: "Square glasses", 3: "Black shades", 9: "Monocle", 13: "Scouter", 4: "Blindfold", 5: "Eyepatch", 6: "Cloth mask", 8: "Demon jaw", 12: "Half mask", 7: "Fox mask", 10: "Plaster", 11: "Bandages"}
-const HATS := {5: "None", 0: "Hedge-witch", 1: "Star-gazer", 2: "Toadstool", 3: "Flower crown", 4: "Straw hat", 7: "Metal headband", 23: "Headband over one eye", 8: "Hood", 22: "Cat hood", 15: "Bandana", 13: "Cap", 16: "Knitted", 10: "Beret", 9: "Top hat", 14: "Three corners", 21: "Officer's", 20: "Straw cone", 17: "Turban", 18: "Tiara", 11: "Horned helm", 12: "Knight's helm", 19: "Headphones", 6: "Crown"}
-const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 12: "Plate armour", 14: "Nothing"}
-const PANTS := {0: "Leggings", 7: "Trousers", 1: "Baggy", 2: "Wide, pleated", 9: "Balloons", 8: "Torn", 3: "Shorts", 4: "Short skirt", 5: "Long skirt", 10: "Front cloth", 11: "Underwear", 6: "Plate"}
+const MARKS := {0: "None", 1: "Whiskers", 2: "Cursed lines", 3: "Scar", 4: "Crossed scar", 5: "Freckles", 6: "Torn lines", 7: "Nose stripe", 8: "Triangles", 9: "Diamond", 10: "Tears", 11: "Painted band", 12: "Stitches", 13: "Flames", 14: "Star", 15: "Third eye", 16: "Scar across the nose", 17: "Long scar", 18: "Lines from the eyes"}
+const MASKS := {0: "None", 1: "Round glasses", 2: "Square glasses", 3: "Black shades", 9: "Monocle", 13: "Scouter", 4: "Blindfold", 5: "Eyepatch", 6: "Cloth mask", 8: "Demon jaw", 12: "Half mask", 7: "Fox mask", 14: "Spiral mask", 10: "Plaster", 11: "Bandages"}
+const HATS := {5: "None", 0: "Hedge-witch", 1: "Star-gazer", 2: "Toadstool", 3: "Flower crown", 4: "Straw hat", 7: "Metal headband", 23: "Headband over one eye", 8: "Hood", 22: "Cat hood", 15: "Bandana", 13: "Cap", 16: "Knitted", 10: "Beret", 9: "Top hat", 14: "Three corners", 21: "Officer's", 20: "Straw cone", 24: "Straw cone with paper strips", 17: "Turban", 18: "Tiara", 11: "Horned helm", 12: "Knight's helm", 19: "Headphones", 6: "Crown"}
+const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 22: "Sailor blouse", 23: "Wide open collar", 20: "Cloud robe", 21: "Coat with flames", 12: "Plate armour", 14: "Nothing"}
+const PANTS := {0: "Leggings", 7: "Trousers", 12: "Bound at the shins", 1: "Baggy", 2: "Wide, pleated", 9: "Balloons", 8: "Torn", 3: "Shorts", 4: "Short skirt", 5: "Long skirt", 10: "Front cloth", 11: "Underwear", 6: "Plate"}
 const SHOES := {0: "Boots", 3: "Tall boots", 4: "Soft boots", 2: "Trainers", 8: "Shoes and socks", 1: "Sandals", 7: "Wooden sandals", 6: "Plate", 5: "Barefoot"}
 const GLOVES := {0: "None", 2: "Gloves", 3: "Fingerless", 6: "Long gloves", 1: "Wristbands", 5: "Wraps", 7: "Bangles", 8: "Hero gloves", 4: "Gauntlets"}
-const CAPES := {1: "None", 0: "Cape", 2: "Long, hooded", 3: "Shoulder cape", 7: "One shoulder", 4: "Torn", 5: "High collar", 6: "Fur collar", 8: "Two tails", 9: "Hero cape"}
+const CAPES := {1: "None", 0: "Cape", 2: "Long, hooded", 3: "Shoulder cape", 7: "One shoulder", 4: "Torn", 5: "High collar", 6: "Fur collar", 8: "Two tails", 9: "Hero cape", 10: "Broad shoulders", 11: "Coat over the shoulders"}
 const BELTS := {0: "None", 1: "Buckled", 2: "Champion's", 4: "Fighter's knot", 3: "Sash", 5: "Pouches", 6: "Two belts", 7: "Rope"}
 ## goes over whatever top you have on
 const ARMOURS := {0: "None", 1: "Battle armor, big shoulders", 2: "Battle armor", 3: "Steel breastplate"}
 const GUARDS := {0: "None", 1: "Hanging guards", 2: "Steel hip plates"}
+## these can go on under the hair
+const UNDER := [7, 15, 23]
 ## these sit on one side, and can sit on the other: slot -> [which, where that is kept]
 const SIDED := {"marks": [[3, 4, 14, 17], "markside"], "mask": [[5, 7, 9, 13], "maskside"], "hat": [[23, 10], "hatside"]}
-const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel"}
+const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel", 8: "War fan"}
 const NECKS := {1: "None", 0: "Scarf", 2: "Big scarf", 3: "Choker", 4: "Bow", 5: "Beads", 6: "Pendant", 7: "Bell", 8: "Ruff"}
 const EARS := {-1: "As my kind", 0: "Round", 2: "Pointed", 1: "Long", 3: "Wolf", 4: "Cat", 9: "Fox", 8: "Rabbit", 5: "Fins", 7: "Leaves", 6: "None"}
 const HORNS := {-1: "As my kind", 0: "None", 1: "Small", 2: "Curved", 3: "Ram", 4: "Swept back", 5: "One", 6: "Antlers", 7: "Halo"}
@@ -53,10 +55,10 @@ const SLOT := {
 const COL := {"lipc": "d23a55", "buildc": "2f9a98", "buildc2": "e8602a", "skin": "f6c9a0", "hairc": "e06a2c", "hairc2": "3a2a28", "eye": "2fa39a", "eye2": "", "browc": "", "markc": "2a1a24", "maskc": "2a2634", "tailc": "", "hornc": "e8dcc0", "hatc": "6a3a86", "hatc2": "f2c14e",
 	"topc": "2f8f8a", "topc2": "f2c14e", "pantsc": "4b3a5e", "pantsc2": "8a5a3a", "beltc": "2a2028", "beltc2": "f0c85a", "armourc": "f4f0ea", "armourc2": "e0a83a", "guardc": "e0a83a", "guardc2": "f4f0ea", "shoesc": "7a4a2a", "shoesc2": "c98d52", "glovesc": "7a4a2a", "glovesc2": "c98d52", "capec": "6a3a86", "capec2": "f2c14e",
 	"backc": "b8283a", "backc2": "7a4a2a", "neckc": "f0b23a", "neckc2": "e0304a", "wingc": "4a2a3a", "wingc2": "3a2a30"}
-const DEF := {"v": 2, "race": 0, "hair": 0, "eyes": 0, "brows": 0, "mouth": 0, "beard": 0, "marks": 0, "mask": 0, "ears": -1, "horns": -1, "hat": 0, "top": 0, "pants": 0, "belt": 0, "shoes": 0, "gloves": 0, "cape": 0, "back": 0, "neck": 0, "tail": -1, "wings": -1, "held": 0, "build": 0, "wink": 0, "armour": 0, "guard": 0, "markside": 0, "maskside": 0, "hatside": 0,
+const DEF := {"v": 2, "race": 0, "hair": 0, "eyes": 0, "brows": 0, "mouth": 0, "beard": 0, "marks": 0, "mask": 0, "ears": -1, "horns": -1, "hat": 0, "top": 0, "pants": 0, "belt": 0, "shoes": 0, "gloves": 0, "cape": 0, "back": 0, "neck": 0, "tail": -1, "wings": -1, "held": 0, "build": 0, "wink": 0, "armour": 0, "guard": 0, "markside": 0, "maskside": 0, "hatside": 0, "hatunder": 0,
 	"tall": 1.0, "wide": 1.0, "head": 1.0}
 ## what each was painted in, where that is not plain grey; left in that colour until you pick another
-const INK := {"mouth13": "c83a50", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
+const INK := {"mouth13": "c83a50", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "top20": "1e1c2a", "top20b": "c8202c", "top21b": "e0502a", "pants12b": "f0ece2", "hat24": "d8b878", "hat24b": "f8f4ea", "back8": "d8b88a", "back8b": "2a2430", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
 	"hat18": "ffd766", "hat20": "d8b878", "hat11b": "e8dcc0", "horns7": "ffd766", "wings1": "d8f4ff", "wings4": "ffffff", "back1": "c8d0e0", "back4": "9a9a9a", "back5": "8a5530", "back6": "d8b07a", "gloves7": "ffd766", "neck6": "ffd766", "neck8": "fff8ec", "mask13": "5ad86a"}
 const INK_L := {"eyes": "2fa39a", "eyesr": "2fa39a", "browsh": "a8431f", "beardh": "e8e2da", "hairh": "e06a2c", "bodyh": "e06a2c", "torsoh": "e06a2c", "armsh": "e06a2c", "legsh": "e06a2c", "feeth": "e06a2c", "earsh": "e06a2c", "tailh": "e06a2c"}
 ## how each kind of person is put together: name, body, what comes with it, how it is coloured to begin with, height
@@ -96,11 +98,15 @@ const IDEAS := {
 	"Proud prince": {"race": 0, "tail": 6, "skin": "f6c9a0", "hair": 23, "hairc": "1c1820", "eyes": 1, "eye": "2a1a18", "brows": 3, "mouth": 4, "top": 18, "topc": "2a3a98", "topc2": "2a3a98", "pants": 7, "pantsc": "2a3a98", "pantsc2": "2a3a98", "armour": 1, "guard": 1, "gloves": 2, "glovesc": "f4f0ea", "glovesc2": "f4f0ea", "shoes": 0, "shoesc": "f4f0ea", "shoesc2": "e0a83a", "cape": 1, "neck": 1, "hat": 5, "held": 8, "tall": .95},
 	"Ringed-eye wanderer": {"race": 0, "skin": "f6c9a0", "hair": 2, "hairc": "ff8a2a", "browc": "c8641a", "eyes": 21, "eye": "b8a4e0", "brows": 1, "mouth": 7, "top": 15, "topc": "1c1a24", "topc2": "c83040", "pants": 0, "pantsc": "1c1a24", "shoes": 1, "shoesc": "1c1a24", "cape": 1, "neck": 1, "hat": 5, "held": 8},
 	"Bald general": {"race": 0, "tail": 6, "tailc": "5a3a28", "skin": "f0bc90", "hair": 29, "hairc": "1c1820", "eyes": 14, "eye": "1c1820", "brows": 1, "mouth": 7, "beard": 6, "mask": 13, "maskc": "e84a6a", "top": 14, "armour": 1, "armourc": "23232e", "armourc2": "c8842e", "guard": 1, "guardc": "c8842e", "guardc2": "23232e", "pants": 11, "pantsc": "23232e", "pantsc2": "23232e", "gloves": 1, "glovesc": "c8842e", "shoes": 0, "shoesc": "23232e", "shoesc2": "c8842e", "cape": 1, "neck": 1, "hat": 5, "held": 8, "tall": 1.2, "wide": 1.12, "head": .9},
+	"Red-eyed exile": {"race": 0, "skin": "f8d8b8", "hair": 30, "hairc": "1c1820", "eyes": 15, "eye": "d02030", "brows": 2, "browc": "1c1820", "mouth": 1, "marks": 18, "markc": "a87a68", "hat": 7, "hatc": "1c1c28", "hatunder": 1, "top": 20, "topc": "1e1c2a", "topc2": "c8202c", "pants": 12, "pantsc": "1c1a24", "pantsc2": "f0ece2", "shoes": 1, "shoesc": "1c1a24", "shoesc2": "1c1a24", "cape": 1, "neck": 1, "held": 8, "tall": 1.06},
+	"Spiral-masked stranger": {"race": 0, "skin": "f0c8a0", "hair": 2, "hairc": "1c1820", "eyes": 15, "eye": "d02030", "mask": 14, "maskc": "e8762a", "maskside": 0, "hat": 5, "top": 20, "topc": "1e1c2a", "topc2": "c8202c", "pants": 7, "pantsc": "1c1a24", "gloves": 2, "glovesc": "1c1a24", "shoes": 1, "shoesc": "1c1a24", "shoesc2": "1c1a24", "cape": 1, "neck": 1, "held": 8, "tall": 1.05},
+	"Yellow flash": {"race": 0, "skin": "f6c9a0", "hair": 11, "hairc": "ffe23a", "eyes": 0, "eye": "3a8af0", "brows": 1, "mouth": 1, "hat": 7, "hatc": "1e2850", "top": 21, "topc": "f8f6f0", "topc2": "e0402a", "pants": 7, "pantsc": "1e2850", "pantsc2": "1e2850", "shoes": 1, "shoesc": "1e2850", "shoesc2": "1e2850", "cape": 1, "neck": 1, "held": 8, "tall": 1.08},
+	"Last of the clan": {"race": 0, "skin": "ffe0c4", "hair": 8, "hairc": "1e2030", "eyes": 15, "eye": "d02030", "brows": 1, "mouth": 7, "hat": 7, "hatc": "1e2850", "top": 23, "topc": "2a3a7a", "topc2": "2a3a7a", "pants": 3, "pantsc": "f0ece4", "pantsc2": "f0ece4", "gloves": 5, "glovesc": "f0ece4", "shoes": 1, "shoesc": "2a3a7a", "shoesc2": "2a3a7a", "cape": 1, "neck": 1, "held": 8},
+	"Green mentor": {"race": 0, "ears": 2, "skin": "6fb04a", "hair": 29, "browc": "4a7a34", "eyes": 1, "eye": "1c1820", "brows": 1, "mouth": 7, "hat": 17, "hatc": "f4f0ea", "hatc2": "6a3a98", "top": 1, "topc": "5a3a8a", "topc2": "5a3a8a", "belt": 4, "beltc": "3a7ad0", "beltc2": "3a7ad0", "pants": 1, "pantsc": "5a3a8a", "gloves": 1, "glovesc": "c8302a", "shoes": 4, "shoesc": "8a5a34", "shoesc2": "8a5a34", "cape": 10, "capec": "f8f6f4", "capec2": "f8f6f4", "neck": 1, "held": 8, "tall": 1.16},
+	"Red-haired captain": {"race": 0, "skin": "f0bc90", "hair": 9, "hairc": "c8302a", "eyes": 0, "eye": "3a2a28", "brows": 1, "mouth": 1, "beard": 1, "marks": 3, "markc": "a85a4a", "markside": 1, "hat": 5, "top": 11, "topc": "f4f0ea", "topc2": "f4f0ea", "belt": 3, "beltc": "a82a34", "pants": 12, "pantsc": "6a4a34", "pantsc2": "4a3024", "shoes": 1, "shoesc": "6a4a34", "shoesc2": "6a4a34", "cape": 11, "capec": "1c1a24", "capec2": "c8a03a", "neck": 1, "held": 1, "tall": 1.12},
 	"Bone king": {"race": 3, "skin": "f2ead8", "eye": "ffb02a", "hair": 29, "top": 12, "topc": "5a5a70", "topc2": "c8a03a", "pants": 2, "pantsc": "3a2a48", "pantsc2": "c8a03a", "shoes": 5, "cape": 6, "capec": "5a1a3a", "capec2": "f4f0ea", "neck": 1, "hat": 18, "hatc": "e8b83a", "hatc2": "b83aff", "held": 7}}
 const CROWN := Vector3(0, .27, 0)
 const DRAWERS := ["body", "face", "hair", "wear", "back", "hats"]
-## hair under a hat lies flat: hat -> from this height up, how close to the skull
-const BAND := {"hat7": [.992, 1.052, .985], "hat19": [.0, .0, 1.0], "mask4": [.880, .972, .93], "mask11": [.945, 1.030, .94], "hat18": [1.02, 1.06, 1.0]}
 
 
 static func race(l: Dictionary) -> int:
@@ -320,19 +326,20 @@ static func outfit(l: Dictionary, form := "") -> Dictionary:
 		o.merge({"eyes": 13, "ears": 3, "tail": 1, "horns": 0, "mouth": 12, "brows": 5, "beard": 0, "marks": 0, "mask": 0, "hat": 5, "top": 14, "pants": 8, "shoes": 5, "gloves": 0, "hair": 29, "back": 0, "neck": 1, "belt": 0, "wink": 0, "armour": 0, "guard": 0}, true)
 	elif b == 1:
 		o.merge({"eyes": 12, "mouth": 12, "brows": 5, "marks": 0, "beard": 0, "wink": 0}, true)
-	var bare: bool = o.top in [1, 4, 10, 14, 19] or b != 0
+	var bare: bool = o.top in [1, 4, 10, 14, 19, 23] or b != 0
 	if o.mask == 4:      # nothing looks out through a blindfold
 		o.eyes = -9
 		o.wink = 0
 	for s in SIDED:
 		o[SIDED[s][1]] = int(l[SIDED[s][1]] != 0 and o[s] in SIDED[s][0])
+	o.hatunder = int(l.hatunder != 0 and o.hat in UNDER and o.hair != 29)
 	if o.mask in [6, 8]:
 		o.mouth = 12
 		if o.beard != 2:
 			o.beard = 0
 	o["body"] = b
 	o["torso"] = b if bare else -9
-	o["arms"] = b if o.top in [1, 8, 10, 14, 6, 19] or b != 0 else -9
+	o["arms"] = b if o.top in [1, 8, 10, 14, 6, 19, 21, 22, 23] or b != 0 else -9
 	o["legs"] = b if o.pants in [3, 4, 8, 11] or b != 0 else -9
 	o["feet"] = b if o.shoes in [1, 5, 7] or b == 1 else -9
 	o["stone"] = 0 if r == 7 and form == "" else -9
@@ -416,7 +423,7 @@ static func _names(S: Dictionary, o: Dictionary) -> Array:
 
 
 static func _key(d: String, names: Array, o: Dictionary) -> String:
-	var flat := [o.build, o.hat, o.mask, o.hatside] if d == "hair" else [o.top, o.pants, o.shoes, o.gloves, o.belt, o.armour, o.guard] if d in ["body", "wear"] else [o.build, o.wink, int(o.hat == 23), o.markside, o.maskside, o.hatside]
+	var flat := [o.build, o.hat, o.mask, o.hatside, o.hatunder] if d == "hair" else [o.top, o.pants, o.shoes, o.gloves, o.belt, o.armour, o.guard] if d in ["body", "wear"] else [o.build, o.wink, int(o.hat == 23), o.markside, o.maskside, o.hatside] + ([1, o.hair] if d == "hats" and o.hatunder == 1 else [])
 	return "w_%s_%s_%s" % [d, "+".join(names), flat]
 
 
@@ -428,8 +435,11 @@ static func _cut(d: String, names: Array, o: Dictionary) -> Array:
 		for e in S.s[n]:
 			var A := _arrays(S, e[0])
 			if d == "hair":
-				_press(A, o)
-				_tuck(A, o)
+				_flow(A, o)
+				if o.hatunder == 0:
+					_tuck(A, o)
+				if A[Mesh.ARRAY_INDEX].is_empty():      # all of it is in there
+					continue
 			elif d in ["body", "wear"]:
 				if n.begins_with("top") and o.armour > 0:
 					_tamp(A, o)
@@ -459,6 +469,8 @@ static func _cut(d: String, names: Array, o: Dictionary) -> Array:
 					continue
 				if SIDED.has(w) and o[SIDED[w][1]] == 1:
 					_mirror(A)
+				if w == "hat" and o.hatunder == 1 and not _beneath(A, o.hair):
+					continue
 			if o.build == 1 and d in ["face", "hair", "hats"]:
 				_drum_fit(A, d)
 			out.append([A, e[0], e[1], n])
@@ -1128,29 +1140,336 @@ static func _paint(kind: String, n: String, l: Dictionary) -> ShaderMaterial:
 	return mat
 
 
-## a hat or a band holds the hair down
-static func _press(A: Array, o: Dictionary) -> void:
-	var bands := []
-	for k in ["hat%d" % o.hat, "mask%d" % o.mask]:
-		if BAND.has(k):
-			bands.append(BAND[k])
-	if bands.is_empty():
-		return
+## a band round the head: from where to where it goes, and how far out it is, all the way round.
+## Every way: [how much there is of it, its lower edge, its upper edge, how far out]
+const BANDS := {"hat7": "hats", "hat23": "hats", "hat18": "hats", "hat3": "hats", "hat6": "hats", "mask4": "face", "mask11": "face"}
+## these cover all of the top: what is in there nobody sees, so it is not there
+const CAPS := [0, 1, 2, 4, 9, 10, 11, 13, 14, 15, 16, 17, 20, 21, 24]
+## and this hair has something that hangs, well clear of the head and of anything round it
+## what stands up by itself, and springs straight back out over a band
+const STIFF := [2, 3, 5, 6, 7, 8, 11, 19, 20, 22, 23]
+const HANGS := [1, 4, 10, 13, 15, 16, 24, 27]
+
+
+static func _band(n: String, side := 0) -> Array:
+	if side == 1:
+		var M := []
+		for c in _band(n):
+			var F: PackedFloat32Array = c.duplicate()
+			F.reverse()
+			M.append(F)
+		return M
+	var key := "band_" + n
+	if _has(key):
+		return _got(key)
+	var is_ := PackedFloat32Array(); is_.resize(TA)
+	var lo := PackedFloat32Array(); lo.resize(TA); lo.fill(9.0)
+	var hi := PackedFloat32Array(); hi.resize(TA); hi.fill(-9.0)
+	var out := PackedFloat32Array(); out.resize(TA)
+	var brim := PackedFloat32Array(); brim.resize(TA); brim.fill(9.0)
+	var S: Dictionary = _surfaces(BANDS.get(n, "hats"))
+	var w0 := _split(n)
+	for m in S.s:
+		var w := _split(m)
+		if w[0] != w0[0] or w[1] != w0[1]:
+			continue
+		for e in S.s[m]:
+			var A: Array = _arrays(S, e[0])
+			var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+			var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+			for t in range(0, I.size(), 3):
+				var a := V[I[t]]
+				var b := V[I[t + 1]]
+				var c := V[I[t + 2]]
+				var k := clampi(ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), a.distance_to(c))) / .012), 1, 12)
+				for x in k + 1:
+					for y in k + 1 - x:
+						var d := a + (b - a) * (float(x) / k) + (c - a) * (float(y) / k) - TC
+						var l := d.length()
+						d /= maxf(l, .001)
+						var off := l - _skin(d)
+						if off > .034 and l < .55:      # a brim, and how low it hangs
+							var z := int(fposmod(atan2(d.x, d.z) / TAU, 1.0) * (TA - .001))
+							brim[z] = minf(brim[z], asin(clampf(d.y, -1, 1)))
+						if off < .004 or off > .034:      # (inside the head, or the ends of a knot)
+							continue
+						var q := int(fposmod(atan2(d.x, d.z) / TAU, 1.0) * (TA - .001))
+						var el := asin(clampf(d.y, -1, 1))
+						is_[q] = 1.0
+						lo[q] = minf(lo[q], el)
+						hi[q] = maxf(hi[q], el)
+						out[q] = maxf(out[q], l)
+	var far := is_.duplicate()
+	for turn in TA:      # where there is none, it is as at its nearest end, and less and less of it
+		var L := [far.duplicate(), lo.duplicate(), hi.duplicate(), out.duplicate()]
+		for q in TA:
+			if is_[q] < 1.0:
+				for u in [posmod(q - 1, TA), (q + 1) % TA]:
+					if L[0][u] - .14 > far[q]:
+						far[q] = L[0][u] - .14
+						lo[q] = L[1][u]
+						hi[q] = L[2][u]
+						out[q] = L[3][u]
+	for turn in 3:
+		for c in [far, lo, hi, out]:
+			var o: PackedFloat32Array = c.duplicate()
+			for q in TA:
+				c[q] = o[q] * .5 + (o[posmod(q - 1, TA)] + o[(q + 1) % TA]) * .25
+	for q in TA:
+		brim[q] = clampf(lo[q] - brim[q] + .05, 0.0, .5)
+	for turn in 2:
+		var o := brim.duplicate()
+		for q in TA:
+			brim[q] = maxf(o[q], maxf(o[posmod(q - 1, TA)], o[(q + 1) % TA]))
+	_keep(key, [far, lo, hi, out, brim])
+	return [far, lo, hi, out, brim]
+
+
+## how far out this hair is, every way. 0 where there is none
+static func _shag(hair: int) -> PackedFloat32Array:
+	var key := "shag_%d" % hair
+	if _has(key):
+		return _got(key)
+	var R := PackedFloat32Array()
+	R.resize(TA * TE)
+	var S: Dictionary = _surfaces("hair")
+	for n in S.s:
+		if _split(n)[1] != hair:
+			continue
+		for e in S.s[n]:
+			var A: Array = _arrays(S, e[0])
+			var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+			var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+			for t in range(0, I.size(), 3):
+				var a := V[I[t]]
+				var b := V[I[t + 1]]
+				var c := V[I[t + 2]]
+				var m := clampi(ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), a.distance_to(c))) / .012), 1, 12)
+				for i in m + 1:
+					for j in m + 1 - i:
+						var p := a + (b - a) * (float(i) / m) + (c - a) * (float(j) / m)
+						var l := p.distance_to(TC)
+						if l > _skin((p - TC) / maxf(l, .001)) + .002:
+							var k := _bin(p)
+							R[k] = maxf(R[k], l)
+	for turn in 2:      # (a gap no wider than a finger is no gap)
+		var O := R.duplicate()
+		for y in range(1, TE - 1):
+			for x in TA:
+				if O[y * TA + x] > 0.0:
+					continue
+				var n := 0
+				var sum := 0.0
+				for q in [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]:
+					var h := O[(y + q[1]) * TA + posmod(x + q[0], TA)]
+					n += int(h > 0.0)
+					sum += h
+				if n >= 5:
+					R[y * TA + x] = sum / n
+	_keep(key, R)
+	return R
+
+
+static func _all_round(R: PackedFloat32Array, x: int, y: int) -> bool:
+	for q in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+		if R[clampi(y + q[1], 0, TE - 1) * TA + posmod(x + q[0], TA)] <= 0.0:
+			return false
+	return true
+
+
+## a band that goes on first, and the hair over it: only what no hair covers is still to be seen
+static func _beneath(A: Array, hair: int) -> bool:
+	var R := _shag(hair)
 	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
-	var c := Vector3(0, .965, -.03)
-	var R := Vector3(.182, .165, .165)
+	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	var gone := PackedByteArray()
+	gone.resize(V.size())
 	for i in V.size():
-		var p := V[i]
-		for b in bands:
-			var e: float = smoothstep(b[0] - .014, b[0] + .004, p.y) * (1.0 - smoothstep(b[1] - .004, b[1] + .014, p.y))
-			if e > 0:
-				var f := Vector2((p.x - c.x) / R.x, (p.z - c.z) / R.z)
-				var lim: float = b[2] * sqrt(maxf(.2, 1.0 - pow((p.y - c.y) / R.y, 2)))
-				if f.length() > lim:
-					f = f.lerp(f.normalized() * lim, e)
-					p = Vector3(c.x + f.x * R.x, p.y, c.z + f.y * R.z)
-		V[i] = p
+		var d := V[i] - TC
+		var l := d.length()
+		d /= maxf(l, .001)
+		var low := _skin(d)
+		var x := fposmod(atan2(d.x, d.z) / TAU, 1.0) * TA - .5
+		var y := clampf((asin(clampf(d.y, -1, 1)) / PI + .5) * TE - .5, 0, TE - 1.01)
+		var to := 0.0
+		var over := 0.0
+		var deep := 0.0
+		for q in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+			var w := absf(1.0 - q[0] - x + floorf(x)) * absf(1.0 - q[1] - y + floorf(y))
+			var h := R[posmod(floori(x) + q[0], TA) + TA * (int(y) + q[1])]
+			to += w * (l if h <= 0.0 else minf(l, maxf(h - .006, low - .004)))
+			over += w * float(h > 0.0)
+			deep += w * float(h > 0.0 and _all_round(R, posmod(floori(x) + q[0], TA), int(y) + q[1]))
+		if l - low > .034:      # the ends of the knot
+			gone[i] = int(over > .5)
+		else:
+			gone[i] = int(deep > .5 or over > .97 and to < l - .001 or over > .5 and to < low)
+			V[i] = TC + d * minf(to, lerpf(to, low - .005, smoothstep(.5, 1.0, deep)))
+	var J := PackedInt32Array()
+	for t in range(0, I.size(), 3):
+		if gone[I[t]] + gone[I[t + 1]] + gone[I[t + 2]] < 3:
+			J.append(I[t]); J.append(I[t + 1]); J.append(I[t + 2])
 	A[Mesh.ARRAY_VERTEX] = V
+	A[Mesh.ARRAY_INDEX] = J
+	return J.size() > 0
+
+
+## Hair and a band: what is above it comes out over it, what is below comes out under it, and only a little lies beneath
+static func _flow(A: Array, o: Dictionary) -> void:
+	for n in [["hat%d" % o.hat, o.hatside], ["mask%d" % o.mask, 0]]:
+		var cap: bool = n[0].begins_with("hat") and o.hat in CAPS
+		if not BANDS.has(n[0]) and not cap or o.hatunder == 1 and n[0].begins_with("hat"):
+			continue
+		var B := _band(n[0], n[1] if n[0] in ["hat23", "hat10"] else 0)
+		var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+		var line := PackedFloat32Array()      # the hairline: a band sits on it
+		line.resize(TA)
+		line.fill(1.35)
+		for p in V:
+			var d := p - TC
+			var l := d.length()
+			if l > .10 and l < .30 and l > _skin(d / l) + .001:
+				d /= l
+				var q := int(fposmod(atan2(d.x, d.z) / TAU, 1.0) * (TA - .001))
+				var el := asin(clampf(d.y, -1, 1))
+				for u in [posmod(q - 1, TA), q, (q + 1) % TA]:
+					line[u] = minf(line[u], el)
+		for turn in 2:
+			var c := line.duplicate()
+			for q in TA:
+				line[q] = minf(c[q], c[q] * .5 + (c[posmod(q - 1, TA)] + c[(q + 1) % TA]) * .25) - .012
+		if n[0] in ["hat18", "hat3", "hat6"]:
+			line.fill(-1.0)      # these sit in the hair, not on the edge of it
+		_part(A, B, line, cap and o.hat != 10, .03 if n[0] == "hat18" else .05, o.hair in HANGS, 1.5 if o.hair in STIFF else .45, o.hat == 10)
+
+
+## how a band lies this way: [how much of it, lower edge, upper edge, how far out, where the hair parts]
+static func _at(p: Vector3, B: Array, line: PackedFloat32Array) -> Array:
+	var az := fposmod(atan2(p.x - TC.x, p.z - TC.z) / TAU, 1.0) * TA - .5
+	var q0 := posmod(floori(az), TA)
+	var q1 := (q0 + 1) % TA
+	var f := az - floorf(az)
+	var lo: float = lerpf(B[1][q0], B[1][q1], f)
+	var hi: float = lerpf(B[2][q0], B[2][q1], f)
+	return [clampf(lerpf(B[0][q0], B[0][q1], f), 0, 1), lo, hi, lerpf(B[3][q0], B[3][q1], f), clampf(lerpf(line[q0], line[q1], f), lo - .10, hi + .60), lerpf(B[4][q0], B[4][q1], f)]
+
+
+## where a point of hair goes that is over the parting, or under it
+static func _side(p: Vector3, K: Array, up: bool, E: float, tail: bool, out: float, cap: bool) -> Vector3:
+	var d := p - TC
+	var r := d.length()
+	if r < .05 or K[0] <= 0.0:
+		return p
+	var w: float = K[0] * (1.0 - smoothstep(K[3] + .03, K[3] + .07, r)) if tail and not cap else K[0]
+	var el := asin(clampf(d.y / r, -1, 1))
+	var to := el
+	if up:
+		var top := minf(maxf(K[2] + .75, K[4] + .55), 1.45)
+		if el < top:
+			to = lerpf(K[2] + E, top, clampf((el - K[4]) / (top - K[4]), 0, 1))
+	elif el > K[1] - .75:
+		if cap:
+			E += K[5] * smoothstep(K[3] - .03, K[3] + .01, r)
+		to = lerpf(K[1] - .75, K[1] - E, clampf((el - K[1] + .75) / (K[4] - K[1] + .75), 0, 1))
+	to = lerpf(el, to, w)
+	# gathered by it: it only stands out again a little way off
+	var lim: float = K[3] + (.006 if out > 1.0 else -.008) + (to - K[2]) * r * out if up else K[3] - .004 + (K[1] - to) * r * (.35 if cap and tail else 1.1)
+	if r > lim:
+		r = lerpf(r, lim + (r - lim) * (0.0 if cap or out < 1.0 else .2), w * (1.0 - smoothstep(.8 if cap and tail else .35, 1.3 if cap and tail else .7, to - K[2] if up else K[1] - to)))
+	return TC + (Vector3(d.x, 0, d.z).normalized() * cos(to) + Vector3(0, sin(to), 0)) * r
+
+
+## cut along the parting, one half laid over the band and the other under it, and both closed towards the head
+static func _part(A: Array, B: Array, line: PackedFloat32Array, cap: bool, E: float, tail: bool, up_: float, flat_: bool) -> void:
+	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	var n0 := V.size()
+	var K := []
+	var side := PackedFloat32Array()
+	for p in V:
+		var k := _at(p, B, line)
+		K.append(k)
+		side.append(asin(clampf((p.y - TC.y) / maxf(p.distance_to(TC), .001), -1, 1)) - k[4])
+	var W := PackedVector3Array()
+	for i in n0:
+		W.append(_side(V[i], K[i], side[i] >= 0, E, tail, up_, cap))
+	var from := PackedInt32Array()      # what a new point is a copy of
+	var J := PackedInt32Array()
+	var mid := {}
+	var ends := []
+	for t in range(0, I.size(), 3):
+		var q := [I[t], I[t + 1], I[t + 2]]
+		var ups := int(side[q[0]] >= 0) + int(side[q[1]] >= 0) + int(side[q[2]] >= 0)
+		if cap and ups == 3:
+			continue
+		if ups in [0, 3]:
+			J.append_array(PackedInt32Array(q))
+			continue
+		while (side[q[0]] >= 0) != (ups == 1) or (side[q[1]] >= 0) == (ups == 1):      # the one that is alone comes first
+			q = [q[1], q[2], q[0]]
+		var h := []
+		for b in [q[1], q[2]]:
+			var id := Vector2i(mini(q[0], b), maxi(q[0], b))
+			if not mid.has(id):
+				var u: float = side[id.x] / (side[id.x] - side[id.y])
+				var m: Vector3
+				var k: Array
+				var u0 := 0.0
+				var u1 := 1.0
+				for turn in 6:      # just where it crosses
+					m = V[id.x].lerp(V[id.y], u)
+					k = _at(m, B, line)
+					var e := asin(clampf((m.y - TC.y) / maxf(m.distance_to(TC), .001), -1, 1)) - float(k[4])
+					if absf(e) < .001:
+						break
+					if (e >= 0) == (side[id.x] >= 0):
+						u0 = u
+					else:
+						u1 = u
+					u = (u0 + u1) * .5
+				var d := m - TC
+				var flat := Vector3(d.x, 0, d.z).normalized()
+				mid[id] = n0 + from.size()
+				for up in [true, false]:
+					W.append(_side(m, k, up, E, tail, up_, cap))
+					from.append(id.x if u < .5 else id.y)
+				# and where the lid of it ends, against the head
+				for up in [true, false]:
+					var el := lerpf(k[4], k[2] + E * .3 if up else k[1] - E * .3, k[0])
+					var dir := flat * cos(el) + Vector3(0, sin(el), 0)
+					ends.append(TC + dir * minf(d.length(), _skin(dir)))
+			h.append(mid[id])
+		var o := 0 if ups == 1 else 1      # which copy the lonely one takes
+		if not cap or ups == 2:
+			J.append_array(PackedInt32Array([q[0], h[0] + o, h[1] + o]))
+		if not cap or ups == 1:
+			J.append_array(PackedInt32Array([h[0] + 1 - o, q[1], q[2], h[0] + 1 - o, q[2], h[1] + 1 - o]))
+		h.append(ups == 1)
+		h.append(q[0])
+		ends.append(h)
+	# the skirts, with points of their own
+	var at := {}
+	var c := 0
+	for e in ends:
+		if e is Vector3:
+			at[n0 + c] = e
+			c += 1
+	for e in ends:
+		if e is Vector3:
+			continue
+		for up in ([false] if cap else [true, false]):
+			var a: int = e[0] + int(not up)
+			var b: int = e[1] + int(not up)
+			var i := W.size()
+			W.append_array(PackedVector3Array([W[a], W[b], at[a], at[b]]))
+			from.append_array(PackedInt32Array([e[3], e[3], e[3], e[3]]))
+			J.append_array(PackedInt32Array([i, i + 2, i + 1, i + 1, i + 2, i + 3] if up == e[2] else [i, i + 1, i + 2, i + 1, i + 3, i + 2]))
+	if flat_:      # it lies flat in there
+		for i in n0:
+			if side[i] >= 0:
+				var d := (W[i] - TC).normalized()
+				W[i] = TC + d * minf(W[i].distance_to(TC), _skin(d) + .008)
+	_settle(A, W, J, from)
 
 
 const TA := 64
@@ -1204,10 +1523,10 @@ static func _inside(hat: int, side := 0) -> PackedFloat32Array:
 			for q in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 				var yy: int = y + q[1]
 				if yy >= 0 and yy < TE:
-					O[y * TA + x] = minf(O[y * TA + x], R[yy * TA + posmod(x + q[0], TA)] + (.016 if hat in [7, 23] else 0.0))
+					O[y * TA + x] = minf(O[y * TA + x], R[yy * TA + posmod(x + q[0], TA)])
 	for i in O.size():
 		O[i] = O[i] - .007
-	if hat not in [18, 19]:      # (straight up, every slice is a sliver: they share)
+	if hat != 19:      # (straight up, every slice is a sliver: they share)
 		for y in range(TE - 4, TE):
 			var m := 9.0
 			for x in TA:
@@ -1243,16 +1562,21 @@ static func _under(p: Vector3, R: PackedFloat32Array) -> Vector3:
 
 ## whatever hair is still further out than the hat goes in under it, cut finer where a lock runs through the cloth
 static func _tuck(A: Array, o: Dictionary) -> void:
-	if o.hat == 5:
+	if o.hat == 5 or o.hat in [10, 13, 15, 16, 17] or BANDS.has("hat%d" % o.hat):
 		return
 	var R := _inside(o.hat, o.hatside)
+	_bend(A, func(p): return _under(p, R), 2 if o.hat != 19 else 4, not o.hat in [19] + CAPS)
+
+
+## every point goes where that says, and a triangle that would have to be bent is cut finer
+static func _bend(A: Array, to: Callable, turns: int, light := true) -> void:
 	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
 	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
 	var W := V.duplicate()      # where it all ends up
 	for i in V.size():
-		W[i] = _under(V[i], R)
+		W[i] = to.call(V[i])
 	var from := PackedInt32Array()
-	for turn in (2 if o.hat != 19 else 4):
+	for turn in turns:
 		var J := PackedInt32Array()
 		var mid := {}
 		for t in range(0, I.size(), 3):
@@ -1262,7 +1586,7 @@ static func _tuck(A: Array, o: Dictionary) -> void:
 			for k in 3:
 				var a: int = q[k]
 				var b: int = q[(k + 1) % 3]
-				if W[a].distance_squared_to(W[b]) > .00012 and _under((V[a] + V[b]) * .5, R).distance_squared_to((W[a] + W[b]) * .5) > .000006:
+				if W[a].distance_squared_to(W[b]) > .00012 and (to.call((V[a] + V[b]) * .5) as Vector3).distance_squared_to((W[a] + W[b]) * .5) > .000006:
 					cut = true
 			if not cut:
 				J.append_array(PackedInt32Array(q))
@@ -1274,20 +1598,38 @@ static func _tuck(A: Array, o: Dictionary) -> void:
 				if not mid.has(id):
 					mid[id] = V.size()
 					V.append((V[a] + V[b]) * .5)
-					W.append(_under(V[-1], R))
+					W.append(to.call(V[-1]))
 					from.append(a)
 				h[k] = mid[id]
 			J.append_array(PackedInt32Array([q[0], h[0], h[2], h[0], q[1], h[1], h[2], h[1], q[2], h[0], h[1], h[2]]))
 		I = J
+	_settle(A, W, I, from, light)
+
+
+## hands the new points back, with everything else that belongs to them, and light falling on it the way it lies now
+static func _settle(A: Array, W: PackedVector3Array, I: PackedInt32Array, from: PackedInt32Array, light := true) -> void:
+	var V: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var n0 := W.size() - from.size()
 	for ch in A.size():
 		if ch in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_INDEX] or A[ch] == null or A[ch].is_empty():
 			continue
-		var w: int = A[ch].size() / (V.size() - from.size())
+		var w: int = A[ch].size() / n0
 		var B = A[ch]
 		for a in from:
 			for k in w:
 				B.append(B[a * w + k])
 		A[ch] = B
+	var N: PackedVector3Array = A[Mesh.ARRAY_NORMAL]
+	var M := PackedVector3Array()
+	M.resize(W.size())
+	for t in range(0, I.size(), 3):
+		var c := (W[I[t + 2]] - W[I[t]]).cross(W[I[t + 1]] - W[I[t]])
+		for k in 3:
+			M[I[t + k]] += c
+	for i in W.size():
+		if light and (i >= n0 or W[i].distance_squared_to(V[i]) > .000001) and M[i].length_squared() > 1e-14:
+			N[i] = M[i].normalized()
+	A[Mesh.ARRAY_NORMAL] = N
 	A[Mesh.ARRAY_VERTEX] = W
 	A[Mesh.ARRAY_INDEX] = I
 

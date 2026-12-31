@@ -226,7 +226,7 @@ func _drum(_f: Vector3, _a: Vector3) -> void:
 		await frame()
 		if not is_instance_valid(own):
 			break
-		if not ghost and not own.drumming():
+		if not ghost and not own.drumming() and not peek.has("H"):      # (or somebody else is, and you are watching how)
 			break
 		if own.kin.idle_hands() or own.has_state("wolf") or own.steed.on():
 			break
@@ -266,7 +266,7 @@ func next_voice() -> void:
 
 func _beat(s: Dictionary) -> void:
 	if kit.is_empty():
-		if not ghost:
+		if not ghost and not peek.has("H"):
 			return
 		_drum(Vector3.ZERO, Vector3.ZERO)
 	var K := kit

@@ -128,7 +128,7 @@ var ING := {
 
 ## where a legendary comes from, for the sandbox list. Whatever is in none of these is our own
 const SAGA := {
-	"Golden Warriors": ["kame", "kicharge", "vanish", "golden", "finalflash", "galick", "bigbang", "drill", "saw", "everyone", "dazzler", "ridecloud"],
+	"Golden Warriors": ["kame", "kicharge", "vanish", "golden", "finalflash", "galick", "bigbang", "drill", "saw", "everyone", "dazzler", "tribeam", "ridecloud"],
 	"Hidden Leaves": ["sparrow", "spiral", "manyme", "windstar", "greatball", "blackfire", "giantself", "repulse", "moonmake", "sandgrip", "gates", "ridetoad", "ridesnake", "rideslug", "riverwyrm", "birdblade", "thunderwyrm", "kirin", "mirroreye", "redmoon", "crows", "emberflowers", "sandstream", "sandshell", "sandsea"],
 	"Cursed Arts": ["shrine", "cutter", "furnace", "hollow", "lapse", "reversal", "domain", "blackflash", "hounds", "wheel", "bloodline", "clap"],
 	"Grand Voyage": ["elephant", "skyfist", "gatling", "oni", "firefist", "quake", "room", "conqueror"],
@@ -237,7 +237,8 @@ var LEG := {
 	"drill": ["Two Fingers to the Forehead", "wanderingeye stormquartz goldleaf", 60, 9, "arcane", "Hold two fingers to your brow, then point. A thin beam with another wound round it, straight through everything.", "An eye to aim, lightning to gather, gold for the thin part. Learned from somebody green."],
 	"saw": ["Destructo Dish", "sunpetal ironroot stinger", 40, 6, "metal", "A flat ring of light that cuts what it touches and follows where you look.", "Something bright, something sharp, something that stings."],
 	"everyone": ["Everybody, Lend Me Some", "oakheart dewbell cloudpuff", 100, 34, "light", "Hold both hands up. Trees, grass and hills each give a little, until there is a small blue moon over your head. Then throw it.", "Oak, water, sky. Ask nicely, everybody helps."],
-	"dazzler": ["Close Your Eyes", "sunpetal fireflies mothdust", 25, 11, "light", "Fingers by your face, a flash, and nobody else can see a thing.", "Sun, fireflies, and what they do to moths."],
+	"dazzler": ["Close Your Eyes", "sunpetal fireflies mothdust", 25, 11, "light", "Fingers by your face, and a flash. It hurts nobody, but whoever is looking your way goes blind.", "Sun, fireflies, and what they do to moths."],
+	"tribeam": ["Not Recommended by My Teacher", "goldleaf rumblestone wanderingeye", 45, 9, "light", "Look through the window your hands make. Hold, and it goes off again and again, faster and faster. Every one of them is paid for with your own health, and leaves a square hole.", "Gold, a thud and one eye too many. He was told never to use it."],
 	"spiral": ["Swirl in the Palm", "foxtuft skyfeather dewbell", 40, 5, "wind", "Hold until it spins: you run wherever you look, up walls too. Let go, or run it into somebody, and it goes off in your hand.", "Fox, feather and a drop of water to practise on. Balloons were involved."],
 	"windstar": ["The Same, With Blades", "foxtuft skyfeather starshard", 75, 17, "wind", "Hold it up until it screams, then throw it. Where it lands, the wind has edges.", "The fox and the feather again, and this time a star."],
 	"greatball": ["A Very Big Ball of Fire", "emberleaf salamander foxtuft", 50, 8, "fire", "Hold to keep breathing into it: it grows, and swings after wherever you look. Let go and it flies until something solid stops it.", "Leaf, lizard and fox. The old village rite of passage."],
@@ -272,7 +273,7 @@ var LEG := {
 	"bladehill": ["A Hill Full of Swords", "ironroot emberleaf clocksnail", 100, 40, "metal", "It is evening, there are wheels in the sky, and the only thing growing here is swords. Look at something and they go to it.", "Iron, an ember, and a wheel that never stops. Say a poem first. It helps."],
 	"swallow": ["How to Bother a Swallow", "silverfin skyfeather tusk", 45, 6, "metal", "Three cuts from three sides. Not one after another.", "Something quick, something with wings, and something long and sharp. Mostly practice."],
 	"treasury": ["The King's Front Garden", "goldleaf starshard tusk", 70, 18, "light", "Golden doors open behind you, and the royal collection leaves through them at speed.", "Gold, a star, ivory. All of it was his to begin with."],
-	"gear": ["Two Hooks and No Plan", "ironroot silverfin skyfeather", 7, .6, "metal", "Two wires shoot out and drag you after them. Anybody on the way gets both blades. Fire again in mid-air.", "Iron hooks, a line, and a feather's respect for the ground. For use against giants."],
+	"gear": ["Two Hooks and No Plan", "ironroot silverfin skyfeather", 7, .6, "metal", "Put it on. Hold Q and E for the hooks, Space for gas, a direction twice for a burst, the wheel to reel in or out. Left mouse cuts, right mouse spins: the faster you fly past, the deeper. R takes it off.", "Iron hooks, a line, and a feather's respect for the ground. For use against giants."],
 	"oneaday": ["Once a Day", "embercap magmabloom jestercap", 120, 55, "fire", "Hold it while a tower of red circles stacks up over them, then let go. You will want a lie-down.", "Fire, more fire, and somebody who only ever learned the one spell."],
 	"riverwyrm": ["River With Teeth", "tidecoral dragonscale dewbell", 65, 14, "water", "A dragon made of river. It goes where you look and bites what it meets.", "Sea, scale and dew. Forty-four hand signs, or three ingredients."],
 	"cometstream": ["A Comet, Held Open", "moonflower starshard frostfern", 75, 18, "ice", "A river of starlight out of your hand, for as long as you held it.", "Moon, star and frost. A sorcerer with a stone head swore by it."],
@@ -300,7 +301,7 @@ const PRICE := {
 	"dance": 2, "poly": 2, "clones": 2, "swapworld": 2, "phoenix": 2,
 	"galick": 2, "manyme": 2, "kirin": 4, "thunderwyrm": 2, "birdblade": 2, "mirroreye": 3, "redmoon": 4, "crows": 2, "emberflowers": 2, "sandstream": 2, "sandshell": 2, "sandsea": 3, "ridesnake": 3, "rideslug": 3, "creation": 4, "bladehill": 4, "blackvow": 3, "thornspear": 3, "petals": 2, "swallow": 2,
 	"domain": 4, "everyone": 4, "oneaday": 4, "skyfist": 4, "moonmake": 3, "promise": 3, "finalflash": 3, "windstar": 3, "golden": 3, "ridedragon": 3, "giantself": 3,
-	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "drill": 2, "saw": 2, "spiral": 2,
+	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "tribeam": 3, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
 	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
 	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 2,

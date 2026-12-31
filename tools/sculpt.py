@@ -289,14 +289,21 @@ def mesh_group(g, bones):
     W = None
     if bones:
         W = np.zeros((len(v), len(bones)), np.float32)
-        for p in g.prims:
+        of = getattr(g, "weigh", None) or g      # what is drawn on cloth moves as the cloth does
+        for p in of.prims:
             if p.op != "u" or p.bone is None:
                 continue
             i = bones.index(p.bone)
-            W[:, i] = np.maximum(W[:, i], np.exp(-np.maximum(p.fn(v), 0) / (g.h * 1.6)))
+            W[:, i] = np.maximum(W[:, i], np.exp(-np.maximum(p.fn(v), 0) / (of.h * 1.6)))
         W[W < .05] = 0
         W[W.sum(1) == 0, 0] = 1
         W /= W.sum(1, keepdims=True)
+        if getattr(g, "flow", None):    # cloth that hangs from the shoulders bends all along, not at a hinge
+            i1, i2 = bones.index("cape1"), bones.index("cape2")
+            w = W[:, i1] + W[:, i2]
+            t = np.clip((g.flow[0] - v[:, 2]) / (g.flow[0] - g.flow[1]), 0, 1)
+            t = t * t * (3 - 2 * t)
+            W[:, i1], W[:, i2] = w * (1 - t), w * t
         if getattr(g, "skirt", None):   # cloth that hangs from the hips goes along with the legs under it
             hp = W[:, bones.index("hips")].copy()
             z, x = v[:, 2], v[:, 0]

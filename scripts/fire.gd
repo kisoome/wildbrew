@@ -24,7 +24,7 @@ func setup() -> void:
 	n.multimesh = mm
 	n.material_override = G.shader_mat("flame")
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.custom_aabb = AABB(Vector3(-1300, -60, -1300), Vector3(2600, 600, 2600))
+	n.add_to_group("wide")
 	add_child(n)
 	for i in 4:
 		var l := OmniLight3D.new()
@@ -114,6 +114,7 @@ func _hot(b: Dictionary) -> void:
 
 func _light_up(e: Dictionary, dur: float, ph: float) -> void:
 	e["burn"] = 0.0
+	G.world.marked[e.id] = e
 	e["ph"] = ph
 	e["tall"] = G.prop_aabb(e.k).size.y * e.s
 	e["dur"] = dur

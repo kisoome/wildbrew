@@ -61,7 +61,6 @@ func start(a: Vector3) -> void:
 	m = MeshInstance3D.new()
 	m.mesh = _grid()
 	m.material_override = mt
-	m.custom_aabb = AABB(Vector3.ONE * -400, Vector3.ONE * 800)
 	add_child(m)
 	m.top_level = true
 	m.global_transform = Transform3D.IDENTITY
@@ -72,7 +71,6 @@ func start(a: Vector3) -> void:
 	grains.emitting = false
 	grains.top_level = true
 	grains.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grains.custom_aabb = AABB(Vector3.ONE * -400, Vector3.ONE * 800)
 	var pm := ParticleProcessMaterial.new()
 	pm.gravity = Vector3(0, -8, 0)
 	pm.scale_min = .35
@@ -150,6 +148,12 @@ func _step(dt: float) -> void:
 					if dying:
 						v[k] *= .7
 			w[k] = Vector4(p[k].x, p[k].y, p[k].z, fat * (.35 + .65 * sin(pow(u, .8) * PI * .93 + .12)))
+	var box := AABB(p[0], Vector3.ZERO)      # it is wherever its points are, and is looked for there. (Not somewhere round the middle of the map)
+	for s in MANY:
+		for i in [0, PER / 3, PER * 2 / 3, PER - 1]:
+			box = box.expand(p[s * PER + i])
+	m.custom_aabb = box.grow(4.0 + fat * 4.0 + box.get_longest_axis_size() * .15)
+	grains.custom_aabb = m.custom_aabb.grow(8.0)
 	mt.set_shader_parameter("pts", w)
 	mt.set_shader_parameter("amt", amt)
 	for i in int(2 + 15 * amt):

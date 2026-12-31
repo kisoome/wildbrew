@@ -161,7 +161,7 @@ func holes() -> void:
 	await G.wait(1.0)
 	C.ok(is_instance_valid(c) and c.global_position.y < y0 + 3, "creatures stay down there too")
 	# a friend's copy of it
-	var k: int = (int(s.z + 1024) / 64) * 32 + int(s.x + 1024) / 64
+	var k: int = (int(s.z + T.H) / 64) * T.TN + int(s.x + T.H) / 64
 	var z: PackedByteArray = T.tile_out(k)
 	var was: Dictionary = V.pack(k)
 	T.tile_in(k, z)
@@ -179,7 +179,8 @@ func holes() -> void:
 	T.bore(a + d * 30, a + d * 50, 4, 4)
 	T.restore()
 	await settle()
-	C.ok(V.top.is_empty() and V.node.is_empty() and T.hs == T.h0, "and a new world has no holes")
+	print("holes left ", V.top.size(), " of ", V.base.size(), ", shown ", V.node.size())
+	C.ok(V.top.size() == V.base.size(), "and a new world has no holes")
 
 
 func mesh_ok(V) -> void:
@@ -218,6 +219,7 @@ func cuts() -> void:
 	C.wipe(M)
 	T.restore()
 	var w := hill(34, 90)
+	w[0] = T.at(w[0] - (w[1] - w[0]).normalized() * 9.0)      # far enough off to aim at it
 	var d: Vector3 = (w[1] - w[0]).normalized()
 	var a: Vector3 = w[0]
 	var worst := 0
@@ -263,6 +265,7 @@ func cuts() -> void:
 			if T.open(q) > 0:
 				free += 1
 		print(id, ": open ", free, " of 78 m, slowest frame ", slow, " ms, hollow tiles ", T.caves.top.size())
+		print("   ", range(2, 80, 3).map(func(i): return [i, range(-24, 40, 2).filter(func(y): return a.y + y < T.h(a.x + d.x * i, a.z + d.z * i) - 1 and T.open(a + d * i + Vector3(0, y, 0)) > 0), int(T.h(a.x + d.x * i, a.z + d.z * i) - a.y)]), " stands ", P.global_position - a, " heights ", int(a.y), " at ", a, " slabs ", T.slabs.live.size(), " aim ", (P.aim_pos() - a), " d ", d, " tiles ", T.caves.top.keys().filter(func(t): return not T.caves.base.has(t)).map(func(t): return Vector2i((t & 511) * 16 + 8 - int(T.H) - int(a.x), (t >> 9) * 16 + 8 - int(T.H) - int(a.z))))
 		C.ok(free > (70 if id == "punch" else 18), "%s goes into the mountain" % id)
 	# and a line drawn across it
 	T.restore()
@@ -277,6 +280,8 @@ func cuts() -> void:
 		left = maxf(left, T.h(line[i].x, line[i].z) - a.y)
 		var o: Vector3 = line[i] + d.cross(Vector3.UP) * 9.0
 		side = maxf(side, T.h(o.x, o.z) - a.y)
+	print("gap ", range(3, 38).map(func(i): return snappedf(T.h(line[i].x, line[i].z) - a.y, .1)))
+	print("side ", range(3, 38).map(func(i): return snappedf(T.h(line[i].x + d.z * 9, line[i].z - d.x * 9) - a.y, .1)))
 	C.ok(left < 2.0 and side > 20.0, "Sever leaves two halves (%.1f m in the gap, %.1f m beside it)" % [left, side])
 	T.restore()
 
@@ -384,7 +389,7 @@ func lake() -> void:
 					if e > .4:
 						n += 1
 						if n < 3:
-							print("   spike at ", x, ",", z, " level ", l, " around ", mean / k, " bed ", T.h(q.x, q.z), " first ", T.h0[(int(q.z) + 1024) * 2048 + int(q.x) + 1024])
+							print("   spike at ", x, ",", z, " level ", l, " around ", mean / k, " bed ", T.h(q.x, q.z), " first ", T.h(q.x, q.z))
 					if e > worst:
 						worst = e
 						where = q
@@ -405,6 +410,7 @@ func inside() -> void:
 	T.restore()
 	G.day_t = .36
 	var w := hill(34, 90)
+	w[0] = T.at(w[0] - (w[1] - w[0]).normalized() * 9.0)      # far enough off to aim at it
 	var d: Vector3 = (w[1] - w[0]).normalized()
 	var a: Vector3 = w[0] + Vector3(0, 3.6, 0)
 	for i in 16:
@@ -1110,7 +1116,7 @@ func halves() -> void:
 	var rock = null
 	for e in W.props:
 		if e.on and not e.has("solid") and T.h(e.p.x, e.p.z) > 2.0:
-			if tree == null and e.k.begins_with("tree") and W.TREE[e.k][4] == 1:
+			if e.k.begins_with("tree") and e.k != "tree_ancient" and W.TREE[e.k][4] == 1 and T.normal(e.p.x, e.p.z).y > .97 and (tree == null or Vector2(e.p.x, e.p.z).length() < Vector2(tree.p.x, tree.p.z).length()):
 				tree = e
 			if rock == null and e.k.begins_with("rock_") and G.prop_aabb(e.k).end.y * e.s > 1.0:
 				rock = e
@@ -1132,6 +1138,7 @@ func halves() -> void:
 	var log_y: float = top.e0.y
 	T.crater((top.e0 + top.e1) * .5, 6, 4)
 	await G.wait(3.0)
+	print("log was ", log_y, " now ", top.e0, " ", top.e1, " ground ", T.h(top.e0.x, top.e0.z), " ", T.h(top.e1.x, top.e1.z), " state ", top.state, " tree ", tree.k, tree.p, tree.s, " lying ", H.lying.size(), " slope ", T.normal(tree.p.x, tree.p.z).y)
 	C.ok(top.e0.y < log_y - 1.0 and absf(top.e0.y - T.h(top.e0.x, top.e0.z)) < 1.2, "a log rolls into a new crater")
 	W.hurt((top.e0 + top.e1) * .5, 3.0, 300, "fire")
 	C.ok(not H.lying.has(top), "a blast leaves only splinters of it")
@@ -1148,6 +1155,7 @@ func halves() -> void:
 		await G.wait(1.0)
 		C.ok(lid.e0.distance_to(was) < .01, "a level cut through a boulder moves nothing")
 	# a fist does not cut
+	P.global_position = T.at(tree.p + Vector3(9, 0, 0))
 	W.regrow(tree, false)
 	H.clear()
 	W.blunt = true
@@ -1156,6 +1164,7 @@ func halves() -> void:
 	C.ok(not tree.on and H.bits.is_empty(), "a fist knocks it over in one piece")
 	W.regrow(tree, false)
 	W.hurt(tree.p, 1.0, 9000, "metal")
+	print("iron: bits ", H.bits.size(), " tree on ", tree.on, " hp ", tree.get("hp"), " lying ", H.lying.size(), " far ", P.global_position.distance_to(tree.p), " at ", P.global_position, " hp ", P.hp, " dead ", P.dead)
 	C.ok(H.bits.size() == 2, "any other iron cuts")
 	# creatures
 	H.clear()

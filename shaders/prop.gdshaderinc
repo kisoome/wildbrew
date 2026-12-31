@@ -45,6 +45,9 @@ void vertex() {
 #endif
 	float d = distance(io.xz, cam_pos.xz);
 	if (lod < 0. && cu.x > 0.) VERTEX.xz *= mix(1., .35, cu.x);
+#ifndef TOWN
+	if (lod < 0. && cu.w > 1.5 && d > 820.) VERTEX = vec3(0.);      // rim.gdshader has it from here
+#endif
 	if ((lod > 0. && d > lod) || (lod < 0. && d < -lod)) VERTEX = vec3(0.);
 }
 void fragment() {
@@ -60,8 +63,8 @@ void fragment() {
 	if (rocky > .5) {
 		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
 		bool moss = COLOR.g > COLOR.r * 1.12 && COLOR.g > COLOR.b * 1.12;
-		vec4 gr = texture(cmap, wuv(io2));
-		vec3 kc = texture(kmap, wuv(io2)).rgb;
+		vec4 gr = texture(cmap, cuv(io2));
+		vec3 kc = texture(kmap, cuv(io2)).rgb;
 		vec3 n0 = n;
 		vec2 s = stone(wp, n, .11, .55);
 		if (rocky > 1.5) c = mesa(wp.y, (texture(noise_tex, wp.xz * .013).r - .5) * 5., fwidth(wp.y));

@@ -514,8 +514,8 @@ func capital() -> void:
 	turret(S.ring(c, 135, 40), 2.6, 9, {"wt": Color(1.1, .95, .85), "cap": "q_onion", "high": 6.0, "rt": GOLD, "ry": 2.3})
 	_harbour(c)
 	# the aqueduct brings water after all: over the wall and into a basin
-	var e_: Vector3 = B.aqueduct(S.at(322, 108), S.at(206, 172), maxf(S.at(300, 120).y + 9.0, c.y + 13.0), Color(1.0, .98, .92))
-	W.spots["aqueduct"] = S.at(262, 146)
+	var e_: Vector3 = B.aqueduct(S.at(c.x + 194, c.z - 114), S.at(c.x + 78, c.z - 50), maxf(S.at(c.x + 172, c.z - 102).y + 9.0, c.y + 13.0), Color(1.0, .98, .92))
+	W.spots["aqueduct"] = S.at(c.x + 134, c.z - 76)
 	S._ribbon([e_, e_ + Vector3(-1.6, -.4, 1.0), e_ + Vector3(-2.6, -4, 1.6), Vector3(e_.x - 3.1, T.h(e_.x - 3.1, e_.z + 2.0), e_.z + 2.0)], 2.4)
 
 

@@ -1206,9 +1206,28 @@ func _dazzler(_f: Vector3, _a: Vector3) -> void:
 	G.fx.free_later(b, .6)
 	for i in 22:   # straight rays, every way at once
 		_beamlet(o, o + G.rv().normalized() * randf_range(14, 30), .05, [Color(1.9, 1.9, 1.5), Color("fff0a0")], .30)
-	for c in foes(o, 40):
-		mag.strike(c, S("light", 12), 1, Vector3.ZERO)
-		if not ghost:
-			c.put("dazzle", 5)
-			c.put("slow", 4)
-			c.put("stag", .8)
+	# it does not hurt anybody. Whoever is looking this way when it goes off sees nothing else for a while
+	if not ghost:
+		for c in foes(o, 60):
+			if c.kind == "player":
+				continue      # they know best themselves where they are looking
+			var to: Vector3 = o - c.mid()
+			if Vector3(sin(c.rotation.y), 0, cos(c.rotation.y)).dot(to.normalized()) > .1 or to.length() < 1.5:
+				if _sees(c.mid() + Vector3(0, c.hgt * .3, 0), o):
+					c.put("dazzle", 5)
+	var me = G.player
+	if own != me and not me.dead and G.rules.ff and G.rules.hurt and me.cam:
+		var eye: Vector3 = me.cam.global_position
+		var to: Vector3 = o - eye
+		var way: float = (-me.cam.global_basis.z).dot(to.normalized())
+		if to.length() < 90.0 and way > .56 and _sees(eye, o):
+			G.fx.blind = maxf(G.fx.blind, lerpf(2.6, 4.2, smoothstep(.56, .9, way)))
+			G.ui.toast("You looked straight into it!", Color("fff0a0"))
+
+
+## is there nothing solid between two points?
+func _sees(a: Vector3, b: Vector3) -> bool:
+	var l := a.distance_to(b)
+	if ter.ray(a, (b - a) / maxf(l, .01), l, false).distance_to(b) > 1.5:
+		return false
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()

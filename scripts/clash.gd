@@ -5,9 +5,8 @@ const LINE := .86        # how straight on it has to be. 1: exactly. Balls throw
 var shots := {}          # player number -> what they have in the air: {o, f, d, R, pw, cols, ball, ms}
 var bouts := []          # {a, b, u0, off, x, v, t, at, seen, n, core, ...}. x: 1 a has pushed it all the way to b, -1 the other way round
 var over := {}           # player number -> [won it, against whom, when]
-var push := {}           # player number -> how hard they are clicking, 0 to 1
-var mash := 0.0
-var down := [false, false]
+var push := {}           # player number -> how many clicks they have put into it so far
+var mash := 0.0           # yours, in clicks a second, for the picture of the mouse
 var side := -1           # the button that counts next: 0 left, 1 right, -1 either
 var cam_k := 0.0         # how far the camera has gone over to it
 var cam_at := Vector3.ZERO
@@ -20,9 +19,11 @@ const REST := 1200       # milliseconds after one before anybody in it casts or 
 var rest_ := 0           # when yours is over
 var last := ""          # how your latest one ended
 var bot := 0.0           # for tests: clicks a second
+var bot_n := 0.0
 
 
-const MOST := 1.8         # nobody clicks faster than this
+const STEP := .034        # how far one click moves it. There is no fastest: each one counts, whoever does more of them wins
+const LONG := 16.0        # by then whoever is ahead has won
 
 
 func number(leg) -> int:
@@ -106,34 +107,40 @@ func _process(dt: float) -> void:
 		_draw(b, dt)
 
 
-## click, click, click
+## click, click, click. Every press is heard as it comes in, however many of them fall into one frame
+func _input(e: InputEvent) -> void:
+	if not e is InputEventMouseButton or not e.pressed or bouts.is_empty() or not on_me():
+		return
+	var i: int = {MOUSE_BUTTON_LEFT: 0, MOUSE_BUTTON_RIGHT: 1}.get(e.button_index, -1)
+	if i < 0 or side == 1 - i or not G.ui.walks() or G.ui.open != "":      # the same one twice is worth nothing
+		return
+	side = 1 - i
+	_beat()
+
+
 func _clicks(dt: float) -> void:
 	if not on_me():
 		mash = 0.0
 		return
-	var ok: bool = G.ui.walks() and G.ui.open == ""
-	for i in 2:
-		var p: bool = ok and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT)
-		if p and not down[i] and side != 1 - i:      # the same one twice is worth nothing
-			side = 1 - i
+	if bot > 0:
+		bot_n += bot * dt
+		while bot_n >= 1.0:
+			bot_n -= 1.0
+			side = 1 - maxi(side, 0)
 			_beat()
-		down[i] = p
-	if bot > 0 and randf() < bot * dt:
-		side = 1 - maxi(side, 0)
-		_beat()
-	mash *= exp(-1.1 * dt)
-	push[G.net.me] = mash
+	mash *= exp(-1.6 * dt)
 	tell_t -= dt
 	var b = bout(G.net.me)
 	if tell_t <= 0 and b.a != G.net.me:
-		tell_t = .1
-		G.net.tell_to(b.a, "clash", [2, mash])
+		tell_t = .066
+		G.net.tell_to(b.a, "clash", [2, push.get(G.net.me, 0)])
 
 
 func _beat() -> void:
-	mash = minf(MOST, mash + .13)
+	push[G.net.me] = push.get(G.net.me, 0) + 1
+	mash += 1.6
 	key_p = 1.0
-	Sfx.ui("click", -16, .8 + mash * .5)
+	Sfx.ui("click", -16, minf(2.2, .8 + mash * .05))
 
 
 ## your camera, for once: it goes far enough to one side to have the place where they meet in the middle, and you beside it
@@ -187,7 +194,7 @@ func _mouse() -> void:
 	key_n.draw_colored_polygon(w, Color(.86, .82, .95, .55))
 	w.append(w[0])
 	key_n.draw_polyline(w, ink, 3.0, true)
-	var c: float = clampf(mash / MOST, 0, 1)      # and how hard you are pushing
+	var c: float = 1.0 - exp(-mash / 9.0)      # and how hard you are pushing
 	key_n.draw_rect(Rect2(-60, 42, 120, 8), Color(.1, .06, .2, .7))
 	key_n.draw_rect(Rect2(-58, 44, 116 * c, 4), Color("8ad8ff").lerp(Color("ff8a3a"), c))
 
@@ -261,8 +268,8 @@ func _begin(a: int, b: int, u: float, off: Vector3, fix = null) -> void:
 		if had != null:
 			_done(had, 0)
 		over.erase(id)
-		push[id] = 0.0
-	var q := {"a": a, "b": b, "u0": u, "off": off, "x": 0.0, "go": 0.0, "v": 0.0, "t": 0.0, "fx": 0.0, "say": 0.0, "at": Vector3.INF, "dir": Vector3.FORWARD, "seen": Time.get_ticks_msec(), "lean": G.to(1), "fix": fix}
+		push[id] = 0
+	var q := {"a": a, "b": b, "u0": u, "off": off, "x": 0.0, "go": 0.0, "na": 0, "nb": 0, "t": 0.0, "fx": 0.0, "say": 0.0, "at": Vector3.INF, "dir": Vector3.FORWARD, "seen": Time.get_ticks_msec(), "fix": fix}
 	if fix != null and shots.has(a) and shots.has(b):
 		q["way"] = ((shots[b].o - shots[a].o) * Vector3(1, .4, 1)).normalized()
 	elif fix != null:
@@ -285,7 +292,7 @@ func _begin(a: int, b: int, u: float, off: Vector3, fix = null) -> void:
 	leg._shake(.6, q.at)
 	if G.net.me in [a, b]:
 		mash = 0.0
-		down = [true, true]
+		bot_n = 0.0
 		side = -1
 		leg._flash(Color.WHITE, .3)
 		G.ui.toast("Push back! Left, right, left, right, as fast as you can", Color("fff0b0"))
@@ -321,17 +328,19 @@ func _judge(b: Dictionary, dt: float) -> void:
 		_finish(b, b.a if here[0] else (b.b if here[1] else 0))
 		return
 	b.t += dt
-	var pa: float = shots[b.a].pw * (1.0 + push.get(b.a, 0.0))
-	var pb: float = shots[b.b].pw * (1.0 + push.get(b.b, 0.0))
-	b.lean = clampf(b.lean + G.to(1) * dt * 5.0, -1, 1) * exp(-.3 * dt)
-	var pull = (pa - pb) / (pa + pb) * 2.0 * (.7 + b.t * .22) + b.lean * .22
-	b.v = (b.v + pull * dt) * exp(-1.5 * dt)
-	b.x += b.v * dt
+	# who clicks faster pushes it away faster. Nothing else has a say, except when neither does anything: then it is the bigger spell
+	var na: int = push.get(b.a, 0)
+	var nb: int = push.get(b.b, 0)
+	b.x += ((na - b.na) - (nb - b.nb)) * STEP * (1.0 + b.t * .22)
+	b.na = na
+	b.nb = nb
+	if na == nb:
+		b.x += (shots[b.a].pw - shots[b.b].pw) / (shots[b.a].pw + shots[b.b].pw + .001) * .12 * dt
 	if absf(b.x) >= 1.0:
 		_finish(b, b.a if b.x > 0 else b.b)
 		return
-	if b.t > 12.0:
-		_finish(b, 0)
+	if b.t > LONG:
+		_finish(b, 0 if absf(b.x) < .004 else (b.a if b.x > 0 else b.b))
 		return
 	b.say -= dt
 	if b.say <= 0:
@@ -374,7 +383,7 @@ func _done(b: Dictionary, w: int) -> void:
 
 
 func _draw(b: Dictionary, dt: float) -> void:
-	b.go = lerpf(b.go, b.x, 1.0 - exp(-dt * 14)) if b.a != G.net.me else b.x
+	b.go = lerpf(b.go, clampf(b.x, -1, 1), 1.0 - exp(-dt * 12))
 	if b.a != G.net.me:
 		b.t += dt
 	_place(b)
@@ -422,7 +431,7 @@ func heard(by_: int, a: Array) -> void:
 		return
 	if a[0] == 2:
 		if a.size() == 2 and (a[1] is float or a[1] is int):
-			push[by_] = clampf(float(a[1]), 0.0, MOST)
+			push[by_] = maxi(push.get(by_, 0), int(a[1]))
 		return
 	if a.size() < 4 or not a[1] is int or not a[2] is int or a[1] != by_ or not G.rules.ff:
 		return

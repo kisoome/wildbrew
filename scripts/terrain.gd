@@ -1,27 +1,45 @@
 extends Node3D
-## 2 km of land, grown offline by tools/land.py. Spells dig, raise, burn, freeze and heal it.
-## Only the 64 m tiles that changed are sent to the graphics card.
-const N := 2048
-const H := 1024.0
+## 8 km of land and sea, grown offline by tools/land.py. Spells dig, raise, burn, freeze and heal it.
+## Every computer keeps all of it. The graphics card holds the 2 km around you, metre by metre, in a picture that wraps round:
+## walk east, and the column that falls off the western edge is painted over with what comes up in the east.
+## Everything further off it knows at one point every four metres.
+const N := 8192
+const H := 4096.0
 const TL := 64
+const TN := 128           # tiles across
+const WT := 32            # tiles across the part the card has
+const WN := 2048
+const TOP := 440.0
 var hs := PackedFloat32Array()
-var h0 := PackedFloat32Array()
+var was := {}             # tiles somebody has touched: how high they stood before that
+var was_p := {}           # and what was painted on them
+var made_ := false        # from here on changes count as changes
 var paint := PackedByteArray()  # scorch, frost, dirt, blight
-var paint0 := PackedByteArray()
 var bmap := PackedByteArray()
 var cm := PackedByteArray()
+var lv := PackedFloat32Array()  # how high the water stands in lakes and streams, every four metres
 var ways := []
 var info := {}
 var names := []
 var spots := {}
 var nz: Array[FastNoiseLite] = []
-var chunks := []
 var meshes := []
+var spans := []           # lowest and highest of every square, and of every four of those, and so on
+var nodes := {}
+var spare := []
+var seen_from := Vector3(1e9, 0, 0)
 var rd: RenderingDevice
 var htex: RID
 var ptex: RID
+var mtex: RID             # the land as it was made
+var ftex: RID
 var hst: RID
 var pst: RID
+var fst: RID
+var wx := 48              # the first tile the card has
+var wz := 48
+var comes := []           # tiles on their way there
+var side := Vector2i.ZERO # and from which side
 var hd := {}
 var pd := {}
 var mod := {}            # tiles that differ from the untouched land
@@ -40,6 +58,13 @@ func _gz(n: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes("res://data/%s.gz" % n).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 
 
+## numbers that travelled as a picture
+func _floats(n: String) -> PackedFloat32Array:
+	var im := Image.new()
+	im.load_png_from_buffer(FileAccess.get_file_as_bytes("res://data/%s.tile" % n))
+	return im.get_data().to_float32_array()
+
+
 func setup() -> void:
 	for i in 5:
 		var n := FastNoiseLite.new()
@@ -52,33 +77,44 @@ func setup() -> void:
 	names = info.biomes
 	for b in info.centres:
 		BIO[b] = Vector2(info.centres[b][0], info.centres[b][1])
-	hs = _gz("height").to_float32_array()
-	h0 = hs.duplicate()
-	paint.resize(N * N * 4)
+	var parts := []
+	parts.resize(8)
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: parts[i] = _floats("land_%d" % i), 8, 4, true)
 	bmap = _gz("biome")
+	cm = _gz("cmap4")
+	lv = _floats("level")
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for i in 8:
+		hs.append_array(parts[i])
+		parts[i] = null
+	paint.resize(N * N * 4)
 	for b in names:
 		spots[b] = PackedInt32Array()
-	for z in range(3, 509, 3):
-		for x in range(3, 509, 3):
-			if hs[z * 4 * N + x * 4] > .9:
-				spots[names[bmap[z * 512 + x]]].append(z * 512 + x)
+	for z in range(3, 1021, 3):
+		for x in range(3, 1021, 3):
+			if hs[z * 8 * N + x * 8] > .9:
+				spots[names[bmap[z * 1024 + x]]].append(z * 1024 + x)
+	_spans()
 	rd = RenderingServer.get_rendering_device()
+	var far := _floats("far")
 	if rd:
-		htex = _tex(N, RenderingDevice.DATA_FORMAT_R32_SFLOAT, hs.to_byte_array(), "hmap")
-		ptex = _tex(N, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, paint, "pmap")
-		hst = _tex(TL, RenderingDevice.DATA_FORMAT_R32_SFLOAT, PackedByteArray(), "")
-		pst = _tex(TL, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, PackedByteArray(), "")
+		var none := PackedByteArray()
+		htex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "hmap")
+		ptex = _tex(WN, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, none, "pmap")
+		mtex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
+		ftex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, far.to_byte_array(), "hfar")
+		hst = _tex(TL, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
+		pst = _tex(TL, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, none, "")
+		fst = _tex(TL / 4, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
 	for q in ["cmap", "kmap"]:
-		var by := _gz(q)
-		if q == "cmap": cm = by
-		RenderingServer.global_shader_parameter_set(q, ImageTexture.create_from_image(Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, by)))
+		RenderingServer.global_shader_parameter_set(q, load("res://data/%s.png" % q))
 	var ri := Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, _gz("rock"))
 	ri.generate_mipmaps()
 	RenderingServer.global_shader_parameter_set("rock_tex", ImageTexture.create_from_image(ri))
 	for q in info.paths:
 		for i in q.size() - 1:
 			ways.append([Vector2(q[i][0], q[i][1]), Vector2(q[i + 1][0], q[i + 1][1])])
-	_chunks()
+	_meshes()
 	caves = load("res://scripts/caves.gd").new()
 	add_child(caves)
 	caves.setup(self)
@@ -118,37 +154,187 @@ func _exit_tree() -> void:
 	if rd:
 		for t in keep:
 			t.texture_rd_rid = RID()
-		for r in [htex, ptex, hst, pst]:
+		for r in [htex, ptex, mtex, ftex, hst, pst, fst]:
 			rd.free_rid(r)
 
 
+## the land is as it should be. Whatever happens from now on can be undone
+func begin(p: Vector3) -> void:
+	made_ = true
+	wx = clampi((int(p.x + H) >> 6) - WT / 2, 0, TN - WT)
+	wz = clampi((int(p.z + H) >> 6) - WT / 2, 0, TN - WT)
+	mod.clear()
+	water.relevel()
+	refill()
+
+
+# ------------------------------------------------------------ what the card has
+func has_tile(k: int) -> bool:
+	return k % TN >= wx and k % TN < wx + WT and k / TN >= wz and k / TN < wz + WT
+
+
+## is this place on the card, metre by metre?
+func near_enough(p: Vector3, r := 0.0) -> bool:
+	return p.x + H - r > (wx + 1) * TL and p.x + H + r < (wx + WT - 1) * TL and p.z + H - r > (wz + 1) * TL and p.z + H + r < (wz + WT - 1) * TL
+
+
+## the window comes along: a column or a row of tiles at a time, or all of it if you are suddenly somewhere else
+func roam(p: Vector3) -> void:
+	if rd == null or not made_:
+		return
+	var cx := clampi((int(p.x + H) >> 6) - WT / 2, 0, TN - WT)
+	var cz := clampi((int(p.z + H) >> 6) - WT / 2, 0, TN - WT)
+	if maxi(absi(cx - wx), absi(cz - wz)) > 9:
+		wx = cx
+		wz = cz
+		refill()
+		return
+	if comes.is_empty():
+		if absi(cx - wx) > 1:
+			side = Vector2i(signi(cx - wx), 0)
+		elif absi(cz - wz) > 1:
+			side = Vector2i(0, signi(cz - wz))
+		else:
+			return
+		wx += side.x
+		wz += side.y
+		for i in WT:
+			if side.x != 0:
+				comes.append((wz + i) * TN + (wx + WT - 1 if side.x > 0 else wx))
+			else:
+				comes.append((wz + WT - 1 if side.y > 0 else wz) * TN + wx + i)
+		_edge()      # nobody looks at that strip until it is all there
+	var some := []
+	for i in mini(6, comes.size()):
+		var k: int = comes.pop_back()
+		some.append(k)
+		var b := _tile(hs, k)
+		_send(k, b.to_byte_array(), hst, htex)
+		_send(k, (was[k] if was.has(k) else b).to_byte_array(), hst, mtex)
+		_send(k, _tile4(k), pst, ptex)
+		water.ground(k, b)
+		hd.erase(k)
+		pd.erase(k)
+	water.arrive(some)
+	lava.arrive(some)
+	if comes.is_empty():
+		side = Vector2i.ZERO
+		_edge()
+		caves.moved()
+
+
+func _edge() -> void:
+	var a := Vector2(wx, wz) * TL
+	var b := a + Vector2.ONE * WN
+	if side.x > 0: b.x -= TL
+	if side.x < 0: a.x += TL
+	if side.y > 0: b.y -= TL
+	if side.y < 0: a.y += TL
+	RenderingServer.global_shader_parameter_set("win", Vector4(a.x - H + 1.5, a.y - H + 1.5, b.x - H - 2.5, b.y - H - 2.5))
+
+
+## all of it at once
+func refill() -> void:
+	comes.clear()
+	side = Vector2i.ZERO
+	hd.clear(); pd.clear()
+	if rd == null:
+		return
+	var a := PackedFloat32Array()
+	var b := PackedByteArray()
+	var x0 := wx * TL
+	var s := x0 & (WN - 1)
+	for r in WN:
+		var o := (wz * TL + ((r - wz * TL) & (WN - 1))) * N + x0
+		if s > 0:
+			a.append_array(hs.slice(o + WN - s, o + WN))
+			b.append_array(paint.slice((o + WN - s) * 4, (o + WN) * 4))
+		a.append_array(hs.slice(o, o + WN - s))
+		b.append_array(paint.slice(o * 4, (o + WN - s) * 4))
+	var by := a.to_byte_array()
+	rd.texture_update(htex, 0, by)
+	rd.texture_update(mtex, 0, by)
+	rd.texture_update(ptex, 0, b)
+	for k in was:
+		if has_tile(k):
+			_send(k, was[k].to_byte_array(), hst, mtex)
+	water.refill(by)
+	lava.refill(by)
+	_edge()
+	caves.moved()
+
+
+func _tile(from: PackedFloat32Array, k: int) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	for z in TL:
+		var o := ((k / TN) * TL + z) * N + (k % TN) * TL
+		b.append_array(from.slice(o, o + TL))
+	return b
+
+
+func _tile4(k: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	for z in TL:
+		var o := (((k / TN) * TL + z) * N + (k % TN) * TL) * 4
+		b.append_array(paint.slice(o, o + TL * 4))
+	return b
+
+
+## before anything is changed: this is how it was
+func hold(rc: Rect2i) -> void:
+	if not made_:
+		return
+	for z in range(maxi(rc.position.y - 1, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
+		for x in range(maxi(rc.position.x - 1, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
+			hold_tile(z * TN + x)
+
+
+func hold_tile(k: int) -> void:
+	if made_ and not was.has(k):
+		was[k] = _tile(hs, k)
+		was_p[k] = _tile4(k)
+
+
+## how high it was in the beginning, for a place in hs
+func first(i: int) -> float:
+	var x := i & (N - 1)
+	var z := i >> 13
+	var a = was.get((z >> 6) * TN + (x >> 6))
+	return hs[i] if a == null else a[(z & 63) << 6 | (x & 63)]
+
+
 func biome_at(x: float, z: float) -> String:
-	return names[bmap[clampi(int((z + H) / 4.0), 0, 511) * 512 + clampi(int((x + H) / 4.0), 0, 511)]]
+	return names[bmap[clampi(int((z + H) / 8.0), 0, 1023) * 1024 + clampi(int((x + H) / 8.0), 0, 1023)]]
 
 
 # ------------------------------------------------------------ rendering
-func _chunks() -> void:
+func _spans() -> void:
+	var b := _gz("span")
+	var a := []
+	for i in TN * TN:
+		a.append(Vector2(b.decode_s16(i * 4) / 64.0, b.decode_s16(i * 4 + 2) / 64.0))
+	spans = [a]
+	var n := TN
+	while n > 1:
+		n /= 2
+		var q := []
+		for z in n:
+			for x in n:
+				var o := z * 2 * n * 2 + x * 2
+				var v := Vector2(1e9, -1e9)
+				for c in [a[o], a[o + 1], a[o + n * 2], a[o + n * 2 + 1]]:
+					v = Vector2(minf(v.x, c.x), maxf(v.y, c.y))
+				q.append(v)
+		spans.append(q)
+		a = q
+
+
+func _meshes() -> void:
 	mat = G.shader_mat("terrain")
-	for step in [1, 2, 4, 8, 16]:
-		meshes.append(_plane(64, step))
-	for z in 32:
-		for x in 32:
-			var lo := 1e9
-			var hi := -1e9
-			for zz in range(0, 65, 8):
-				var o := mini(z * 64 + zz, N - 1) * N
-				for xx in range(0, 65, 8):
-					var y := hs[o + mini(x * 64 + xx, N - 1)]
-					lo = minf(lo, y)
-					hi = maxf(hi, y)
-			var m := MeshInstance3D.new()
-			m.mesh = meshes[4]
-			m.material_override = mat
-			m.position = Vector3(x * 64 - H, 0, z * 64 - H)
-			m.custom_aabb = AABB(Vector3(0, lo - 34, 0), Vector3(64, hi - lo + 84, 64))
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(m)
-			chunks.append(m)
+	meshes.append(_plane(64, 1))
+	for l in 7:
+		meshes.append(_plane(64 << l, 2 << l))
+
 
 func _plane(size: int, step: int) -> ArrayMesh:
 	var c := size / step
@@ -172,16 +358,70 @@ func _plane(size: int, step: int) -> ArrayMesh:
 	return m
 
 
+## Squares that are twice as large, and half as fine, every time the distance doubles
+const SPLIT := [46.0, 120.0, 260.0, 560.0, 1250.0, 2700.0, 1e9, 1e9]      # nearer than this and a square is cut in four. (The smallest only gets finer)
+var eye := Vector3.ZERO
+var want := {}
 func lod(cam: Vector3) -> void:
-	for i in chunks.size():
-		var c: MeshInstance3D = chunks[i]
-		var d: float = maxf(absf(c.position.x + 32 - cam.x), absf(c.position.z + 32 - cam.z)) - 32.0
-		if caves.near.has(i):   # the seam between flat ground and hollow rock only fits at full detail
-			d = minf(d, 1.0)
-		var l := 0 if d < 46.0 else (1 if d < 120.0 else (2 if d < 260.0 else (3 if d < 560.0 else 4)))
-		if c.mesh != meshes[l]:
-			c.mesh = meshes[l]
-			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if cam.distance_squared_to(seen_from) < 25.0:
+		return
+	seen_from = cam
+	eye = cam
+	want.clear()
+	_cut(7, 0, 0)
+	for k in nodes.keys():
+		if not want.has(k):
+			nodes[k].visible = false
+			spare.append(nodes[k])
+			nodes.erase(k)
+	for k in want:
+		var m: MeshInstance3D = nodes.get(k)
+		var l: int = k >> 20
+		if m == null:
+			if spare.is_empty():
+				m = MeshInstance3D.new()
+				m.material_override = mat
+				add_child(m)
+			else:
+				m = spare.pop_back()
+				m.visible = true
+			nodes[k] = m
+			var s := 64 << l
+			var v: Vector2 = want[k]
+			m.position = Vector3((k & 1023) * s - H, 0, (k >> 10 & 1023) * s - H)
+			m.custom_aabb = AABB(Vector3(0, v.x - 34, 0), Vector3(s, v.y - v.x + 84, s))
+			m.mesh = null
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var q: Mesh = meshes[l + 1]
+		if l == 0 and fine.has(k):
+			q = meshes[0]
+		if m.mesh != q:
+			m.mesh = q
+
+
+var fine := {}
+func _cut(l: int, x: int, z: int) -> void:
+	var s := 64 << l
+	var v: Vector2 = spans[l][z * (TN >> l) + x]
+	var x0 := x * s - H
+	var z0 := z * s - H
+	var d := maxf(maxf(maxf(x0 - eye.x, eye.x - x0 - s), maxf(z0 - eye.z, eye.z - z0 - s)), maxf(eye.y - v.y - 20.0, 0.0) * .8)
+	if v.y < -4.0 and d > 40.0:      # nothing but the bottom of the sea, which nobody has ever seen
+		return
+	if caves.near.size() > 0 and d > 0 and caves.close_by(l, x, z):      # the seam between flat ground and hollow rock only fits at full detail
+		d = 1.0
+	if l == 0:
+		want[z << 10 | x] = v
+		if d < SPLIT[0]:
+			fine[z << 10 | x] = true
+		else:
+			fine.erase(z << 10 | x)
+		return
+	if d < SPLIT[l]:
+		for q in 4:
+			_cut(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1))
+		return
+	want[l << 20 | z << 10 | x] = v
 
 
 func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
@@ -191,7 +431,7 @@ func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
 			G.world.stirred(rc)
 	for z in range(maxi(rc.position.y, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
 		for x in range(maxi(rc.position.x, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
-			var k := z * 32 + x
+			var k := z * TN + x
 			mod[k] = true
 			if G.net.live:
 				stir[k] = true
@@ -200,21 +440,46 @@ func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
 
 
 func restore() -> void:
-	hs = h0.duplicate()
-	paint = paint0.duplicate()
-	hd.clear(); pd.clear(); cold.clear(); mod.clear()
+	for k in was:
+		_put_back(k)
+		_far_tile(k, was[k])
+	was.clear(); was_p.clear()
+	cold.clear(); mod.clear()
 	slabs.clear()
 	caves.clear()
 	water.reset()
 	lava.reset()
-	if rd:
-		rd.texture_update(htex, 0, hs.to_byte_array())
-		rd.texture_update(ptex, 0, paint)
+	refill()
+
+
+func _put_back(k: int) -> void:
+	var a: PackedFloat32Array = was[k]
+	var b: PackedByteArray = was_p[k]
+	var j := 0
+	for z in TL:
+		var i := ((k / TN) * TL + z) * N + (k % TN) * TL
+		for x in TL:
+			hs[i] = a[j]
+			paint.encode_u32(i * 4, b.decode_u32(j * 4))
+			i += 1
+			j += 1
 
 
 func _send(k: int, buf: PackedByteArray, st: RID, tex: RID) -> void:
 	rd.texture_update(st, 0, buf)
-	rd.texture_copy(st, tex, Vector3.ZERO, Vector3((k % 32) * TL, (k / 32) * TL, 0), Vector3(TL, TL, 1), 0, 0, 0, 0)
+	rd.texture_copy(st, tex, Vector3.ZERO, Vector3((k % TN % WT) * TL, (k / TN % WT) * TL, 0), Vector3(TL, TL, 1), 0, 0, 0, 0)
+
+
+## the same place as it is seen from far away
+func _far_tile(k: int, b: PackedFloat32Array) -> void:
+	if rd == null:
+		return
+	var a := PackedFloat32Array()
+	for z in range(0, TL, 4):
+		for x in range(0, TL, 4):
+			a.append(b[z * TL + x])
+	rd.texture_update(fst, 0, a.to_byte_array())
+	rd.texture_copy(fst, ftex, Vector3.ZERO, Vector3((k % TN) * TL / 4, (k / TN) * TL / 4, 0), Vector3(TL / 4, TL / 4, 1), 0, 0, 0, 0)
 
 
 func _process(_dt: float) -> void:
@@ -226,7 +491,7 @@ func _process(_dt: float) -> void:
 			cold[k] = G.now
 			var left := false
 			for z in TL:
-				var o := (((k / 32) * TL + z) * N + (k % 32) * TL) * 4 + 1
+				var o := (((k / TN) * TL + z) * N + (k % TN) * TL) * 4 + 1
 				for x in TL:
 					var f := paint[o]
 					if f > 0:
@@ -241,23 +506,19 @@ func _process(_dt: float) -> void:
 		return
 	var budget := 36
 	for k in hd.keys():
-		var b := PackedFloat32Array()
-		for z in TL:
-			var o: int = ((k / 32) * TL + z) * N + (k % 32) * TL
-			b.append_array(hs.slice(o, o + TL))
-		_send(k, b.to_byte_array(), hst, htex)
-		water.ground(k, b)
+		var b := _tile(hs, k)
+		if has_tile(k):
+			_send(k, b.to_byte_array(), hst, htex)
+			water.ground(k, b)
+		_far_tile(k, b)
 		hd.erase(k)
 		budget -= 1
 		if budget <= 0: return
 	for k in pd.keys():
-		var b := PackedByteArray()
-		for z in TL:
-			var o: int = (((k / 32) * TL + z) * N + (k % 32) * TL) * 4
-			b.append_array(paint.slice(o, o + TL * 4))
-		_send(k, b, pst, ptex)
+		if has_tile(k):
+			_send(k, _tile4(k), pst, ptex)
+			budget -= 1
 		pd.erase(k)
-		budget -= 1
 		if budget <= 0: return
 
 # ------------------------------------------------------------ queries
@@ -281,15 +542,29 @@ func scorch(x: float, z: float) -> float:
 
 ## how grassy the ground is, 0 to 1
 func grass(x: float, z: float) -> float:
-	return cm[(clampi(int((z + H) * .5), 0, 1023) * 1024 + clampi(int((x + H) * .5), 0, 1023)) * 4 + 3] / 255.0
+	return cm[(clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4 + 3] / 255.0
 
 
 func dist_path(p: Vector3) -> float:
 	var q := Vector2(p.x, p.z)
 	var d := 1e9
-	for w in ways:
-		d = minf(d, Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q))
+	if way_by.is_empty():      # by squares of 128 m. Further off than that, nobody asks
+		for w in ways:
+			for i in int(w[0].distance_to(w[1]) / 60.0) + 2:
+				var m: Vector2 = w[0].lerp(w[1], i / (int(w[0].distance_to(w[1]) / 60.0) + 1.0))
+				var c := Vector2i(floori(m.x / 128.0), floori(m.y / 128.0))
+				if not way_by.has(c):
+					way_by[c] = {}
+				way_by[c][w] = true
+	var o := Vector2i(floori(p.x / 128.0), floori(p.z / 128.0))
+	for z in [-1, 0, 1]:
+		for x in [-1, 0, 1]:
+			for w in way_by.get(o + Vector2i(x, z), {}):
+				d = minf(d, Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q))
 	return d
+
+
+var way_by := {}
 
 
 func blight(x: float, z: float) -> float:
@@ -370,7 +645,7 @@ func _here(p: Vector3) -> float:   # under a roof if that is where p is
 ## how far the ground here is from where it was in the beginning
 func dug_at(p: Vector3) -> float:
 	var i := clampi(int(p.z + H), 0, N - 1) * N + clampi(int(p.x + H), 0, N - 1)
-	return absf(hs[i] - h0[i])
+	return absf(hs[i] - first(i))
 
 
 func at(p: Vector3) -> Vector3:
@@ -408,7 +683,9 @@ func ray(from: Vector3, dir: Vector3, dist: float, wet := true) -> Vector3:
 func _rect(p: Vector3, r: float) -> Rect2i:
 	var x0 := clampi(int(floor(p.x + H - r)), 1, N - 2)
 	var z0 := clampi(int(floor(p.z + H - r)), 1, N - 2)
-	return Rect2i(x0, z0, clampi(int(ceil(p.x + H + r)), 1, N - 2) - x0, clampi(int(ceil(p.z + H + r)), 1, N - 2) - z0)
+	var rc := Rect2i(x0, z0, clampi(int(ceil(p.x + H + r)), 1, N - 2) - x0, clampi(int(ceil(p.z + H + r)), 1, N - 2) - z0)
+	hold(rc)
+	return rc
 
 
 func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
@@ -424,6 +701,14 @@ func crater(p: Vector3, r: float, depth: float, rim := .22) -> void:
 			if tall:   # the side of a cliff: a hollow, not a scratch
 				bore(p, p, r * .9, r * .9)
 	G.net.op(0, "crater_", [p, r, depth, rim])
+
+
+## a hole with corners: straight walls and a flat floor
+func stamp(p: Vector3, half: float, yaw: float, depth: float) -> void:
+	if roofed(p):
+		bore(p, p, half, half)
+		return
+	G.net.op(0, "stamp_", [p, half, yaw, depth])
 
 
 ## where something heavy came down. It leaves its mark, once: the same feet on the same spot do not dig a well
@@ -680,47 +965,83 @@ func crater_(p: Vector3, r: float, depth: float, rim := .22) -> void:
 	_touch(rc, true, true)
 
 
+func stamp_(p: Vector3, half: float, yaw: float, depth: float) -> void:
+	var w := pond(p.x, p.z)
+	if w > DRY_ and p.y < w + half:
+		water.pour(p, half * 1.3, -minf(half * .5, 8.0), Vector3.ZERO, minf(half, 10.0))
+	var c := cos(yaw)
+	var s := sin(yaw)
+	var low := p.y - depth
+	var rc := _rect(p, half * 1.75)
+	for z in range(rc.position.y, rc.end.y + 1):
+		for x in range(rc.position.x, rc.end.x + 1):
+			var wx := x - H - p.x
+			var wz := z - H - p.z
+			var d := maxf(absf(wx * c - wz * s), absf(wx * s + wz * c)) - half
+			if d > half * .35:
+				continue
+			var i := z * N + x
+			var y := hs[i]
+			if d <= .5:
+				if y < low - half * 2.0:
+					continue
+				y = minf(y, low + nz[4].get_noise_2d(x * 3.0, z * 3.0) * .25)
+				paint[i * 4 + 2] = 255
+			else:      # the edge is pushed up a little, and dirty
+				if y > p.y - depth * 1.2:
+					y += .35 * exp(-d * .9)
+				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(200 * smoothstep(half * .35, .5, d + nz[3].get_noise_2d(wx * 5, wz * 5) * 1.2)))
+			hs[i] = maxf(y, minf(-18.0, hs[i]))
+	_touch(rc, true, true)
+
+
 ## level ground for a match, as if it had always been like that. Everybody does this for themselves, at the same moment
-var old_h := {}          # what was there: rect, heights, paint
+var old_h := {}          # what was there: tile -> heights, first heights, paint, first paint
 func plaza(c: Vector3, r0: float, r1: float) -> void:
 	unplaza()
 	var rc := _rect(c, r1)
-	var y := h0[int(c.z + H) * N + int(c.x + H)]
-	var hh := []
-	var pp := []
-	for z in range(rc.position.y, rc.end.y + 1):
-		var o := z * N + rc.position.x
-		hh.append(h0.slice(o, z * N + rc.end.x + 1))
-		if paint0.size() > 0:
-			pp.append(paint0.slice(o * 4, (z * N + rc.end.x + 1) * 4))
-		for x in range(rc.position.x, rc.end.x + 1):
-			var d := Vector2(x - H - c.x, z - H - c.z).length()
-			if d >= r1:
-				continue
-			var i := z * N + x
-			h0[i] = lerpf(y, h0[i], smoothstep(r0, r1, d))
-			hs[i] = h0[i]
-	old_h = {"rc": rc, "h": hh, "p": pp}
+	var y := first(int(c.z + H) * N + int(c.x + H))
+	old_h = {"rc": rc, "t": {}}
+	for tz in range(rc.position.y / TL, rc.end.y / TL + 1):
+		for tx in range(rc.position.x / TL, rc.end.x / TL + 1):
+			var k := tz * TN + tx
+			hold_tile(k)
+			old_h.t[k] = [_tile(hs, k), was[k].duplicate(), _tile4(k), was_p[k].duplicate()]
+			var a: PackedFloat32Array = was[k]
+			for j in TL * TL:
+				var x := tx * TL + (j & 63)
+				var z := tz * TL + (j >> 6)
+				var d := Vector2(x - H - c.x, z - H - c.z).length()
+				if d < r1:
+					a[j] = lerpf(y, a[j], smoothstep(r0, r1, d))
+					hs[z * N + x] = a[j]
+			was[k] = a
 	_touch(rc, true, true)
+	_made_again(old_h.t)
 
 
 func unplaza() -> void:
 	if old_h.is_empty():
 		return
+	for k in old_h.t:
+		var q: Array = old_h.t[k]
+		was[k] = q[0]
+		was_p[k] = q[2]
+		_put_back(k)
+		was[k] = q[1]
+		was_p[k] = q[3]
 	var rc: Rect2i = old_h.rc
-	for z in range(rc.position.y, rc.end.y + 1):
-		var a: PackedFloat32Array = old_h.h[z - rc.position.y]
-		for x in a.size():
-			var i := z * N + rc.position.x + x
-			h0[i] = a[x]
-			hs[i] = a[x]
-		if old_h.p.size() > 0:
-			var b: PackedByteArray = old_h.p[z - rc.position.y]
-			for x in b.size():
-				paint0[(z * N + rc.position.x) * 4 + x] = b[x]
-				paint[(z * N + rc.position.x) * 4 + x] = b[x]
+	var t: Dictionary = old_h.t
 	old_h = {}
 	_touch(rc, true, true)
+	_made_again(t)
+
+
+func _made_again(t: Dictionary) -> void:
+	if rd:
+		for k in t:
+			if has_tile(k):
+				_send(k, was[k].to_byte_array(), hst, mtex)
 
 
 ## smooth hill (amount can be negative)
@@ -737,7 +1058,7 @@ func raise_(p: Vector3, r: float, amt: float, dirt := .7, pw := 2.0) -> void:
 				continue
 			var k := pow(1.0 - d * d, pw)
 			var i := z * N + x
-			hs[i] = clampf(hs[i] + amt * k * (1.0 + nz[3].get_noise_2d(x * 2, z * 2) * .35), minf(-18.0, hs[i]), 300.0)
+			hs[i] = clampf(hs[i] + amt * k * (1.0 + nz[3].get_noise_2d(x * 2, z * 2) * .35), minf(-18.0, hs[i]), TOP)
 			if dirt > 0:
 				paint[i * 4 + 2] = maxi(paint[i * 4 + 2], int(255 * dirt * smoothstep(0.0, .35, k)))
 	_touch(rc, true, true)
@@ -862,8 +1183,8 @@ func daub_(p: Vector3, r: float, ch: int, amt: float) -> void:
 	if ch == 1 and amt > 0:
 		for z in range(rc.position.y / TL, rc.end.y / TL + 1):
 			for x in range(rc.position.x / TL, rc.end.x / TL + 1):
-				if not cold.has(z * 32 + x):
-					cold[z * 32 + x] = G.now
+				if not cold.has(z * TN + x):
+					cold[z * TN + x] = G.now
 
 
 ## nature & time magic: pull the land back to how it was
@@ -882,9 +1203,11 @@ func heal_(p: Vector3, r: float, k: float) -> void:
 			var i := z * N + x
 			var q := k * minf(1.0, (1.0 - d) * 3.0)
 			if caves.top.is_empty() or not caves.top.has(caves.tile(x, z)):
-				hs[i] = lerpf(hs[i], h0[i], q)
+				hs[i] = lerpf(hs[i], first(i), q)
+			var o: PackedByteArray = was_p[(z >> 6) * TN + (x >> 6)]
+			var j := ((z & 63) << 6 | (x & 63)) * 4
 			for c in 4:
-				paint[i * 4 + c] = int(lerpf(paint[i * 4 + c], paint0[i * 4 + c] if paint0.size() > 0 else 0, q))
+				paint[i * 4 + c] = int(lerpf(paint[i * 4 + c], o[j + c], q))
 	caves.heal(rc, p, r, k)
 	water.calm(p, r, k)
 	lava.calm(p, r, k)
@@ -893,22 +1216,24 @@ func heal_(p: Vector3, r: float, k: float) -> void:
 
 ## one tile back towards how it was; q = 1 puts it back exactly, paint and all
 func mend(k: int, q: float) -> void:
-	for z in TL:
-		var i: int = ((k / 32) * TL + z) * N + (k % 32) * TL
-		if q >= 1.0:
+	hold_tile(k)
+	if q >= 1.0:
+		_put_back(k)
+	else:
+		var a: PackedFloat32Array = was[k]
+		var j := 0
+		for z in TL:
+			var i := ((k / TN) * TL + z) * N + (k % TN) * TL
 			for x in TL:
-				hs[i] = h0[i]
-				paint.encode_u32(i * 4, paint0.decode_u32(i * 4))
+				hs[i] = lerpf(hs[i], a[j], q)
 				i += 1
-		else:
-			for x in TL:
-				hs[i] = lerpf(hs[i], h0[i], q)
-				i += 1
+				j += 1
 	hd[k] = true
 	if q >= 1.0:
 		caves.forget(k)
-		water.calm(Vector3((k % 32) * 64 + 32 - H, 0, (k / 32) * 64 + 32 - H), 50.0, 1.0)
-		lava.calm(Vector3((k % 32) * 64 + 32 - H, 0, (k / 32) * 64 + 32 - H), 50.0, 1.0)
+		var c := Vector3((k % TN) * TL + 32 - H, 0, (k / TN) * TL + 32 - H)
+		water.calm(c, 50.0, 1.0)
+		lava.calm(c, 50.0, 1.0)
 		pd[k] = true
 		mod.erase(k)
 		cold.erase(k)
@@ -916,8 +1241,8 @@ func mend(k: int, q: float) -> void:
 
 ## how far a tile is from p
 func tile_dist(k: int, p: Vector3) -> float:
-	var x := (k % 32) * TL - H
-	var z := (k / 32) * TL - H
+	var x := (k % TN) * TL - H
+	var z := (k / TN) * TL - H
 	return Vector2(maxf(0, maxf(x - p.x, p.x - x - TL)), maxf(0, maxf(z - p.z, p.z - z - TL))).length()
 
 
@@ -925,7 +1250,7 @@ func random_spot(biome: String, rng: RandomNumberGenerator = null) -> Vector3:
 	var l: PackedInt32Array = spots[biome]
 	for i in 40:
 		var c := l[(rng.randi() if rng else randi()) % l.size()]
-		var p := Vector3((c % 512) * 4 - H + (rng.randf() if rng else randf()) * 8.0, 0, (c / 512) * 4 - H + (rng.randf() if rng else randf()) * 8.0)
+		var p := Vector3((c % 1024) * 8 - H + (rng.randf() if rng else randf()) * 8.0, 0, (c / 1024) * 8 - H + (rng.randf() if rng else randf()) * 8.0)
 		p.y = h(p.x, p.z)
 		if p.y > .8 and normal(p.x, p.z).y > .80:
 			return p
@@ -946,12 +1271,8 @@ func spot_near(p: Vector3, r0: float, r1: float) -> Vector3:
 # ------------------------------------------------------------ for a friend who joins later
 ## one tile as it is now, squeezed small
 func tile_out(k: int) -> PackedByteArray:
-	var a := PackedFloat32Array()
-	var b := PackedByteArray()
-	for z in TL:
-		var o: int = ((k / 32) * TL + z) * N + (k % 32) * TL
-		a.append_array(hs.slice(o, o + TL))
-		b.append_array(paint.slice(o * 4, (o + TL) * 4))
+	var a := _tile(hs, k)
+	var b := _tile4(k)
 	var d: Dictionary = caves.pack(k)
 	var c := var_to_bytes(d) if d.size() > 0 else PackedByteArray()
 	var all := a.to_byte_array() + b + c
@@ -965,13 +1286,14 @@ const MOST := 7000000    # more than any piece of land can weigh
 
 func tile_in(k: int, z_: PackedByteArray) -> void:
 	var size := z_.decode_u32(0) if z_.size() > 8 else 0
-	if k < 0 or k > 1023 or size < TL * TL * 8 or size > MOST:
+	if k < 0 or k >= TN * TN or size < TL * TL * 8 or size > MOST:
 		return
 	var raw := z_.slice(4).decompress(size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != size:
 		return
+	hold_tile(k)
 	for z in TL:
-		var i: int = ((k / 32) * TL + z) * N + (k % 32) * TL
+		var i: int = ((k / TN) * TL + z) * N + (k % TN) * TL
 		for x in TL:
 			var o := (z * TL + x) * 4
 			hs[i] = raw.decode_float(o)

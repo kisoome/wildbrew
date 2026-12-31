@@ -428,7 +428,7 @@ func _make_puffs() -> void:
 	puffs.multimesh = mm
 	puffs.material_override = G.shader_mat("poof")
 	puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	puffs.custom_aabb = AABB(Vector3(-1100, -300, -1100), Vector3(2200, 900, 2200))
+	puffs.add_to_group("wide")
 	add_child(puffs)
 	puff_b.resize(PUFFS * 16)
 	for i in PUFFS:

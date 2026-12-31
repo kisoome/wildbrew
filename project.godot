@@ -34,6 +34,9 @@ limits/global_shader_variables/buffer_size=65536
 
 [shader_globals]
 hmap={ "type": "sampler2D", "value": "" }
+hfar={ "type": "sampler2D", "value": "" }
+lvlmap={ "type": "sampler2D", "value": "" }
+win={ "type": "vec4", "value": Vector4(0, 0, 0, 0) }
 pmap={ "type": "sampler2D", "value": "" }
 cmap={ "type": "sampler2D", "value": "" }
 kmap={ "type": "sampler2D", "value": "" }

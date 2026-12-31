@@ -5,7 +5,7 @@ const TALE := [
 	["Nobody's favourite and everybody's equal. Your spells cost a tenth less and come back a little sooner.", "Second wind: shake off whatever is wrong with you, and get some health and mana back.", ""],
 	["At night the wolf comes out and stays out until dawn: faster, taller, tougher, with claws on the right mouse button. Fire and metal hurt it more, and its spells are a little weaker.", "By day: let the wolf out for a while. As a wolf: pounce.", "Howl. Foes nearby falter, you and your friends run."],
 	["Pale, polite and thirsty. Stronger at night. In full sun your wounds do not close by themselves.", "Drink: lunge at somebody close and take their blood for your own. While a bat: turn back.", "Bat: become one and fly for a few seconds.", "Blood lances. They cost you a little health and home in on whoever is bleeding."],
-	["No blood, no lungs, no poison. When you fall apart a wisp gets out: weak, unable to cast, but free. Bring it back to your bones and you stand up again. Once every two minutes.", "Rib toss: three bones that come back.", "Fall to pieces for a moment. Nothing can hit a heap."],
+	["No blood, no lungs, no poison. When you fall apart a wisp gets out: weak and unable to cast, but it flies, and nothing can touch it for the first few seconds. Bring it back to your bones and you stand up again. Once every two minutes.", "Rib toss: three bones that come back.", "Fall to pieces for a moment. Nothing can hit a heap."],
 	["Old blood. Mana comes back faster, and you can jump once more in mid-air.", "Leaf step: gone from here, and there.", "Star arrow: one long, exact shot."],
 	["Somewhere up the family tree there was a real one. Fire hardly bothers you, and your wings carry you if you hold Space while falling.", "Breathe fire.", "One great wingbeat: up you go, and everybody near you does not."],
 	["At home where others drown. You swim twice as fast, and water closes your wounds.", "A wave of your own.", "A coat of water that takes some hits and puts out fires."],
@@ -29,11 +29,14 @@ const POW := {
 	"bite": ["Bite", "ice", 0, .9, "point"], "tongue": ["Tongue", "poison", 0, 1.6, "point"], "spark": ["Pocket Fire", "fire", 0, 1.1, "point"], "gush": ["Mouthful", "water", 0, 2.2, "point"], "bash": ["The Cup", "metal", 0, 1.6, "point"], "cross": ["Both Swords", "metal", 0, 1.5, "point"], "blade": ["The Blade", "metal", 0, 2.2, "point"],
 	"snap": ["Fangs", "poison", 0, 1.1, "point"], "acid": ["Acid", "poison", 0, 2.4, "point"], "apart": ["Come Apart", "light", 0, 9.0, "point"], "foxfire": ["Fox Fire", "arcane", 0, 8, "raise"], "notme": ["Not Me", "arcane", 0, 18, "sign"]}
 const KEYS := [["wind2"], ["wolf", "howl"], ["drink", "bat", "lances"], ["ribs", "heap"], ["leaf", "arrow"], ["fire", "beat"], ["tide", "coat"], ["stone", "teeth"], ["splat", "puddle"], ["briar", "treewalk"], ["pounce", "shove"], ["club", "bellow"], ["flutter", "dust"], ["mercy", "feathers"], ["foxfire", "notme"]]
+const SAFE := 3.0        # and nothing can touch what got out for the first few of them
 const WISP := 30.0       # seconds to get back to your bones
 const KNIT := 6.0        # and how long they need before they will hold together
 var own                  # whose
 var cds := {}
 var wisp_cd := -99.0
+var veil: MeshInstance3D      # round a wisp that cannot be touched yet
+var veil_t := 0.0
 var lives := -99.0
 var bones := Vector3.INF
 var bones_n: Node3D
@@ -154,8 +157,13 @@ func hurt(n: float, el: String) -> float:
 	return n
 
 
+## just out of the body, and nothing gets hold of it yet
+func slips() -> bool:
+	return own.has_state("wisp") and own.states["wisp"] - G.now > WISP - SAFE
+
+
 func dodge(q: bool) -> bool:
-	if own.has_state("heap"):
+	if own.has_state("heap") or slips():
 		return true
 	if race() == 14 and not q and quiet > 10.0:
 		quiet = 0.0
@@ -196,12 +204,12 @@ func cheat() -> bool:
 		own.states["wisp"] = G.now + WISP
 		own.hp = 9.0
 		own.shield = 0.0
-		own.ghost_t = 1.6
+		own.ghost_t = SAFE
 		born = own.t
 		own.vel = Vector3(0, 7, 0)
 		own.air = true
 		G.fx.shake(.5)
-		G.ui.toast("Get back to your bones", Color("a8f0ff"))
+		G.ui.toast("Fly back to your bones (Space up, Ctrl down)", Color("a8f0ff"))
 		return true
 	return false
 
@@ -555,6 +563,8 @@ func _other(dt: float) -> void:
 					var l := OmniLight3D.new()
 					l.light_color = Color("8ae0ff"); l.omni_range = 6; l.light_energy = 1.6
 					h.add_child(l)
+					veil = G.fx.mi(G.fx.sphere(), G.shader_mat("ward", {"seen": 1.0}), Vector3(0, 1.0, 0), alt)
+					veil_t = SAFE
 				"bat":
 					var b: Node3D = G.model("bat")
 					alt.add_child(b)
@@ -574,7 +584,16 @@ func _other(dt: float) -> void:
 	if alt:
 		alt.rotation.y = lerp_angle(alt.rotation.y, own.mdl.rotation.y, .3)
 		match k:
-			"wisp": alt.position.y = sin(t * 3.0) * .12
+			"wisp":
+				alt.position.y = sin(t * 3.0) * .12
+				if is_instance_valid(veil):      # what keeps it safe, and it flickers before it goes
+					veil_t -= dt
+					veil.visible = veil_t > .9 or fmod(veil_t, .22) > .09
+					veil.scale = Vector3.ONE * (.46 + .03 * sin(t * 9.0))
+					if veil_t <= 0:
+						G.fx.burst(alt.global_position + Vector3(0, 1, 0), "ice", 10, 3, .14, .4)
+						veil.queue_free()
+						veil = null
 			"bat":
 				var q: Skeleton3D = bat_sk.find_children("*", "Skeleton3D", true, false)[0] if bat_sk.find_children("*", "Skeleton3D", true, false).size() > 0 else null
 				if q:

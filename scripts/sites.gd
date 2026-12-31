@@ -8,6 +8,7 @@ var rng := RandomNumberGenerator.new()
 
 
 var town               # who builds the houses
+var lands              # and everything out in the wide country
 
 
 func at(x: float, z: float) -> Vector3:
@@ -65,18 +66,12 @@ func build(w) -> void:
 	for n in T.info.pads:
 		W.spots[n] = pad(n)
 	town = load("res://scripts/town.gd").new(self)
-	_home()
-	_village()
-	_castle()
-	_wilds()
-	_camps()
-	_roads()
-	_far_places()
-	town.villages()
-	town.capital()
-	_magic()
-	_lava()
-	_falls()
+	lands = load("res://scripts/lands.gd").new(self)
+	for q in [_home, _village, _castle, _wilds, _camps, _roads, _far_places, town.villages, town.capital, _dens, lands.build, _magic, _lava, _falls]:
+		var t := Time.get_ticks_msec()
+		q.call()
+		if (G.test or G.shot) and Time.get_ticks_msec() - t > 60:
+			print("built   ", q.get_method(), " ", Time.get_ticks_msec() - t, " ms")
 
 
 func _home() -> void:
@@ -385,7 +380,13 @@ func toro(p: Vector3, s := 1.0) -> void:
 func _far_places() -> void:
 	# ---- a rest for travellers, with a bull's head on the roof
 	var c := pad("stable")
-	var to := face(c, at(130, 60))
+	var to := 0.0
+	var best := 1e9
+	for i in 24:      # the door looks at the road
+		var q := c + Vector3(sin(i * TAU / 24), 0, cos(i * TAU / 24)) * 18.0
+		if T.dist_path(q) < best:
+			best = T.dist_path(q)
+			to = i * TAU / 24
 	B.big_top(c - Vector3(0, .25, 0), to, 1.55)
 	P("rug", c + Vector3(0, 0, 0), 1.6, to)
 	light(c + Vector3(0, 4.5, 0), Color("ffb860"), 15)
@@ -444,13 +445,11 @@ func _far_places() -> void:
 	B.tower(c, 3.6, 40, false, true, Color(1.35, 1.32, 1.25), Color(1.2, .5, .5), Color(1.45, .42, .34))
 	W.beacon = _beacon(c + Vector3(0, 19.0, 0))
 	town.house(ring(c, 200, 10), face(ring(c, 200, 10), c), "plank", 4, 4, 1, {"wt": Color(1.2, 1.15, 1.1), "lt": Color(1.2, 1.15, 1.1), "rt": town.RED})
-	var dk := ring(c, 120, 12)
-	for k in 30:
-		if T.h(dk.x, dk.z) < 1.0:
-			break
-		dk += Vector3(cos(120 * D3), 0, sin(120 * D3))
-	B.dock(Vector3(dk.x, 1.0, dk.z), Vector3(cos(120 * D3), 0, sin(120 * D3)), 15)
-	W.add_prop("boat", Vector3(dk.x, .05, dk.z) + Vector3(cos(95 * D3), 0, sin(95 * D3)) * 9, 1.2, 1.0)
+	var low := _low(c, 120)
+	var dk: Vector3 = lands._shore(c + low * 12.0, low, 170)
+	if dk.y > -50:
+		B.dock(dk, low, 15)
+		W.add_prop("boat", Vector3(dk.x, .05, dk.z) + low * 9.0 + low.cross(Vector3.UP) * 3.4, 1.2, 1.0)
 	P("barrel", ring(c, 170, 7)); P("crate", ring(c, 176, 7.6), 1.0, .4); lamp(ring(c, 150, 7))
 	W.add_chest(ring(c, 30, 6), 2)
 	# ---- the observatory, and its machine of stars
@@ -496,7 +495,7 @@ func _far_places() -> void:
 	W.spots["arena"] = c
 	# ---- gates for the wind, and a balloon that likes it here
 	c = pad("windgate")
-	var g0 := at(-62, 34)
+	var g0 := pad("home")
 	for i in 4:
 		var p = T.at(c + (g0 - c).normalized() * (i * 7.0 - 3))
 		W.add_prop("wind_gate", p - Vector3(0, .1, 0), 1.35 - i * .12, face(p, g0))
@@ -550,6 +549,98 @@ func _far_places() -> void:
 		var p = T.at(c + Vector3(-6 + i * 4.0, 0, -9))
 		P("obelisk", p, .8, 0)
 		W.seals.append(p + Vector3(0, 4.6, 0))
+
+
+## where the ones from the colosseum live when there is no show on. The middle is always left free for them
+func _dens() -> void:
+	# ---- a nest for somebody very large
+	var c := pad("nest")
+	for i in 14:
+		var p := ring(c, i * 360.0 / 14, 7.2)
+		P("haybale", p, 1.7, face(p, c) + PI / 2 + rng.randf_range(-.2, .2))
+		if i % 2:
+			P("log", ring(c, i * 360.0 / 14 + 9, 9.0), 1.3, face(p, c) + PI / 2 + rng.randf_range(-.5, .5))
+	for i in 5:
+		var e := ring(c, [20, 95, 160, 235, 300][i], 5.0)
+		W.add_prop("boss_egg", e + Vector3(0, .75, 0), 1.35, rng.randf() * TAU)
+	for i in 7:
+		P("scarecrow", ring(c, i * 51.4 + 12, 17.0), 1.0, face(ring(c, i * 51.4 + 12, 17.0), c))
+	P("flagpole", ring(c, 270, 13), 1.2); W.add_chest(ring(c, 270, 11), 3)
+	for a in [50, 140, 230, 320]:
+		lamp(ring(c, a, 14))
+	W.spots["nest"] = c
+	# ---- a kitchen without a roof, and lately without a cook
+	c = pad("kitchen")
+	var soot := Color(.62, .56, .60)
+	for q in [[20, 70], [80, 125], [140, 205], [225, 262], [285, 340]]:
+		B.wall(ring(c, q[0], 17), ring(c, q[1], 17), 5 if q[0] != 225 else 3, soot)
+	B.arch(ring(c, 0, 17.5), face(ring(c, 0, 17.5), c), 4.6, 4.0, soot)
+	for i in 6:
+		var a := i * 60.0 + 25
+		P(["pots", "barrel", "crate", "trough", "barrel", "pots"][i], ring(c, a, 14.2), 1.2, rng.randf() * TAU)
+		P(["barrel", "bones", "c_pumpkin", "crate", "c_cabbage", "bones"][i], ring(c, a + 9, 13.6), 1.2, rng.randf() * TAU)
+	for a in [45, 135, 225, 315]:
+		fire_bowl(ring(c, a, 11.5), 1.4)
+	for i in 3:
+		P("pillar_b", ring(c, i * 120 + 60, 20.5), 1.0, rng.randf() * TAU)
+	W.add_chest(ring(c, 172, 14.5), 3)
+	W.spots["kitchen"] = c
+	# ---- every candle anybody ever left burning
+	c = pad("candles")
+	for r in 3:
+		var n: int = [9, 13, 17][r]
+		for i in n:
+			var p := ring(c, i * 360.0 / n + r * 11, 9.0 + r * 4.2 + rng.randf_range(-.8, .8))
+			P(["lantern", "brazier", "lantern"][(i + r) % 3], p, rng.randf_range(.75, 1.25), rng.randf() * TAU)
+			if i % [3, 5, 6][r] == 0:
+				light(p + Vector3(0, 2.0, 0), Color("ffca70"), 13, false, 1.3)
+	for i in 6:
+		P("menhir", ring(c, i * 60 + 30, 22), rng.randf_range(.7, 1.1), rng.randf() * TAU)
+	P("moon_gate", ring(c, 90, 23), 1.0, face(ring(c, 90, 23), c)); W.add_chest(ring(c, 270, 20), 3)
+	W.spots["candles"] = c
+	# ---- a stage, and all the seats are free
+	c = pad("theatre")
+	var red := Color(1.35, .42, .48)
+	B.arch(ring(c, 270, 13.0), PI, 12.0, 7.4, red, 2.2)
+	for e in [-1, 1]:
+		town.turret(c + Vector3(e * 11.5, 0, -12.5), 2.2, 7, {})
+		for i in 3:
+			P("banner", c + Vector3(e * (4.4 + i * 1.7), 0, -11.2), 1.7 - i * .15, 0)
+		for i in 4:
+			lamp(c + Vector3(e * 10.5, 0, -7 + i * 7.0))
+	P("rug", c + Vector3(0, 0, -9.0), 2.2, 0)
+	for r in 3:
+		for i in 7:
+			var x := (i - 3) * 2.7
+			if i != 3:
+				P("bench", c + Vector3(x, 0, 13.5 + r * 2.8 + absf(x) * -.16), 1.15, PI)
+	W.add_chest(T.at(c + Vector3(0, 0, -17)), 3)
+	W.spots["theatre"] = c
+	# ---- what the Marigold did not take along
+	c = pad("wreck")
+	for i in 6:
+		var p := ring(c, [15, 68, 130, 200, 262, 322][i], 14.5 + (i % 2) * 3.0)
+		if i % 2:
+			afloat(p, 1.15, rng.randf() * TAU)
+		else:
+			W.add_prop("dragon_rib", T.at(p) - Vector3(0, .7, 0), .95, face(p, c) + PI / 2)
+		P(["barrel", "crate"][i % 2], ring(c, i * 60 + 38, 12.0), 1.1, rng.randf() * TAU); P(["crate", "barrel", "log"][i % 3], ring(c, i * 60 + 46, 13.0), 1.0, rng.randf() * TAU)
+	P("flagpole", ring(c, 90, 16), 1.3); W.add_chest(ring(c, 96, 13), 3); W.add_chest(ring(c, 285, 15), 3)
+	for a in [0, 110, 230]:
+		lamp(ring(c, a, 11))
+	W.spots["wreck"] = c
+	# ---- it is always the same time here
+	c = pad("stopped")
+	for i in 12:
+		var a := i * 30.0
+		var p := ring(c, a, 19.0)
+		P("obelisk" if i % 3 == 0 else "menhir", p, 1.25 if i % 3 == 0 else .95, face(p, c))
+		if i % 3 == 0:
+			fire_bowl(ring(c, a, 15.5), 1.1)
+	B.wall(ring(c, -60, 6.5), ring(c, -60, 14.0), 2, Color(1.25, 1.02, .62))      # ten past ten, like in every shop window
+	B.wall(ring(c, -150, 6.5), ring(c, -150, 11.5), 2, Color(1.25, 1.02, .62))
+	P("orrery", ring(c, 90, 25), 1.0); W.add_chest(ring(c, 270, 14), 3)
+	W.spots["stopped"] = c
 
 
 ## a strip of falling water along these points

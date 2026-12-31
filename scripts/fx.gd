@@ -12,6 +12,7 @@ var mood_a := 0.0
 var mood_goal := 0.0
 var mood_until := 0.0
 var flash_a := 0.0
+var blind := 0.0          # seconds until you can see again
 var flash_c := Color.WHITE
 var ripple := 0.0
 var grey := 0.0
@@ -746,6 +747,10 @@ func _process(dt: float) -> void:
 				l.n.visible = false
 	trauma = maxf(0, trauma - dt * 1.35)
 	flash_a = maxf(0, flash_a - dt * 2.4)
+	blind = maxf(0, blind - dt)
+	if blind > 0:
+		flash_c = Color(1, 1, .96)
+		flash_a = maxf(flash_a, smoothstep(0.0, 1.5, blind))
 	hurt = maxf(0, hurt - dt * 1.6)
 	if Time.get_ticks_msec() / 1000.0 > mood_until:
 		mood_goal = 0.0

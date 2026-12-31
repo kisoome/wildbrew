@@ -66,7 +66,9 @@ func _one() -> void:
 				for q in _o("do").split("+"):
 					await _do(q)
 			var d: Vector3 = P.facing()
-			P.aim = P.mid() + d * 40
+			var to_ := _o("to", "40,0").split(",")      # how far ahead and how high they look
+			P.aim = P.mid() + d * float(to_[0]) + Vector3(0, float(to_[1]), 0)
+			var aim_: Vector3 = P.aim
 			var A = G.magic.legs
 			if id != "":
 				G.bar[0] = D.leg_spell(id)
@@ -82,6 +84,8 @@ func _one() -> void:
 					else:
 						A._release()
 				_each(t)
+				if _o("to") != "":
+					P.aim = aim_
 				if side != "me":
 					var s := Vector3(-d.z, 0, d.x)
 					var far := float(_o("dist", "3.5"))

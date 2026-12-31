@@ -1,6 +1,6 @@
 extends "res://scripts/ui.gd"
 ## The lively half of the interface: compass, loot cards, timers, conversations, map and wardrobe.
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 var time := 0.0
 var compass: Control
 var chips: Control
@@ -134,6 +134,24 @@ func _mark_on(p: Vector3, col: Color, txt := "", big := false) -> void:
 		compass.draw_string(f_body, Vector2(x - 60, 33), txt, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(col.lerp(Color.WHITE, .5), al))
 
 
+func _town_on(p: Vector3, txt: String, far: float) -> void:
+	var a := wrapf(atan2(-(p.x - G.player.global_position.x), -(p.z - G.player.global_position.z)) - G.player.yaw, -PI, PI)
+	var x := -a / 1.35 * 285.0
+	if absf(x) > 280.0:
+		return
+	var al := smoothstep(1600.0, 1200.0, far) * smoothstep(280.0, 230.0, absf(x))
+	for z in [[1.4, Color(.08, .03, .14, .9 * al)], [1.0, Color(1, .92, .72, al)]]:
+		var l := PackedVector2Array()
+		for v in [[0, -7], [7, -1], [5, -1], [5, 6], [-5, 6], [-5, -1], [-7, -1]]:
+			l.append(Vector2(x + v[0] * z[0], v[1] * z[0]))
+		compass.draw_colored_polygon(l, z[1])
+	if absf(x) < 46.0:
+		var s := "%s  %d m" % [txt, int(far)]
+		var b := al * smoothstep(46.0, 30.0, absf(x))
+		compass.draw_string_outline(f_body, Vector2(x - 100, 30), s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 6, Color(.08, .03, .14, b))
+		compass.draw_string(f_body, Vector2(x - 100, 30), s, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color(1, .96, .84, b))
+
+
 func _draw_compass() -> void:
 	compass.draw_style_box(box(Color(.08, .04, .16, .50), Color(0, 0, 0, 0), 0, 11, 0), Rect2(-300, -11, 600, 22))
 	for i in 24:
@@ -149,6 +167,11 @@ func _draw_compass() -> void:
 		else:
 			compass.draw_line(Vector2(x, -4), Vector2(x, 4), Color(1, 1, 1, .4 * f), 2)
 	var P: Vector3 = G.player.global_position
+	for n in TOWNS:      # a town over the hill
+		var c: Vector3 = G.world.spots[n]
+		var far := Vector2(c.x - P.x, c.z - P.z).length()
+		if n != "harbour" and far > 90.0 and far < 1600.0:
+			_town_on(c, G.life.PLACES[n].get_slice(",", 0), far)
 	for h in G.world.hearts:
 		if h.visible and h.global_position.distance_to(P) < 420:
 			_mark_on(h.global_position, Color("ff6ad0"))
@@ -222,11 +245,14 @@ func _process(dt: float) -> void:
 	super(dt)
 	if panel and open != "":
 		panel.queue_redraw()
+		if open == "map" and is_instance_valid(map_o):
+			map_o.queue_redraw()
 	if mdl_view and is_instance_valid(mdl_view):
 		hold_spin = maxf(0, hold_spin - dt)
 		if not dragging and hold_spin <= 0:
 			spin += dt * .35
 		mdl_view.rotation.y = spin
+	_keep_line()
 	if G.player == null or not hud.visible:
 		return
 	hud.modulate.a = move_toward(hud.modulate.a, 1.0 if open in ["", "sandbox"] else 0.0, dt * 6)
@@ -534,8 +560,85 @@ func _talk() -> void:
 
 
 # ------------------------------------------------------------ map and journal
+const MAP := 700.0
+const TOWNS := ["capital", "harbour", "village", "amberfield", "mossbeck", "frosthollow", "oasis", "saltmarrow", "windwhistle"]
+const CAVES := ["mine", "icecave", "lavatube", "crypt", "serpents", "tomb"]
+var map_z := 1.0             # how close, and which spot is in the middle
+var map_c := Vector2.ZERO
+var map_t: TextureRect
+var map_o: Control
+var map_down := Vector2(-1, -1)
+var map_moved := false
+
+
 func _on_map(p: Vector3) -> Vector2:
-	return Vector2((p.x + 1024) / 2048.0, (p.z + 1024) / 2048.0) * 700.0
+	return (Vector2(p.x, p.z) - map_c) * map_z * MAP / 8192.0 + Vector2(MAP, MAP) * .5
+
+
+func _map_fit() -> void:
+	var r := 4096.0 * (1.0 - 1.0 / map_z)
+	map_c = map_c.clamp(Vector2(-r, -r), Vector2(r, r))
+	map_t.size = Vector2(MAP, MAP) * map_z
+	map_t.position = _on_map(Vector3(-4096, 0, -4096))
+
+
+## what is under the mouse and can be named
+func _map_at(m: Vector2) -> String:
+	var best := 17.0
+	var hit := ""
+	for n in G.life.PLACES:
+		if G.world.spots.has(n) and _marked(n):
+			var d := _on_map(G.world.spots[n]).distance_to(m)
+			if d < best:
+				best = d
+				hit = n
+	return hit
+
+
+func _been(n: String) -> bool:
+	return G.places.has(n) or G.sandbox
+
+
+## been there, seen it from a lookout, or everybody knows it
+func _marked(n: String) -> bool:
+	if _been(n) or n in TOWNS:
+		return true
+	for i in range(1, 10):
+		if G.places.has("topsky%d" % i) and G.world.spots[n].distance_to(G.world.spots["sky%d" % i]) < 1500.0:
+			return true
+	return false
+
+
+func _map_in(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		if ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var was: Vector2 = (ev.position - Vector2(MAP, MAP) * .5) * 8192.0 / MAP / map_z + map_c
+			map_z = clampf(map_z * (1.25 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else .8), 1.0, 9.0)
+			map_c = was - (ev.position - Vector2(MAP, MAP) * .5) * 8192.0 / MAP / map_z
+			_map_fit()
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				map_down = ev.position
+				map_moved = false
+			else:
+				var n := _map_at(ev.position)
+				if not map_moved and n != "":
+					if _been(n):
+						G.main.travel(n)
+					else:
+						G.ui.toast("You have to walk there once first", Color("ffb0a0"), "deny")
+				map_down = Vector2(-1, -1)
+	elif ev is InputEventMouseMotion:
+		if map_down.x >= 0 and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			if map_moved or ev.position.distance_to(map_down) > 5.0:
+				map_moved = true
+				map_c -= ev.relative * 8192.0 / MAP / map_z
+				_map_fit()
+			return
+		var n := _map_at(ev.position)
+		if n != map_pick and n != "":
+			Sfx.ui("hover", -16)
+		map_pick = n
 
 
 func _map() -> void:
@@ -544,36 +647,23 @@ func _map() -> void:
 	h.add_theme_constant_override("separation", 20)
 	v.add_child(h)
 	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(700, 700)
+	holder.custom_minimum_size = Vector2(MAP, MAP)
 	holder.clip_contents = true
 	h.add_child(holder)
-	var t := TextureRect.new()
-	t.texture = load("res://icons/map.png")
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.size = Vector2(700, 700)
-	holder.add_child(t)
+	map_pick = ""
+	map_t = TextureRect.new()
+	map_t.texture = load("res://data/map.png")
+	map_t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	map_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(map_t)
+	_map_fit()
 	var ov := Control.new()
-	ov.size = Vector2(700, 700)
-	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.size = Vector2(MAP, MAP)
 	ov.draw.connect(_draw_map.bind(ov))
+	ov.gui_input.connect(_map_in)
 	holder.add_child(ov)
-	for n in G.life.PLACES:
-		if not G.world.spots.has(n) or not (G.places.has(n) or G.sandbox):
-			continue
-		var q := _on_map(G.world.spots[n])
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		b.position = q - Vector2(16, 16)
-		b.size = Vector2(32, 32)
-		b.mouse_entered.connect(func():
-			if map_pick != n:
-				Sfx.ui("hover", -16)
-			map_pick = n)
-		b.pressed.connect(func(): G.main.travel(n))
-		holder.add_child(b)
+	map_o = ov
 	var rv := VBoxContainer.new()
 	rv.custom_minimum_size = Vector2(420, 0)
 	rv.add_theme_constant_override("separation", 9)
@@ -584,7 +674,7 @@ func _map() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(l)
 		return
-	rv.add_child(lab("Click a place you have found to travel there", 15, Color("b8a8d8")))
+	rv.add_child(lab("Click a place you have found to travel there\nWheel: closer and further     Drag: look around", 15, Color("b8a8d8")))
 	rv.add_child(lab("Journal", 24, Color("8af0ff"), true))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(420, 590)
@@ -616,24 +706,71 @@ func _map() -> void:
 		qv.add_child(lab("%s     %d/%d     %d gold" % [G.life.FOLK[q.who][0] if q.has("who") else "Mogwort's bounty", q.got, q.need, q.gold], 14, Color("b8a8d8")))
 		b.add_child(qv)
 		jl.add_child(b)
-	jl.add_child(lab("Quests finished: %d     Places found: %d of %d" % [G.done.size(), G.places.size(), G.life.PLACES.size()], 14, Color("b8a8d8")))
+	jl.add_child(lab("Quests finished: %d     Places found: %d of %d" % [G.done.size(), G.places.keys().filter(func(n): return G.life.PLACES.has(n)).size(), G.life.PLACES.size()], 14, Color("b8a8d8")))
+
+
+## towns are houses, lookouts are towers, the ways down are doors, and everything else is a dot
+func _sign(o: Control, q: Vector2, n: String, k: float, c: Color, seen: bool) -> void:
+	var dark := Color(.08, .03, .14)
+	var shape := func(l: Array, col: Color, s: float) -> void:
+		var a := PackedVector2Array()
+		for v in l:
+			a.append(q + Vector2(v[0], v[1]) * k * s)
+		o.draw_colored_polygon(a, col)
+	if n in TOWNS or n == "home":
+		var l := [[0, -9], [9, -1], [6.5, -1], [6.5, 7], [-6.5, 7], [-6.5, -1], [-9, -1]]
+		shape.call(l, dark, 1.36 if n != "capital" else 1.95)
+		shape.call(l, c, 1.0 if n != "capital" else 1.5)
+	elif seen and n.begins_with("sky"):
+		var l := [[-6, -9], [6, -9], [3.2, -4], [3.2, 7], [-3.2, 7], [-3.2, -4]]
+		shape.call(l, dark, 1.4)
+		shape.call(l, c, 1.0)
+	elif seen and n in CAVES:
+		o.draw_circle(q, 9 * k, dark)
+		o.draw_circle(q, 6.8 * k, c)
+		o.draw_circle(q + Vector2(0, .5) * k, 3.4 * k, dark)
+		o.draw_rect(Rect2(q + Vector2(-3.4, .5) * k, Vector2(6.8, 4.6) * k), dark)
+	else:
+		o.draw_circle(q, 7.0 * k, dark)
+		o.draw_circle(q, 5.0 * k, c)
+		if not seen:
+			o.draw_string(f_body, q + Vector2(-10, 4), "?", HORIZONTAL_ALIGNMENT_CENTER, 20, 11, Color(.1, .05, .16))
+
+
+func _name_first(z: Array) -> int:
+	return (0 if z[1] == "capital" else 1 if z[1] in TOWNS else 2 if z[1] == "home" else 3) * 2 + int(not z[2])
 
 
 func _draw_map(o: Control) -> void:
-	o.queue_redraw()
 	var out := func(p: Vector2, s: String, sz: int, c: Color):
 		o.draw_string_outline(f_title, p + Vector2(-120, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 240, sz, 8, Color(.08, .03, .14))
 		o.draw_string(f_title, p + Vector2(-120, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 240, sz, c)
+	var names := []
+	var k := clampf(.72 + map_z * .16, .85, 1.35)
 	for n in G.life.PLACES:
 		if not G.world.spots.has(n):
 			continue
 		var q := _on_map(G.world.spots[n])
-		var known_: bool = G.places.has(n) or G.sandbox
-		var big := 1.3 if map_pick == n else 1.0
-		o.draw_circle(q, 9 * big, Color(.08, .03, .14))
-		o.draw_circle(q, 6.5 * big, Color("ffe07a") if known_ else Color(.5, .46, .6))
-		if not known_:
-			o.draw_string(f_body, q + Vector2(-10, 5), "?", HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color(.1, .05, .16))
+		if not Rect2(-20, -20, MAP + 40, MAP + 40).has_point(q):
+			continue
+		var been := _been(n)
+		var seen := _marked(n)
+		_sign(o, q, n, k * (1.3 if map_pick == n else 1.0), Color("ffe07a") if been else (Color("d8d0e8") if seen else Color(.5, .46, .6)), seen)
+		if seen and n != map_pick and (n in TOWNS and n != "harbour" or map_z > 2.6):
+			names.append([q, n, been])
+	# towns first, then where you have been. A name that would lie on another waits until you look closer
+	names.sort_custom(func(a, b): return _name_first(a) < _name_first(b))
+	var taken := []
+	for z in names:
+		var s: String = G.life.PLACES[z[1]].get_slice(",", 0)
+		var sz := 17 if z[1] in TOWNS else 14
+		var w := f_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		var at_: Vector2 = z[0] + Vector2(0, 24 * k)
+		var room := Rect2(at_ + Vector2(-w * .5 - 3, -sz), Vector2(w + 6, sz + 4))
+		if taken.any(func(r): return r.intersects(room)):
+			continue
+		taken.append(room)
+		out.call(at_, s, sz, Color("fff4dc") if z[2] else Color("cfc4e4"))
 	for h in G.world.hearts:
 		if h.visible:
 			var q := _on_map(h.global_position)
@@ -710,13 +847,20 @@ func _title() -> void:
 	b.add_theme_font_override("font", f_title)
 	v.add_child(b)
 	v.move_child(b, v.get_child_count() - 2)
-	var cb := btn("Colosseum (duels)", func(): _open_door("arena"), 24)
+	var cb := btn("Colosseum (duels)", func(): set("mode_", "duel"); _open_door("arena"), 24)
 	cb.custom_minimum_size = Vector2(330, 58)
 	cb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	cb.add_theme_font_override("font", f_title)
 	cb.add_theme_color_override("font_color", Color("ffd23a"))
 	v.add_child(cb)
 	v.move_child(cb, v.get_child_count() - 3)
+	var wb := btn("Boss waves", _waves_door, 24)
+	wb.custom_minimum_size = Vector2(330, 58)
+	wb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	wb.add_theme_font_override("font", f_title)
+	wb.add_theme_color_override("font_color", Color("ff9a7a"))
+	v.add_child(wb)
+	v.move_child(wb, v.get_child_count() - 3)
 	var fb := btn("Play with friends", func(): join_msg = ""; show_panel("friend"), 24)
 	fb.custom_minimum_size = Vector2(330, 58)
 	fb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -752,13 +896,22 @@ func _pause() -> void:
 			v.add_child(x)
 			v.move_child(x, 2)
 	else:
-		var d := btn("Colosseum" if G.duel.lobby else "Duel", func(): show_panel("duel"), 20)
+		var d := btn("Colosseum" if G.duel.lobby else "Duel and boss waves", func(): show_panel("duel"), 20)
 		d.add_theme_color_override("font_color", Color("ffe07a"))
 		v.add_child(d)
 		v.move_child(d, 2)
 
 
 # ------------------------------------------------------------ playing together
+## the colosseum, set up for the other game. Works alone too, so it does not matter if nobody can get in
+func _waves_door() -> void:
+	set("mode_", "waves")
+	G.main.begin("arena")
+	if G.net.host() == "":
+		my_ip = G.net.addresses().map(func(q): return q[0])
+	show_panel("duel")
+
+
 func _open_door(mode: String) -> void:
 	var e: String = G.net.host() if mode == "" else ""
 	if mode != "":
@@ -934,6 +1087,18 @@ func chat_key(e: InputEvent) -> bool:
 	for l in chat_log.get_children():   # what was said before, while you think
 		l.modulate.a = 1.0
 	return true
+
+
+## nothing that opens, closes or falls over takes the line away while you are writing in it
+func _keep_line() -> void:
+	if not typing or not is_instance_valid(chat_in):
+		return
+	if chat_v.get_index() != root.get_child_count() - 1:
+		chat_v.move_to_front()
+	if not chat_in.has_focus() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):      # (a click on a button is allowed to finish)
+		var c := chat_in.caret_column
+		chat_in.grab_focus()
+		chat_in.caret_column = c
 
 
 func chat_close() -> void:

@@ -63,6 +63,12 @@ const K := {
 	"murk": {"n": "Mother Murk, Queen of the Drowned Hall", "hp": 3900, "sp": 4.5, "dmg": 24, "rad": 2.7, "h": 2.4, "m": 50.0, "xp": 800, "g": 180, "drop": {"voidpearl": 1.0, "ghostlily": 1.0, "toadspittle": 1.0}, "weak": ["storm", "light"], "res": ["water", "poison", "shadow"], "s": 1.15, "rng": 40.0, "el": "poison", "snd": "croak", "big": 1, "x": 1},
 	"vesper": {"n": "Sir Vesper, Who Kept Kneeling", "mdl": "squire", "hp": 2800, "sp": 5.6, "dmg": 24, "rad": 1.1, "h": 2.4, "m": 20.0, "xp": 700, "g": 200, "drop": {"ironroot": 1.0, "goldleaf": 1.0, "starshard": 1.0}, "weak": ["storm", "arcane"], "res": ["shadow", "metal"], "s": 2.7, "rng": 26.0, "el": "light", "snd": "metal", "big": 1, "x": 1},
 	"nocturne": {"n": "Orrin Nocturne, First Headmaster", "hp": 6800, "sp": 5.0, "dmg": 24, "rad": 1.2, "h": 2.4, "m": 30.0, "xp": 2500, "g": 600, "drop": {"starshard": 1.0, "voidpearl": 1.0, "phoenixplume": 1.0, "clocksnail": 1.0}, "weak": ["light"], "res": ["shadow", "arcane", "time"], "s": 1.6, "fly": 1.3, "rng": 60.0, "el": "shadow", "snd": "shadow", "big": 1, "x": 1},
+	"rooster": {"n": "Cocorico, the Dawn Nobody Asked For", "hp": 3400, "sp": 7.0, "dmg": 22, "rad": 1.7, "h": 2.9, "m": 40.0, "xp": 700, "g": 180, "drop": {"oddegg": 1.0, "sunpetal": 1.0, "phoenixplume": 1.0}, "weak": ["shadow", "ice"], "res": ["fire", "light"], "s": 1.0, "rng": 34.0, "el": "light", "snd": "crow_big", "big": 1, "x": 2},
+	"kettle": {"n": "Old Bellybroth, Who Boiled His Cook", "hp": 4200, "sp": 4.2, "dmg": 25, "rad": 2.4, "h": 2.6, "m": 70.0, "xp": 800, "g": 200, "drop": {"ironroot": 1.0, "toadspittle": 1.0, "embercap": 1.0}, "weak": ["water", "ice"], "res": ["fire", "poison", "metal"], "s": 1.0, "rng": 38.0, "el": "fire", "snd": "toll", "big": 1, "x": 2},
+	"mothqueen": {"n": "Lady Tallow, Moth of the Last Candle", "mdl": "moth_queen", "hp": 3000, "sp": 6.5, "dmg": 22, "rad": 1.3, "h": 2.6, "m": 18.0, "xp": 800, "g": 200, "drop": {"moonflower": 1.0, "wraithsilk": 1.0, "impwing": 1.0}, "weak": ["wind", "storm"], "res": ["light", "arcane"], "s": 1.1, "fly": 1.0, "rng": 44.0, "el": "light", "snd": "flutter", "big": 1, "x": 2},
+	"puppet": {"n": "Pantalette, Nobody's Puppet", "hp": 3300, "sp": 6.0, "dmg": 23, "rad": 1.0, "h": 2.7, "m": 18.0, "xp": 800, "g": 200, "drop": {"jestercap": 1.0, "heartwood": 1.0, "wanderingeye": 1.0}, "weak": ["fire", "metal"], "res": ["arcane", "shadow"], "s": 1.1, "fly": .35, "rng": 40.0, "el": "arcane", "snd": "rattle", "big": 1, "x": 2},
+	"captain": {"n": "Admiral Barnabas, Captain of His Own Wreck", "hp": 4600, "sp": 4.6, "dmg": 25, "rad": 2.7, "h": 2.4, "m": 80.0, "xp": 900, "g": 260, "drop": {"tidecoral": 1.0, "goldleaf": 1.0, "ironroot": 1.0}, "weak": ["storm", "nature"], "res": ["water", "ice", "earth"], "s": 1.0, "rng": 44.0, "el": "water", "snd": "cannon", "big": 1, "x": 2},
+	"clock": {"n": "Grandmother Tock, the Hour That Stayed", "hp": 3900, "sp": 4.0, "dmg": 24, "rad": 1.4, "h": 3.4, "m": 50.0, "xp": 900, "g": 220, "drop": {"clocksnail": 1.0, "oldamber": 1.0, "goldleaf": 1.0}, "weak": ["earth", "void"], "res": ["time", "metal"], "s": 1.0, "rng": 42.0, "el": "time", "snd": "toll", "big": 1, "x": 2},
 }
 var kind := ""
 var d := {}
@@ -149,10 +155,12 @@ var ry0 := 0.0
 var v_was := Vector3.ZERO
 var air_was := false
 var hit_k := 0.0
+var might := 1.0         # later waves hit harder
+var haste := 1.0         # and some of them cannot wait
 
 
 static func make(k: String):
-	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "double" if k == "clone" else "beast" if K.has(k) and K[k].has("x") else "creature")).new()
+	return load("res://scripts/%s.gd" % ("trader" if k == "trader" else "double" if k == "clone" else ["beast", "fiends"][int(K[k].x) - 1] if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -448,6 +456,8 @@ func take(n: float, el: String, el2: String, push: Vector3, who: int) -> void:
 	by = who
 	hp -= n
 	flash = 1.0
+	if boss and G.duel.on and G.duel.wv and not G.net.client:
+		G.duel.tally(who, minf(n, hp + n))
 	if kind in G.NPC and who != -1 and n > 3:      # one of you did that
 		if scared < t:
 			say(["Ow! What did I do?", "Careful with that!", "Help!", "Not the hat!", "Have you gone mad?"].pick_random(), 2.5)
@@ -510,7 +520,12 @@ func die(n: float, el: String) -> void:
 	G.creatures.erase(self)
 	if team == 0:
 		G.main.calmed(global_position)
-	if not near:
+	if G.duel.on and G.duel.wv:      # no pockets to empty in the ring
+		if boss:
+			G.ui.shout("%s falls!" % str(d.n).split(", ")[0], Color("ffb03a"))
+			G.fx.flash(Color(1, .8, .5), .6)
+			G.fx.boom(mid(), 12, d.get("el", "fire"), "light")
+	elif not near:
 		pass
 	elif team in [0, 2] and by == -1:   # the villagers did it: loot, but no glory
 		for i in d.drop:
@@ -720,8 +735,8 @@ func _process(dt: float) -> void:
 		air = true
 	elif fly > 0 and air and vel.y < 3 and np.y > gnd + 1:
 		air = false
-	np.x = clampf(np.x, -1015, 1015)
-	np.z = clampf(np.z, -1015, 1015)
+	np.x = clampf(np.x, -G.EDGE, G.EDGE)
+	np.z = clampf(np.z, -G.EDGE, G.EDGE)
 	global_position = np
 	if not boss and fly == 0 and G.world.in_lava(np):
 		vel.y = 12.0
@@ -1087,7 +1102,7 @@ func move(_n: String, _p: Vector3, _sd: int) -> void:
 
 
 func power() -> float:
-	var dm: float = d.dmg * (1.0 + (G.level - 1) * .05 + (G.day - 1) * .06) * (1.6 if elite else 1.0)
+	var dm: float = d.dmg * (1.0 + (G.level - 1) * .05 + (G.day - 1) * .06) * (1.6 if elite else 1.0) * might
 	if team in [1, 3]:
 		dm = maxf(d.dmg, 6) * 2.2 * (G.net.pw(own_) if kind != "wizard" else 1.0 + G.level * .05)
 	return dm

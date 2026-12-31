@@ -1,6 +1,6 @@
 extends RefCounted
 ## Contact sheets of people: "--shot looks=hair" and so on.
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 var C
 
 

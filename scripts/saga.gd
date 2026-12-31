@@ -9,8 +9,16 @@ const LAIR := {
 	"wyrm": ["colossus", Vector3(-46, 0, -14), "fire", "The Sitting Giant, out in the Singing Dunes"],
 	"murk": ["sunkenhall", Vector3(-4, 0, 30), "poison", "The Drowned Hall, under the Hollowbog"],
 	"vesper": ["arena", Vector3.ZERO, "light", "The Ring of Oaths"],
+	"rooster": ["nest", Vector3.ZERO, "light", "The Weathercock's Nest, west of Thistledown"],
+	"kettle": ["kitchen", Vector3.ZERO, "fire", "The Boiled-Over Kitchen, at the edge of the Hollowbog"],
+	"mothqueen": ["candles", Vector3.ZERO, "light", "The Candle Wood, deep in Rootwood"],
+	"puppet": ["theatre", Vector3.ZERO, "arcane", "The Empty Stage, up in the red woods"],
+	"captain": ["wreck", Vector3.ZERO, "water", "The Marigold's Berth, on the marsh shore"],
+	"clock": ["stopped", Vector3.ZERO, "time", "The Stopped Hour, in the red canyon"],
 }
-const RELICS := {"thornmother": "phoenixplume paradisebloom", "hoar": "starshard phoenixplume", "wyrm": "dragonscale voidpearl", "murk": "voidpearl starshard", "vesper": "starshard goldleaf goldleaf"}
+const RELICS := {"thornmother": "phoenixplume paradisebloom", "hoar": "starshard phoenixplume", "wyrm": "dragonscale voidpearl", "murk": "voidpearl starshard", "vesper": "starshard goldleaf goldleaf", "rooster": "phoenixplume starshard", "kettle": "dragonscale starshard", "mothqueen": "paradisebloom phoenixplume", "puppet": "voidpearl paradisebloom", "captain": "voidpearl goldleaf goldleaf", "clock": "starshard voidpearl"}
+# what people say about it afterwards
+const AFTER := {"rooster": ["Cocorico has been silenced", "The whole valley sleeps in"], "kettle": ["Old Bellybroth has gone off the boil", "Nobody asks what was in the soup"], "mothqueen": ["The last candle is out", "Lady Tallow can rest"], "puppet": ["Pantalette has cut her strings", "Wild applause from nobody at all"], "captain": ["The Admiral has gone down with his ship", "Again"], "clock": ["Grandmother Tock has moved on", "By about a second"]}
 var lit := {}            # who has fallen in this world
 var up := {}             # who is awake or asleep near a player: kind -> creature
 var again := {}          # kind -> the day it may come back
@@ -21,11 +29,11 @@ var gate_goal := 0.0
 var master = null        # Orrin Nocturne, while he is out
 var slow_t := 0.0
 # ---- people on the road
-const ROUTES := {
-	"joss": [[143, 44, 1], [130, 60, 0], [210, 90, 0], [330, 40, 0], [460, 40, 0], [520, 80, 0], [530, 87.5, 1], [520, 80, 0], [460, 40, 0], [330, 40, 0], [212, 92, 0], [330, 220, 0], [452, 302, 1], [330, 220, 0], [210, 90, 0], [130, 60, 0]],
-	"quill": [[-478, -190, 1], [-330, -60, 0], [-262, 42, 0], [-262, 80, 0], [-330, 240, 0], [-344, 400, 1], [-330, 240, 0], [-262, 80, 0], [-122, 20, 1], [-250, 60, 0], [-330, -60, 0]],
+const ROUTES := {      # where they stop. They keep to the roads in between
+	"joss": ["village", "stable", "capital"],
+	"quill": ["mill", "battlefield", "abbey"],
 }
-const PORTS := [[-104, 274], [262, 664], [806, 398], [128, -318], [-272, -622], [-512, 78]]
+const PORTS := [["windgate", -14, 14], ["lighthouse", 12, 24], ["campfire7", 6, 18], ["saltmarrow", -26, 26], ["campfire5", 8, 12], ["igloos", -12, 18], ["windwhistle", 26, 26], ["campfire6", -12, 18]]
 const HAUNTS := [["circle", Vector3(5, 0, 6)], ["aqueduct", Vector3(8, 0, 4)], ["campfire5", Vector3(-5, 0, 5)], ["shellcove", Vector3(6, 0, 4)], ["abbey", Vector3(-3, 0, 23)]]
 # id: [name, what is painted on the cart, look, magic, chatter]
 const SELLER := {
@@ -119,10 +127,10 @@ func tick(dt: float) -> void:
 ## something with a name died. Runs on both computers.
 func fell(c) -> void:
 	var k: String = c.kind
-	if k == "nocturne":
+	if k == "nocturne" and not G.duel.on:
 		_over(c.mid())
 		return
-	if not LAIR.has(k) or G.sandbox:
+	if not LAIR.has(k) or G.sandbox or G.duel.on:   # (the one in the ring was only a guest)
 		return
 	var first: bool = not G.seals.has(k)
 	lit[k] = true
@@ -146,6 +154,8 @@ func fell(c) -> void:
 			G.ui.banner("The last seal is broken", "The Last Door stands north of the Fallen Keep. It is awake", Color("ffe07a"))
 	elif k == "vesper" and first:
 		G.ui.banner("Sir Vesper has been relieved", "Two hundred years late, but politely", Color("ffe6a0"))
+	elif AFTER.has(k) and first:
+		G.ui.banner(AFTER[k][0], AFTER[k][1], D.EL[LAIR[k][2]].mid.lightened(.3))
 
 
 # ------------------------------------------------------------ the door
@@ -347,7 +357,7 @@ func _company() -> void:
 				var c := _thing("camel", 1.25)
 				e["pull"] = _bones(c)
 				e.bits = [c, _thing("wagon", 1.0)]
-				_track(e, ROUTES.joss, 2.0)
+				_track(e, _route(ROUTES.joss), 3.0)
 			"quill":
 				var c := _thing("tortoise", 1.05)
 				e["pull"] = _bones(c)
@@ -359,11 +369,11 @@ func _company() -> void:
 					tn.position = Vector3(z[1].x, z[1].y * top, z[1].z)
 					tn.scale = Vector3.ONE * z[2]
 					tn.rotation.y = z[3]
-				_track(e, ROUTES.quill, 3.0)
+				_track(e, _route(ROUTES.quill), 4.0)
 			"pomme":
 				e.bits = [_thing("balloon", 1.35)]
 				e["legs"] = []
-				var pt := PORTS.map(func(z): return _room(z))
+				var pt := PORTS.map(func(z): return _room([G.world.spots[z[0]].x + z[1], G.world.spots[z[0]].z + z[2]]))
 				for i in pt.size():
 					var a: Vector3 = G.terrain.at(Vector3(pt[i][0], 0, pt[i][1]))
 					var q: Array = pt[(i + 1) % pt.size()]
@@ -376,6 +386,93 @@ func _company() -> void:
 			"hush":
 				for z in [["rug", 1.4], ["pots", 1.0], ["lantern", .8]]:
 					e.bits.append(_thing(z[0], z[1]))
+
+
+## the way along the roads from one place to the next, and round again: [x, z, does it stop here]
+func _route(l: Array) -> Array:
+	var at_ := {}
+	var to := {}
+	for q in G.terrain.info.paths:
+		for i in q.size():
+			var k := Vector2i(roundi(q[i][0]), roundi(q[i][1]))
+			at_[k] = Vector2(q[i][0], q[i][1])
+			if not to.has(k):
+				to[k] = []
+			if i > 0:
+				var j := Vector2i(roundi(q[i - 1][0]), roundi(q[i - 1][1]))
+				to[k].append(j)
+				to[j].append(k)
+	for q in G.terrain.info.paths:      # a road that ends beside another one runs into it
+		for e in [q[0], q[-1]]:
+			var k := Vector2i(roundi(e[0]), roundi(e[1]))
+			var mine := {}
+			for v in q:
+				mine[Vector2i(roundi(v[0]), roundi(v[1]))] = true
+			var best = null
+			for j in at_:
+				if not mine.has(j) and at_[j].distance_to(at_[k]) < (at_[best].distance_to(at_[k]) if best != null else 110.0):
+					best = j
+			if best != null:
+				to[k].append(best)
+				to[best].append(k)
+	for n in l:            # and through a town you get from any gate to any other
+		var c: Array = G.terrain.info.pads[n]
+		var gates := at_.keys().filter(func(k): return at_[k].distance_to(Vector2(c[0], c[1])) < c[2] + 14.0)
+		for a in gates:
+			for b in gates:
+				if a != b:
+					to[a].append(b)
+	var ends := []
+	for n in l:
+		var p: Array = G.terrain.info.pads[n]
+		var best: Vector2i = at_.keys()[0]
+		for k in at_:
+			if at_[k].distance_squared_to(Vector2(p[0], p[1])) < at_[best].distance_squared_to(Vector2(p[0], p[1])):
+				best = k
+		ends.append(best)
+	var out := []
+	for i in l.size():
+		var a: Vector2i = ends[i]
+		var b: Vector2i = ends[(i + 1) % l.size()]
+		var cost := {b: 0.0}
+		var next := {}
+		var open := [b]
+		while open.size() > 0:       # backwards from the goal, so that the way reads forwards
+			var k: Vector2i = open[0]
+			for q in open:
+				if cost[q] < cost[k]:
+					k = q
+			open.erase(k)
+			if k == a:
+				break
+			for q in to[k]:
+				var c: float = cost[k] + at_[k].distance_to(at_[q])
+				if c < cost.get(q, 1e9):
+					cost[q] = c
+					next[q] = k
+					if not q in open:
+						open.append(q)
+		if not cost.has(a):
+			continue
+		var pad: Array = G.terrain.info.pads[l[(i + 1) % l.size()]]
+		var mid := Vector2(pad[0], pad[1])
+		var stop: float = pad[2] + 5.0
+		var k := a
+		var was := at_[k] as Vector2
+		var stood := false
+		while next.has(k):
+			k = next[k]
+			var v: Vector2 = at_[k]
+			if not stood and v.distance_to(mid) < stop and was.distance_to(mid) >= stop:
+				var u := (was.distance_to(mid) - stop) / maxf(.1, was.distance_to(mid) - v.distance_to(mid))
+				var s := was.lerp(v, u)
+				out.append([s.x, s.y, 1])
+				stood = true
+			out.append([v.x, v.y, 0])
+			was = v
+		if not stood:
+			out[-1][2] = 1
+	return out
 
 
 ## a timetable: [when it starts, when it ends, from, to], waiting included
@@ -492,7 +589,9 @@ func _walkers(dt: float) -> void:
 		var on: bool = Vector2(P.x, P.z).distance_to(head[0]) < 330
 		for n in [e.fig, e.lamp] + e.bits:
 			n.visible = on
-		if not on:
+		if not on:        # out of sight they are still on their way, just without the walking
+			if Vector2(e.fig.global_position.x, e.fig.global_position.z).distance_to(head[0]) > 8.0:
+				e.fig.global_position = G.terrain.at(Vector3(head[0].x, 0, head[0].y))
 			continue
 		var moving: bool = not head[1] and not near
 		e.go = lerpf(e.go, 1.0 if moving else 0.0, minf(1, dt * 4))
@@ -550,7 +649,7 @@ func _flyer(dt: float) -> void:
 	p.y = lerpf(lerpf(L[0].y, L[1].y, u), L[2], up_)
 	var b: Node3D = e.bits[0]
 	var t: float = G.now
-	b.visible = Vector2(p.x - P.x, p.z - P.z).length() < 900
+	b.visible = Vector2(p.x - P.x, p.z - P.z).length() < 1800
 	e.down = up_ < .01
 	b.global_position = p + Vector3(sin(t * .4) * 1.2, sin(t * .7) * .8 + .3, cos(t * .33) * 1.2) * (.1 + up_)
 	b.rotation = Vector3(sin(t * .5) * .03 * (.3 + up_), t * .02, cos(t * .43) * .03 * (.3 + up_))
@@ -712,7 +811,7 @@ func _sky_life(dt: float) -> void:
 		var turn := 1.0 if i % 2 == 0 else -1.0
 		var a: float = f[1] + G.now * f[3] / f[2] * turn
 		var o := Vector3(snappedf(c.x, 400.0) + sin(i * 2.4) * 230.0 + cos(a) * f[2], 0, snappedf(c.z, 400.0) + cos(i * 2.4) * 230.0 + sin(a) * f[2] * .7)
-		var h: float = maxf(G.terrain.h(clampf(o.x, -1000, 1000), clampf(o.z, -1000, 1000)), 0) + 34.0 + i * 5.0
+		var h: float = maxf(G.terrain.h(clampf(o.x, -4090, 4090), clampf(o.z, -4090, 4090)), 0) + 34.0 + i * 5.0
 		f[4] = h if absf(f[4] - h) > 90 else lerpf(f[4], h, minf(1, dt * .6))
 		o.y = f[4]
 		var dir := Vector3(-sin(a) * f[2], 0, cos(a) * f[2] * .7) * turn

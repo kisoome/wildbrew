@@ -845,6 +845,7 @@ func _through(K: Dictionary, k := 1.0) -> int:
 	var t0 := Time.get_ticks_usec()
 	var narrow := cos(minf(wide, 1.5))
 	var o0 := pp()
+	G.world.need(o0, 268.0)
 	for gz in range(-33, 34):
 		for gx in range(-33, 34):
 			var mx := gx * 8.0

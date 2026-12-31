@@ -1,6 +1,6 @@
 extends Skeleton3D
 ## A long thin tail made of many short pieces. It hangs from the three joints everybody's tail has, and when there is nothing to do it winds itself round the waist
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 const N := 26
 const M := 10
 const LINE := [Vector3(0, .43, -.085), Vector3(0, .345, -.190), Vector3(0, .330, -.285), Vector3(.03, .370, -.380), Vector3(.05, .480, -.400), Vector3(.04, .570, -.360), Vector3(-.02, .640, -.390)]

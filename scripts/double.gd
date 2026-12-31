@@ -254,8 +254,8 @@ func tick(now: float) -> void:
 			air = true
 		else:
 			np.y = g
-	np.x = clampf(np.x, -1015, 1015)
-	np.z = clampf(np.z, -1015, 1015)
+	np.x = clampf(np.x, -G.EDGE, G.EDGE)
+	np.z = clampf(np.z, -G.EDGE, G.EDGE)
 	vel = Vector3(hv.x, vy, hv.z)
 	put_v = vel
 	var y := rotation.y
@@ -550,7 +550,7 @@ func _engine() -> void:
 		return
 	if body.eng.is_empty():
 		mag = load("res://scripts/magic.gd").new()
-		legs = load("res://scripts/drums.gd").new()
+		legs = load("res://scripts/gear.gd").new()
 		for z in [mag, legs]:
 			z.ghost = body.id != G.net.me
 			z.actor = body

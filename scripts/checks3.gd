@@ -2091,7 +2091,7 @@ func folk() -> void:
 	await ask("step", [spot + Vector3(0, 0, -8)])
 	await ask("fresh")
 	await ask("blow")
-	await G.wait(.6)
+	await G.wait(3.6)
 	await ask("blow")
 	await G.wait(1.4)
 	w = await ask("kin")
@@ -2797,7 +2797,7 @@ func summons() -> void:
 func c_farm(a) -> Array:
 	var l := []
 	for q in G.creatures:
-		if q.kind in ["horse", "cow", "pig", "goat", "bear", "icebear", "monkey", "elephant", "camel", "sheep"] and q.global_position.distance_to(a[0]) < 30:
+		if q.kind in ["horse", "cow", "pig", "goat", "bear", "icebear", "monkey", "elephant", "camel", "packcamel", "sheep"] and q.global_position.distance_to(a[0]) < 30:
 			l.append([q.nid, q.kind, snappedf(q.sc, .001), q.mk[1], q.global_position])
 	l.sort_custom(func(x, y): return x[0] < y[0])
 	return l
@@ -2874,6 +2874,7 @@ func city() -> void:
 		var same = x.size() == y.size() and x.size() >= q.k.size()
 		for i in mini(x.size(), y.size()):
 			same = same and x[i][0] == y[i][0] and x[i][1] == y[i][1] and absf(x[i][2] - y[i][2]) < .01 and x[i][3].is_equal_approx(y[i][3])
+		if not same: print("PULLED pen ", q.k, " ", q.p, " wait ", q.get("wait", 0.0) - G.now, " on ", q.get("on", []).size(), " gap ", G.net.gap(q.p), " wet ", G.terrain.h(q.p.x, q.p.z))
 		ok(same, "the animals in the pen at %s are the same for both: %s | %s" % [q.p, x.map(func(z): return z[1]), y.map(func(z): return z[1])])
 	var p: Dictionary = G.world.pens[0]
 	put(p.p + Vector3(0, 0, 40))
@@ -3018,3 +3019,647 @@ func fest() -> void:
 		ask("play", [q[0], 1, q[1]])
 		await G.wait(q[2] + .2)
 		ok(there > 0 and lost_ > 0, "%s: %.0f from me, %.0f from them" % [q[0], there, lost_])
+
+
+# ------------------------------------------------------------ the boss waves, together
+func c_wave(_a) -> Dictionary:
+	var U = G.duel
+	var P = G.player
+	return {"on": U.on, "wv": U.wv, "phase": U.phase, "n": U.n, "who": U.who, "twist": U.twist, "picks": U.picks, "hand": U.hand, "open": G.ui.open, "book": G.book.size(), "dead": P.dead, "hp": P.hp / G.max_hp(), "sums": U.sums, "at": P.global_position, "hurt": G.rules.hurt, "gold": G.gold,
+		"foes": G.creatures.filter(func(q): return q.kind != "player" and q.boss and not q.dead).map(func(q): return [q.kind, roundi(q.maxhp), roundi(q.hp), q.global_position])}
+
+
+func c_take(a) -> void:
+	var U = G.duel
+	while U.picks[0] > 0 and U.hand[0].size() > 0: U.take_spell(U.hand[0][0])
+	while U.picks[1] > 0 and U.hand[1].size() > 0: U.take_boon("mend" if a.size() > 0 and "mend" in U.hand[1] else U.hand[1][0])
+
+
+func c_fall(_a) -> void:
+	G.duel.bless.erase("again")
+	G.player.ghost_t = 0.0
+	G.player.shield = 0.0
+	for i in 40:
+		if G.player.dead: return
+		G.player.damage(9999.0, "fire")
+		await G.wait(.1)
+
+
+func c_fell_it(_a) -> void:
+	for q in G.creatures.duplicate():
+		if q.kind != "player" and q.boss and not q.dead:
+			q.damage(q.maxhp * 1.01, "arcane")
+
+
+func bosses() -> void:
+	var U = G.duel
+	var l: Array = await _all_in(1)
+	var id: int = l[0]
+	var mine := c_mark(null)
+	var theirs: String = await ask_to(id, "mark")
+	ok(U.start({"waves": true}) == "", "waves start with a friend")
+	await G.wait(1.5)
+	var w: Dictionary = await ask_to(id, "wave")
+	var m := c_wave(null)
+	ok(w.on and w.wv and w.phase == "ready" and w.n == 1 and w.who == m.who and w.open == "cards" and w.picks == [2, 0], "both choose: %s, %s" % [w.phase, w.picks])
+	ok(w.hand != m.hand, "each has cards of their own")
+	c_take([])
+	await G.wait(3.0)
+	ok(U.phase == "ready", "nobody is left behind while they choose")
+	await ask_to(id, "take", [])
+	ok(await _till("fight", 6.0), "both are done: it begins")
+	await G.wait(3.0)
+	w = await ask_to(id, "wave")
+	m = c_wave(null)
+	ok(w.phase == "fight" and w.foes.size() == m.foes.size() and w.foes.size() > 0 and w.foes[0][0] == m.foes[0][0] and w.foes[0][1] == m.foes[0][1], "the same boss for both: %s | %s" % [m.foes, w.foes])
+	ok(w.book == 3 and m.book == 3 and w.hurt, "two new spells each")
+	# the friend goes down, and is helped up
+	ask_.rpc_id(id, "fall", [])
+	await G.wait(1.6)
+	w = await ask_to(id, "wave")
+	ok(w.dead and U.phase == "fight", "one down, the fight goes on")
+	var t0 := G.now
+	while G.now - t0 < 7.0:
+		G.player.hp = G.max_hp()
+		if G.player.dead: G.player.revive()
+		c_go_to([G.net.pals[id].node.global_position + Vector3(1.2, 0, 0)])
+		await G.wait(.1)
+		if not G.net.pals[id].node.dead: break
+	await G.wait(.4)
+	w = await ask_to(id, "wave")
+	ok(not w.dead and w.hp > .3, "helped back up in %.1f s" % (G.now - t0))
+	ok(U.sums[1][2] == 1 and U.sums[id][1] == 1, "and it is remembered: %s" % [U.sums])
+	# the guest lands the last blow
+	ask_.rpc_id(id, "fell_it", [])
+	ok(await _till("pause", 5.0), "beaten")
+	w = await ask_to(id, "wave")
+	ok(float(U.sums[id][0]) > 0, "the damage is theirs: %s" % [U.sums])
+	ok(await _till("ready", 8.0), "and the next one")
+	w = await ask_to(id, "wave")
+	m = c_wave(null)
+	ok(w.n == 2 and w.picks == [1, 1] and w.who == m.who and w.twist == m.twist, "wave 2 for both: %s %s" % [w.who, w.twist])
+	c_take([]); await ask_to(id, "take", [])
+	await _till("fight", 6.0)
+	await G.wait(2.5)
+	ask_.rpc_id(id, "fall", [])
+	c_fall(null)
+	ok(await _till("over", 12.0), "everybody down: over")
+	w = await ask_to(id, "wave")
+	ok(w.phase == "over" and w.open == "duel_end" and w.sums == U.sums, "the same page for both: %s" % [U.titles()])
+	U.once_more()
+	await G.wait(1.5)
+	w = await ask_to(id, "wave")
+	ok(w.phase == "ready" and w.n == 1 and w.book == 1 and w.picks == [2, 0] and w.open == "cards", "again, from the top")
+	U.finish()
+	await G.wait(1.5)
+	var a: Array = JSON.parse_string(mine)
+	var z: Array = JSON.parse_string(_life())
+	a[0] += 0.0 if G.sandbox else 40.0
+	ok(JSON.stringify(a) == JSON.stringify(z), "my own life is back")
+	a = JSON.parse_string(theirs)
+	z = JSON.parse_string(await ask_to(id, "life"))
+	a[0] += 0.0 if G.sandbox else 40.0
+	ok(JSON.stringify(a) == JSON.stringify(z), "and theirs")
+	# walks out in the middle
+	U.start({"waves": true})
+	await G.wait(1.0)
+	c_take([]); await ask_to(id, "take", [])
+	await _till("fight", 6.0)
+	await G.wait(2.0)
+	ask_.rpc_id(id, "bye", [])
+	await G.wait(6.0)
+	ok(U.on and U.phase == "fight" and U.homes.size() == 1, "a friend leaves, the fight goes on: %s %s" % [U.phase, U.homes.keys()])
+	U.finish()
+	await G.wait(1.0)
+	ok(not U.on, "and ends well")
+
+
+# ------------------------------------------------------------ close your eyes
+func c_blind(a) -> Array:
+	if a and a.size() > 0:
+		look(a[0])
+		await G.wait(.3)
+		G.fx.blind = 0.0
+	return [G.fx.blind, G.player.hp / G.max_hp()]
+
+
+func flared() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -12)])
+	await G.wait(.6)
+	var s := D.leg_spell("dazzler")
+	for q in [["towards", 0.0, true], ["a little beside", 38.0, true], ["sideways", 110.0, false], ["away", 180.0, false]]:
+		fix()
+		await ask("heal")
+		var they: Vector3 = G.net.rival.mid()
+		var to: Vector3 = (G.player.mid() - they).rotated(Vector3.UP, deg_to_rad(q[1]))
+		await ask("blind", [they + to])
+		await cast(s, they)
+		await G.wait(.7)
+		var r: Array = await ask("blind")
+		ok((r[0] > 1.0) == q[2] and r[1] > .99, "looking %s: blind for %.1f s, health %.0f %%" % [q[0], r[0], r[1] * 100])
+	ok(G.fx.blind == 0.0, "not whoever did it")
+	await ask("blind", [spot + Vector3(0, 1, 0)])
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": false, "hp": 1.0}])
+	fix()
+	await cast(s, G.net.rival.mid())
+	await G.wait(.7)
+	ok((await ask("blind"))[0] == 0.0, "nor friends who cannot hurt each other")
+	var l := []
+	for i in 2:
+		var g: Node3D = M.spawn("golem", T.at(spot + Vector3(-8 if i else 8, 0, 3)), {})
+		g.set_process(false)
+		g.set_physics_process(false)
+		g.rotation.y = atan2(spot.x - g.position.x, spot.z - g.position.z) + PI * i
+		l.append(g)
+	await G.wait(.3)
+	fix()
+	var hp: float = l[0].hp
+	await cast(s, l[0].mid())
+	await G.wait(.7)
+	ok(l[0].has("dazzle") and not l[1].has("dazzle") and l[0].hp == hp, "a golem that looks is blinded, one that does not is not, nobody is hurt")
+
+
+# ------------------------------------------------------------ anything you can do. apes: of, k: which part of the list
+func apes() -> void:
+	var ids: Array = D.LEG.keys().filter(func(i): return i != "mirroreye")
+	if c.opt("only", ""):
+		ids = c.opt("only", "").split("+")
+	var k := int(c.opt("k", "0"))
+	var of := int(c.opt("of", "1"))
+	await ask("rules", [{"mobs": false, "hurt": false, "ff": true, "hp": 1.0, "mana": false, "cool": true}])
+	M.clear_mobs()
+	var missed := []
+	var P = G.player
+	var A = G.magic.legs
+	var forms := ["bolt", "barrage", "beam", "nova", "wall", "rain", "orbit", "familiar", "vortex", "trap", "wave", "blade", "bomb", "fangs", "serpent", "dash"]
+	var l := []
+	for i in ids.size():
+		if i % of == k:
+			l.append(D.leg_spell(ids[i]))
+	if k == 0 and c.opt("only", "") == "":
+		for f in forms:
+			l.append(D.from_parts("storm", f, ""))
+	for s in l:
+		fix()
+		P.steed.off()
+		var K = G.main.clash
+		K.bot = 40.0
+		var w0 := 0.0
+		while w0 < 14.0 and (K.busy() or K.shots.size() > 0 or G.main.stopped() or P.stuck()):      # whatever the last one started has to be over
+			await M.get_tree().process_frame
+			w0 += M.get_process_delta_time()
+		K.bot = 0.0
+		await ask("heal")
+		G.net.reset_land()
+		put(spot)
+		await ask("put", [spot + Vector3(0, 0, -20)])
+		await G.wait(.35)
+		var foe = G.net.pals.values()[0].node
+		look(foe.mid())
+		P.hp = G.max_hp()
+		P.mana = 60.0
+		P.quick_s = null
+		G.bar[0] = D.leg_spell("mirroreye")
+		P.sel = 0
+		A.hold = {}
+		P.try_cast(true)
+		await G.wait(.15)
+		if not A.peek.has("H"):
+			print("NEWER not open before %s: stuck %s idle %s gulp %s clash %s cd %s mana %s hold %s sts %s st %s dead %s sel %s steed %s bouts %s" % [s.leg, P.stuck(), P.kin.idle_hands(), P.gulp_t, G.main.clash.busy(), P.cds, P.mana, A.hold.get("id"), P.states.keys(), P.st, P.dead, P.spell().leg, P.steed.on(), K.bouts.map(func(b): return [b.a, b.b, b.x, b.t, b.seen, b.fix, K.push, K.shots.keys(), Time.get_ticks_msec()])])
+		P.cds.clear()
+		if s.form == "beam":
+			ask("cast", [s, P.mid(), 8])
+		else:
+			ask("cast", [s, P.mid()])
+		var t := 0.0
+		var got := false
+		var did := false
+		while t < 3.2 and not got:
+			did = did or foe.cast_t > 0
+			A.touch("mirroreye")
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+			look(foe.mid())
+			got = P.cds.has(s.id) or G.magic.beams.size() > 0
+		if not got:
+			missed.append((s.leg if s.leg != "" else s.form) + (" (eyes shut)" if not A.peek.has("H") else "") + ("" if did else " (they never cast it)"))
+		await G.wait(.3)
+		A._release()
+		A.peek = {}
+		Input.flush_buffered_events()
+	print("NEWER copied %d of %d, missed: %s" % [l.size() - missed.size(), l.size(), missed])
+	ok(missed.is_empty(), "everything they do can be copied")
+	# holding one thing, and then doing another at once
+	for turn in 1:
+		fix()
+		P.steed.off()
+		await ask("heal")
+		put(spot)
+		await ask("put", [spot + Vector3(0, 0, -20)])
+		await G.wait(1.0)
+		var foe = G.net.pals.values()[0].node
+		look(foe.mid())
+		P.mana = 9999.0
+		G.bar[0] = D.leg_spell("mirroreye")
+		P.try_cast(true)
+		var names := {}
+		var f := func() -> void:
+			await ask("cast", [D.leg_spell("sandshell"), P.mid()])
+			for q in ["judge", "nuke", "petals"]:
+				await ask("cast", [D.leg_spell(q), P.mid()])
+		f.call()
+		var t := 0.0
+		while t < 9.0:
+			A.touch("mirroreye")
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+			look(foe.mid())
+			for i in P.cds:
+				if not names.has(i):
+					print("NEWER line %.1f %s mana %d peek %s hold %s they %s %s" % [t, i, P.mana, A.peek.get("id"), A.hold.get("id"), foe.lg.hold.get("id"), foe.cast_k])
+				names[i] = 1
+		ok(names.has("Lsandshell") and names.has("Ljudge") and names.has("Lnuke") and names.has("Lpetals"), "one after another: %s" % [names.keys()])
+
+
+func moons() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	var P = G.player
+	var A = G.magic.legs
+	# the red moon: a golem that stares at you, and a wizard who looks away, then looks
+	fix()
+	A.peek = {}
+	A.hold = {}
+	await ask("heal")
+	put(spot)
+	await ask("put", [spot + Vector3(0, 0, -14)])
+	await G.wait(.8)
+	var g: Node3D = M.spawn("golem", T.at(spot + Vector3(5, 0, -6)), {})
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.rotation.y = atan2(spot.x - g.position.x, spot.z - g.position.z)
+	await ask("gaze", [spot + Vector3(0, 1, -60)])
+	G.bar[0] = D.leg_spell("redmoon")
+	P.mana = 9999
+	P.try_cast(true)
+	var t2 := 0.0
+	while t2 < 1.6:
+		A.touch("redmoon")
+		await M.get_tree().process_frame
+		t2 += M.get_process_delta_time()
+	ok(not g.has("redmoon"), "the golem has to wait while there is a wizard about")
+	await ask("gaze", [P.mid()])
+	t2 = 0.0
+	while t2 < 1.2:
+		A.touch("redmoon")
+		await M.get_tree().process_frame
+		t2 += M.get_process_delta_time()
+	var r: Array = await ask("red")
+	print("NEWER moon hold %s got %s way %s sees %s aim %s" % [A.hold.get("id"), r, foe_().n.aim, A._meets(foe_()), P.mid()])
+	ok(r[0] and not g.has("redmoon"), "the wizard gets it as soon as they look")
+	await G.wait(5.0)
+	fix()
+	A.hold = {}
+	await ask("put", [spot + Vector3(300, 0, 0)])
+	await G.wait(.8)
+	G.bar[0] = D.leg_spell("redmoon")
+	P.mana = 9999
+	P.try_cast(true)
+	t2 = 0.0
+	while t2 < 1.4 and not g.has("redmoon"):
+		A.touch("redmoon")
+		await M.get_tree().process_frame
+		t2 += M.get_process_delta_time()
+	ok(g.has("redmoon"), "and with nobody else near, the golem will do")
+
+
+func c_gaze(a) -> void:
+	look(a[0])
+	G.player.aim = a[0]
+
+
+func c_red(_a) -> Array:
+	return [G.player.has("redmoon")]
+
+
+# ------------------------------------------------------------ last words
+func words() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	var U = G.ui
+	var key := func(code: int, ch := 0) -> void:
+		for down in [true, false]:
+			var e := InputEventKey.new()
+			e.keycode = code
+			e.physical_keycode = code
+			e.unicode = ch if down else 0
+			e.pressed = down
+			if not U.chat_key(e):
+				M.get_viewport().push_input(e)
+	var write := func(t: String) -> void:
+		for i in t.length():
+			key.call(t.to_upper().unicode_at(i) if t[i] != " " else KEY_SPACE, t.unicode_at(i))
+			await M.get_tree().process_frame
+	for way in ["respawn", "send while dead"]:
+		fix()
+		put(spot)
+		await G.wait(.5)
+		key.call(KEY_ENTER)
+		await write.call("wait i was")
+		G.player.die()
+		await write.call(" just")
+		await G.wait(4.0)
+		ok(U.open == "death", "%s: dead, and the panel is up" % way)
+		await write.call(" about")
+		ok(U.typing and U.chat_in.text == "wait i was just about", "%s: still writing: '%s'" % [way, U.chat_in.text])
+		if way == "respawn":
+			M.respawn()
+			await write.call(" to win")
+			ok(not G.player.dead and U.typing and U.chat_in.text == "wait i was just about to win", "alive again, same sentence: '%s'" % U.chat_in.text)
+		key.call(KEY_ENTER)
+		await G.wait(.6)
+		var last: Array = await ask("heard_")
+		ok(not U.typing and str(last[0]).contains("wait i was just about"), "%s: the friend reads: '%s'" % [way, last[0]])
+	fix()
+	if U.open != "":
+		U.close()
+
+
+func c_heard_(_a) -> Array:
+	var l = G.ui.chat_log.get_children()
+	return [l[-1].get_parsed_text() if l.size() > 0 else ""]
+
+
+func foe_():
+	return G.net.pals.values()[0].shape
+
+
+## a skeleton falls apart under a beam that does not stop, and somebody is still hitting it
+func slipped() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0, "mana": true, "cool": true}])
+	M.clear_mobs()
+	var p := Vector3(180, 0, -60)
+	put(p)
+	await ask("be", [{"v": 2, "race": 3, "skin": "f2ead8", "hat": 5}])
+	await ask("put", [p + Vector3(0, 0, -12)])
+	await G.wait(1.0)
+	await ask("fresh")
+	await ask("heal")
+	var r: Array = await ask("storm")
+	print("NEWER storm ", r)
+	ok(r[0] and r[1] > 2.7 and r[1] < 3.5, "a wisp under fire lives through its first three seconds: %.2f" % r[1])
+	ok(r[2], "and is mortal again afterwards")
+	ok(r[3] > 12.0, "time enough to get %.1f m away" % r[3])
+	ok(r[4] > 5.0, "and to fly %.1f m up" % r[4])
+
+
+## everything at once and all the time: single blows, a beam, fire
+func c_storm(_a) -> Array:
+	var P = G.player
+	var was := false
+	var t0 := 0.0
+	var from: Vector3 = P.global_position
+	var far := 0.0
+	var high := 0.0
+	var t := 0.0
+	P.damage(9999.0, "fire")
+	while t < 8.0:
+		if P.has_state("wisp"):
+			was = true
+			t0 = t
+			far = P.global_position.distance_to(from)
+			G.main.auto_in = Vector2(0, -1)
+			P.pitch = .7
+			high = maxf(high, P.global_position.y - G.terrain.h(P.global_position.x, P.global_position.z))
+		if P.dead:
+			break
+		P.damage(40.0, "light", Vector3.ZERO, true)
+		P.damage(40.0, "earth", Vector3(0, 0, 1))
+		P.put("frozen", 1.0)
+		await M.get_tree().process_frame
+		t += M.get_process_delta_time()
+	G.main.auto_in = Vector2.ZERO
+	return [was, t0, P.dead, far, high]
+
+
+func c_enter(a) -> Array:
+	var h: Vector3 = G.world.deep[a[0]].halls[1][0]
+	G.player.global_position = Vector3(h.x, G.terrain.caves.under(h.x, h.z, h.y + 1.0) + .1, h.z)
+	G.player.vel = Vector3.ZERO
+	return [h]
+
+
+func c_down(_a) -> Array:
+	var P = G.player
+	return [P.global_position, G.terrain.h(P.global_position.x, P.global_position.z), G.creatures.filter(func(q): return q.kind != "player" and not q.dead and q.team == 0 and q.global_position.distance_to(P.global_position) < 90.0).size(), P.hp, P.dead]
+
+
+func c_holes(a) -> Array:
+	var l := []
+	for i in 60:
+		var p: Vector3 = a[0] + Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * i * .35 + Vector3(0, 1.0 + i % 11, 0)
+		l.append(snappedf(G.terrain.caves.dens(p), .01))
+	return l
+
+
+func c_boreit(a) -> void:
+	G.terrain.bore(a[0], a[1], 6.0, 6.0, .1)
+
+
+func c_heights(a) -> PackedFloat32Array:
+	var l := PackedFloat32Array()
+	for z in range(-24, 25, 3):
+		for x in range(-24, 25, 3):
+			l.append(G.terrain.h(a[0].x + x, a[0].z + z))
+	return l
+
+
+func _same(x, y, by: float) -> int:
+	var n := 0
+	for i in x.size():
+		n += int(absf(x[i] - y[i]) > by)
+	return n
+
+
+## one of you at home, the other three kilometres off and under a hill
+func faraway() -> void:
+	var T = G.terrain
+	await ask("rules", [{"mobs": true, "hurt": false}])
+	put(Vector3(0, 0, -30))
+	var h: Vector3 = (await ask("enter", ["mine"]))[0]
+	await G.wait(6.0)
+	var d: Array = await ask("down")
+	ok(d[0].distance_to(G.player.global_position) > 1500.0 and d[0].y < d[1] - 4.0, "your friend is %.0f m away and %.0f m under the grass" % [d[0].distance_to(G.player.global_position), d[1] - d[0].y])
+	# they dig there; you were never there
+	var a: Array = [h + Vector3(0, 3, 0), h + Vector3(9, 12, 4)]
+	var was := c_holes([h])
+	await ask("boreit", a)
+	await G.wait(2.0)
+	var x := c_holes([h])
+	var y: Array = await ask("holes", [h])
+	ok(_same(x, was, .3) > 5 and _same(x, y, .06) == 0, "what they dig out far away is dug out for you too (%d of 60 changed, %d differ)" % [_same(x, was, .3), _same(x, y, .06)])
+	# a crater of yours, back home, and one at the far end of the world
+	for p in [Vector3(-60, 0, -70), Vector3(-3400, 0, -1500), Vector3(3600, 0, 3300)]:
+		var q: Vector3 = T.at(p)
+		var h0 := c_heights([q])
+		T.crater(q, 9, 5)
+		await G.wait(1.5)
+		var h1 := c_heights([q])
+		var h2: PackedFloat32Array = await ask("heights", [q])
+		ok(_same(h0, h1, .3) > 4 and _same(h1, h2, .06) == 0, "a crater at %s is the same for both (%d places changed, %d differ)" % [p, _same(h0, h1, .3), _same(h1, h2, .06)])
+	# and then you go and see
+	put(h)
+	c_enter(["mine"])
+	await G.wait(3.0)
+	d = c_down(0)
+	ok(d[0].y < d[1] - 4.0, "you can walk in after them")
+	await same_mobs("together")
+	for i in 3:
+		T.heal(h, 60, 1.0)
+		await G.wait(.6)
+	await G.wait(1.5)
+	x = c_holes([h])
+	y = await ask("holes", [h])
+	ok(_same(x, was, .06) == 0 and _same(y, was, .06) == 0, "put back, the dungeon is whole for both (%d, %d wrong)" % [_same(x, was, .06), _same(y, was, .06)])
+
+
+func c_gear(_a) -> Dictionary:
+	var n = G.net.pals.values()[0].node
+	var L = n.lg
+	if not L.worn():
+		return {"on": false}
+	return {"on": true, "R": L.rig.R.state, "L": L.rig.L.state, "p": L._end(L.rig.R), "who": L.rig.R.who != null, "slash": L.rig.slash, "mode": n.wire.get("mode", "-"), "at": n.global_position}
+
+
+## somebody else on two wires
+func wires() -> void:
+	var P = G.player
+	var L = M.legends
+	await ask("rules", [{"mobs": false}])
+	M.clear_mobs()
+	var spot_ := Vector3(-1532, 0, -990)
+	put(spot_)
+	await ask("put", [spot_ + Vector3(6, 0, 6)])
+	await G.wait(1.5)
+	G.bar[0] = D.leg_spell("gear")
+	P.sel = 0
+	P.try_cast(true)
+	await G.wait(.6)
+	var q: Dictionary = await ask("gear")
+	ok(q.on, "your friend sees you put it on")
+	P.yaw = 0.0
+	P.pitch = .12
+	await G.wait(.2)
+	L.rig["bot"] = {"R": true}
+	var got := {}
+	for i in 14:
+		await G.wait(.08)
+		if L.rig.R.state == 2:
+			got = await ask("gear")
+			break
+	ok(got.get("R", 0) == 2 and got.p.distance_to(L._end(L.rig.R)) < .5, "and where your hook holds: %s, you say %s" % [got.get("p"), L._end(L.rig.R)])
+	await G.wait(.35)
+	got = await ask("gear")
+	ok(got.mode == "air" and got.at.distance_to(P.global_position) < 6.0, "and you flying about (%s, %.1f m off)" % [got.mode, got.at.distance_to(P.global_position)])
+	L.rig.bot = {}
+	await G.wait(.5)
+	got = await ask("gear")
+	ok(got.R in [0, 3], "and letting go")
+	L.rig.cd = 0.0
+	P.try_cast(true)
+	await G.wait(.12)
+	got = await ask("gear")
+	ok(got.slash < 1.0, "and the blades (%.2f s ago)" % got.slash)
+	# a creature: the hook goes where it goes
+	var c = M.spawn("troll", T_at(P.global_position + Vector3(0, 0, -22)), {"team": 0})
+	c.maxhp = 99999.0
+	c.hp = 99999.0
+	await G.wait(1.0)
+	P.vel = Vector3.ZERO
+	L._tell_("hookR1", "k_hook", c.mid(), {"side": "R", "go": 1})
+	L.rig.bot = {"R": true}
+	L.rig.was["R"] = true
+	await G.wait(.45)
+	got = await ask("gear")
+	ok(L.rig.R.who == c and got.who, "a hook in a giant is in the giant for both")
+	L.rig.bot = {}
+	P.unmake()
+	await G.wait(.7)
+	q = await ask("gear")
+	ok(not q.on and not L.worn(), "and off again on both sides")
+
+
+func T_at(p: Vector3) -> Vector3:
+	return G.terrain.at(p)
+
+
+# ------------------------------------------------- riddles below ground, and square holes
+func c_cork(a) -> Array:
+	var r: Dictionary = G.world.riddles.list[a[0]]
+	return [r.st, r.done]
+
+
+func c_floor(a) -> PackedFloat32Array:
+	var o := PackedFloat32Array()
+	for p: Vector3 in a[0]:
+		o.append(G.terrain.h(p.x, p.z))
+	return o
+
+
+func corks() -> void:
+	var P = G.player
+	var R = G.world.riddles
+	await ask("rules", [{"mobs": false}])
+	M.clear_mobs()
+	var a = null
+	for i in R.list.size():
+		if R.list[i].kind == "scales":
+			a = i
+			break
+	var r: Dictionary = R.list[a]
+	P.global_position = r.o + Vector3(0, .3, 0)
+	await ask("put", [r.o + Vector3(1, .3, 0)])
+	R.act(r, ["move", 0])
+	await G.wait(.4)
+	var q: Array = await ask("cork", [a])
+	ok(q[0] == r.st and not q[1], "a jug you put on the scale is on your friend's too (%s, %s)" % [q[0], r.st])
+	R.solve(r)
+	G.net.tell("riddle", [r.i, r.st, ["move", 0], false, true])
+	await G.wait(1.2)
+	q = await ask("cork", [a])
+	ok(q[1], "and the cork is out for both")
+	# ---- square holes
+	var s := Vector3(-1532, 0, -990)
+	put(s)
+	await ask("put", [s + Vector3(8, 0, -8)])
+	await G.wait(1.5)
+	fix()
+	G.bar[0] = D.leg_spell("tribeam")
+	P.sel = 0
+	P.yaw = 0.0
+	P.pitch = -.55
+	await G.wait(.3)
+	var o: Vector3 = G.terrain.at(P.global_position)
+	var pts := []
+	for x in range(-10, 11, 4):
+		for z in range(0, 25, 3):
+			pts.append(o + Vector3(x, 0, -z))
+	var was: PackedFloat32Array = c_floor([pts])
+	P.try_cast(true)
+	for i in 30:
+		await G.wait(.1)
+		var A = G.magic.legs
+		if i < 20 and A.hold.has("id"):
+			A.hold["seen"] = Time.get_ticks_msec()
+	await G.wait(2.0)
+	var mine: PackedFloat32Array = c_floor([pts])
+	var theirs: PackedFloat32Array = await ask("floor", [pts])
+	var dug := 0
+	var off := 0.0
+	for i in pts.size():
+		dug += int(was[i] - mine[i] > 1.0)
+		off = maxf(off, absf(mine[i] - theirs[i]))
+	ok(dug > 2 and off < .3, "the window's hole is the same for both (%d places dug, %.2f m apart at most)" % [dug, off])

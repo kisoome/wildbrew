@@ -414,6 +414,7 @@ func _off(id: int, whose: int, o: Vector3, p: Vector3, g: Vector2, W: Dictionary
 		return
 	var ix: PackedInt32Array = W.ix
 	var hv: PackedFloat32Array = W.hv
+	T.hold(Rect2i(X0, Z0, S.w - 1, S.d - 1))
 	for i in many:
 		T.hs[ix[i]] = hv[i]
 	for i in W.px:
@@ -424,9 +425,9 @@ func _off(id: int, whose: int, o: Vector3, p: Vector3, g: Vector2, W: Dictionary
 	# the land is lower at once, but nobody sees that before the pieces are there to be seen
 	for z in range(Z0 / T.TL, Z1 / T.TL + 1):
 		for x in range(X0 / T.TL, X1 / T.TL + 1):
-			S.hold.append(z * 32 + x)
-			T.hd.erase(z * 32 + x)
-			T.pd.erase(z * 32 + x)
+			S.hold.append(z * T.TN + x)
+			T.hd.erase(z * T.TN + x)
+			T.pd.erase(z * T.TN + x)
 	_break(S, many, sd)
 	_riders(S, W)
 	S["job"] = WorkerThreadPool.add_task(_seat.bind(S), true)
@@ -1512,6 +1513,7 @@ func settle_(id: int, k: int, pos: Vector3, turn: Quaternion) -> void:
 	var rough: bool = c.lean > .3
 	if k >= 100:
 		_slump(ys, ls, rc, w)
+	T.hold(rc)
 	for z in range(2, rc.size.y - 1):
 		var i: int = (rc.position.y + z) * T.N + rc.position.x
 		var j := z * w
@@ -1643,9 +1645,9 @@ func _lay(ps: PackedVector3Array, tri: PackedInt32Array, bare: PackedByteArray, 
 
 ## the colour of the dust this ground makes
 func dirt(c: Dictionary) -> Color:
-	var x := clampi(int((c.c.x + T.H) / 2.0), 0, 1023)
-	var z := clampi(int((c.c.z + T.H) / 2.0), 0, 1023)
-	var i := (z * 1024 + x) * 4
+	var x := clampi(int((c.c.x + T.H) / 4.0), 0, 2047)
+	var z := clampi(int((c.c.z + T.H) / 4.0), 0, 2047)
+	var i := (z * 2048 + x) * 4
 	var g := Color(T.cm[i] / 255.0, T.cm[i + 1] / 255.0, T.cm[i + 2] / 255.0).linear_to_srgb()
 	var o := g.lerp(Color(.80, .72, .62), .62)
 	return Color(snappedf(o.r, .1), snappedf(o.g, .1), snappedf(o.b, .1))   # few enough to keep

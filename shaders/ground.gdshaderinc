@@ -18,6 +18,7 @@ void vertex() {
 	if (only > .5) VERTEX += NORMAL * .12;
 }
 #elif defined(CAVE)
+instance uniform vec4 den = vec4(0.);     // what it looks like down here: a colour, and .5 for living rock, 1 for laid stone
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 	hewn = COLOR.r;
@@ -54,7 +55,7 @@ uniform int seams = 0;
 #endif
 // the streets of the capital: rings and four avenues of round cobbles. x how much street, y stone or gap, z which stone
 vec3 street(vec2 p) {
-	vec2 d = p - vec2(128., 222.);
+	vec2 d = p - vec2(620., 1180.);
 	float r = length(d), hb = length(d - vec2(0., 128.));
 	if (r > 118. && hb > 30.) return vec3(0.);
 	float cr = min(abs(d.x), abs(d.y));
@@ -82,16 +83,17 @@ void fragment() {
 #elif defined(CAVE)
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz);
 #else
-	if (texelFetch(holes, ivec2((wp.xz + WS * .5) / 16.), 0).r > .5) discard;   // drawn by caves.gd instead
-	vec3 n = land_n(wp.xz, .8);
+	bool near_ = here(wp.xz);
+	if (near_ && texelFetch(holes, ivec2((wp.xz + 4096.) / 16.) & ivec2(127), 0).r > .5) discard;   // drawn by caves.gd instead
+	vec3 n = land_n(wp.xz, max(near_ ? .8 : 4., length(wp - cam_pos) * .003));
 #endif
 	vec3 bare_n = n;
-	vec2 u = wuv(wp.xz);
+	vec2 u = cuv(wp.xz);
 	vec4 g = texture(cmap, u);
-	vec4 p = texture(pmap, u);
+	vec4 p = here(wp.xz) ? textureLod(pmap, wuv(wp.xz), 0.) : vec4(0.);
 #ifdef SLAB
 	p = vec4(0.);
-	g = mix(g, texture(cmap, wuv(rp.xz)), moved);
+	g = mix(g, texture(cmap, cuv(rp.xz)), moved);
 #endif
 #ifdef SLAB
 	p.b *= 1. - .9 * step(.02, hewn) * step(hewn, .5);
@@ -99,7 +101,7 @@ void fragment() {
 	p.b = max(p.b, smoothstep(.25, .6, hewn));      // (in a cave it is on its way from 0 to 1 there: undoing the dirt drew pale lines)
 	vec3 cliff = texture(kmap, u).rgb;
 #ifdef SLAB
-	cliff = mix(cliff, texture(kmap, wuv(rp.xz)).rgb, moved);
+	cliff = mix(cliff, texture(kmap, cuv(rp.xz)).rgb, moved);
 #endif
 	float n1 = texture(noise_tex, wp.xz * .013).r;
 	float n2 = texture(noise_tex, wp.xz * .09).r;
@@ -157,6 +159,22 @@ void fragment() {
 	torn *= mix(.93, 1.07, band(fract(wp.y * .055 + n1 * .8), .5, .04));
 	soil = mix(torn, soil, band(abs(n.y) + (s1.x - .5) * .2, .70, .05));
 	c = mix(c, soil, band(dn, .42, .05));
+#ifdef CAVE
+	if (den.a > 0.) {
+		float lu = dot(c, vec3(.4, .4, .2)) * 5.;
+		vec3 dc = den.rgb * clamp(mix(.62, 1.12, smoothstep(.55, 1.35, lu)), .5, 1.2) * mix(.88, 1.08, band(n1, .5, .08));
+		if (den.a > .75) {
+			vec2 q = abs(bare_n.y) > .62 ? wp.xz * .42 : vec2(along * .40, wp.y * .78);
+			q.x += abs(bare_n.y) > .62 ? 0. : floor(q.y) * .5;
+			vec2 fr = abs(fract(q) - .5);
+			float id = texture(noise_tex, floor(q) * .137 + .21).r;
+			float px = fwidth(q.x) + fwidth(q.y);
+			dc = den.rgb * mix(.74, 1.16, smoothstep(.3, .7, id)) * (.86 + s1.x * .26);
+			dc *= mix(.42, 1., smoothstep(0., .02 + px * .6, .5 - max(fr.x, fr.y) - .018));
+		}
+		c = mix(c, dc, .92 * smoothstep(.30, .62, hewn));
+	}
+#endif
 	// shoreline
 	float wet = 1. - band(wp.y + n2 * .35, .55, .05);
 	c = mix(c, mix(vec3(.80, .62, .36), c, mix(.85, .35, smoothstep(.12, .30, g.g))), wet * steep * (1. - band(p.b, .4, .05)));

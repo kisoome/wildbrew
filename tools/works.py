@@ -313,7 +313,47 @@ def balloon():
 
 
 FUN = {f"crag_{i}": (lambda i=i: crag(i)) for i in range(3)}
-FUN.update(colossus=colossus, beast_tent=beast_tent, tent_bits=tent_bits, leviathan=leviathan, moon_gate=moon_gate, seal_door=seal_door, mush_house=mush_house, wagon=wagon, odds=odds, balloon=balloon)
+def skytower():
+    """A tower to look out from: a leaning-in trunk, a road that winds round it twice and a half, and a round floor under four horns"""
+    UP, TOP, TURN = 44.35, 44.4, 2.5
+    bone = Group("#b9aea4", "#6d6478", h=.30, tris=5200)
+    bone.lathe((0, 0, 0), [(4.6, -2.5), (3.7, 1.0), (2.9, 9), (2.45, 22), (2.6, 34), (3.3, 40), (5.6, 43.4), (6.0, 43.9)], folds=9, amp=.05, k=.3, twist=.0)
+    def road(p):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        r = np.sqrt(x * x + y * y); a = np.arctan2(y, x)
+        t = (z + .45) / UP * TURN - a / (2 * np.pi)
+        n = np.clip(np.round(t), 0, TURN - 1e-3)
+        n = np.where(n + a / (2 * np.pi) > TURN, n - 1, n); n = np.where(n + a / (2 * np.pi) < 0, n + 1, n)
+        zc = (n + a / (2 * np.pi)) / TURN * UP - .45
+        return np.maximum(np.abs(z - zc) * .86 - .42, np.abs(r - 4.1) - 1.55)
+    fl = Group("#cfc4b4", "#7d7488", h=.24, tris=2600)
+    fl.lathe((0, 0, 0), [(7.4, 43.7), (7.6, 44.0), (7.4, TOP), (0.02, TOP)], k=.05)
+    def way(p):      # room for the head of whoever comes up
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        r = np.sqrt(x * x + y * y); a = np.mod(np.arctan2(y, x), 2 * np.pi)
+        end = np.pi * (TURN * 2 % 2)
+        d = np.abs(np.mod(a - end + 1.0 + np.pi, 2 * np.pi) - np.pi) - 1.0
+        return np.maximum(np.maximum(d * 4.0, np.abs(r - 4.35) - 1.75), np.abs(z - 43.5) - 3.2)
+    fl.add(way, A(-7, -7, 40), A(7, 7, 47), op="s", k=.05)
+    bone.add(lambda p: np.maximum(way(p), 41.6 - p[..., 2] ), A(-7, -7, 41), A(7, 7, 47), op="s", k=.05)
+    bone.add(road, A(-6, -6, -1), A(6, 6, 45), k=.12)
+    for i in range(4):
+        a = i * 90 + 45
+        fl.tube([(C(a) * 6.7, S(a) * 6.7, 43.6), (C(a) * 8.2, S(a) * 8.2, 46.5), (C(a) * 7.6, S(a) * 7.6, 49.6), (C(a) * 5.6, S(a) * 5.6, 52.0)], [.75, .62, .42, .10], n=9, k=.2)
+    # a pedestal in the middle, for the light
+    fl.lathe((0, 0, 0), [(1.5, TOP - .2), (1.2, TOP + .5), (.7, TOP + 1.3), (.95, TOP + 1.7), (.02, TOP + 1.75)], k=.1)
+    g = Group("#ffc060", "#ff7a2a", kind="glow", h=.16, tris=2600)
+    for i in range(34):
+        a = i / 34 * TURN * 360 + 8
+        z = i / 34 * UP + 1.6
+        g.box((C(a) * (3.75 - z * .03), S(a) * (3.75 - z * .03), z), (.16, .10 if i % 3 else .10, .55 if i % 3 else 1.0), .05, (0, 0, a))
+    for i in range(4):
+        a = i * 90 + 45
+        g.ell((C(a) * 5.5, S(a) * 5.5, 52.1), (.38, .38, .55))
+    build("skytower", [bone, fl, g])
+
+
+FUN.update(skytower=skytower, colossus=colossus, beast_tent=beast_tent, tent_bits=tent_bits, leviathan=leviathan, moon_gate=moon_gate, seal_door=seal_door, mush_house=mush_house, wagon=wagon, odds=odds, balloon=balloon)
 FARS = {"crag_0": 200, "crag_1": 200, "crag_2": 200}
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

@@ -7,7 +7,8 @@ const TREE := {
 	"kapok": [200, 1.1, 1.0, 120, 1], "fernpalm": [40, 1.0, .3, 85, 1], "acacia": [60, 1.15, .45, 85, 1], "cactus": [50, .85, .45, 85, 1], "cactus_b": [40, .9, .7, 110, 0],
 	"bush": [18, 1.0, .0, 110, 0], "bush_red": [18, 1.0, .0, 110, 0], "bush_dry": [12, 1.0, .0, 110, 0], "reeds": [6, 1.0, .0, 75, 0], "log": [40, 1.0, .5, 120, 0], "stump": [40, 1.0, .45, 110, 0], "bones": [120, 1.2, .0, 220, 0],
 	"rock_0": [110, 1.1, .9, 170, 0], "rock_1": [130, 1.2, 1.1, 170, 0], "rock_2": [120, 1.0, 1.0, 170, 0], "mushrock": [110, 1.0, 1.0, 130, 0], "basalt": [160, 1.3, 1.3, 200, 0], "icerock": [90, 1.1, 1.0, 170, 0],
-	"colossus": [2600, 1.6, 3.3, 520, 0], "colossus_hand": [900, 1.6, 1.4, 420, 0], "beast_tent": [900, 1.0, 0.0, 420, 0], "dragon_skull": [1400, 1.0, 1.9, 420, 0], "dragon_rib": [500, 1.0, 0.0, 420, 0], "moon_gate": [900, 1.0, 0.0, 420, 0], "seal_door": [99999, 1.0, 0.0, 700, 0],
+	"colossus": [2600, 1.6, 3.3, 520, 0], "colossus_hand": [900, 1.6, 1.4, 420, 0], "beast_tent": [900, 1.0, 0.0, 420, 0], "dragon_skull": [1400, 1.0, 1.9, 420, 0], "dragon_rib": [500, 1.0, 0.0, 420, 0], "moon_gate": [900, 1.0, 0.0, 420, 0], "skytower": [6000, 1.0, 0.0, 2600, 0], "seal_door": [99999, 1.0, 0.0, 700, 0],
+	"teapot": [2600, 1.0, 3.4, 700, 0], "giant_cup": [1600, 1.0, 0.0, 520, 0], "giant_spoon": [900, 1.0, 0.0, 420, 0], "giant_tray": [900, 1.0, 0.0, 480, 0], "jar_big": [420, 1.0, 1.7, 380, 0], "great_bell": [1800, 1.0, 2.5, 520, 0], "chime_post": [60, 1.0, .2, 220, 0], "pipe_col": [240, 1.0, .45, 260, 0], "cask_door": [6000, 1.0, 0.0, 480, 0], "brewpot": [400, 1.0, 1.05, 200, 0],
 	"mush_house": [500, 1.0, 1.9, 320, 0], "wagon": [160, 1.0, 1.4, 200, 0], "stall_0": [70, 1.0, .8, 190, 0], "stall_1": [70, 1.0, .8, 190, 0], "rug": [10, 1.0, 0.0, 90, 0], "pots": [14, 1.0, .5, 120, 0], "banner": [24, 1.0, .1, 190, 0], "brazier": [60, 1.0, .5, 200, 0], "toro": [120, 1.0, .5, 190, 0],
 	"wind_gate": [320, 1.0, 0.0, 380, 0], "orrery": [500, 1.0, 1.0, 380, 0], "fountain": [500, 1.0, 2.9, 260, 0], "owl": [300, 1.0, .8, 260, 0], "knight": [900, 1.0, 1.7, 420, 0], "balloon": [140, 1.0, .8, 520, 0],
 	"crag_0": [520, 1.0, 1.9, 190, 1], "crag_1": [560, 1.0, 2.0, 210, 1], "crag_2": [480, 1.0, 2.3, 190, 1],
@@ -17,6 +18,7 @@ const TREE := {
 	"redrock_0": [420, 1.0, 2.6, 190, 1], "redrock_1": [420, 1.0, 3.2, 190, 1], "redrock_arch": [600, 1.0, 0.0, 230, 1], "tree_ancient": [900, 1.35, 1.6, 260, 1],
 	"fence": [15, 1.0, .0, 110, 0], "tomb": [40, 1.0, .4, 110, 0], "lantern": [30, 1.0, .12, 130, 0], "tent": [30, 1.1, .0, 170, 0], "campfire": [40, 1.0, .5, 90, 0], "barrel": [16, 1.0, .4, 100, 0], "crate": [16, 1.0, .5, 100, 0], "sign": [18, 1.0, .1, 110, 0],
 	"statue": [200, 1.2, .8, 220, 0], "pillar": [180, 1.1, .6, 240, 0], "pillar_b": [140, 1.1, .6, 200, 0], "menhir": [220, 1.4, .8, 240, 0], "obelisk": [240, 1.4, .8, 300, 0], "totem": [70, 1.1, .4, 180, 0], "boat": [40, 1.2, .0, 170, 0], "haybale": [24, 1.0, .7, 120, 0], "well": [120, 1.0, .95, 160, 0],
+	"boss_egg": [60, 1.0, .5, 170, 0],
 }
 ## how each ingredient grows: [how many together, size, where it sits]
 const GROW := {
@@ -26,13 +28,30 @@ const GROW := {
 }
 const FAR := 256.0
 ## things with room to walk through: they are hit wherever they really are, not at the middle of the hole
-const WIDE := ["stall", "moon_gate", "wind_gate", "dragon_rib", "redrock_arch"]
+const WIDE := ["stall", "moon_gate", "wind_gate", "dragon_rib", "redrock_arch", "skytower", "giant_cup", "giant_spoon", "giant_tray", "cask_door"]
 ## and things you can stand in. Solid wherever there is wood, and nowhere else
 const HULL := ["boat", "ship"]
 var wide := []
+var riddles              # what the corks in the cellars ask
 var hulls := []
 var kinds := []
-var props := []
+var props := []            # what people put there. The forests are not in here, see below
+var raw := PackedFloat32Array()    # kind, place, size and turn of everything that grew by itself, square by square
+var raw_n := 0
+var first := PackedInt32Array()    # where each 64 m square begins in there
+var bufs := {}             # the same, ready for the card: near, mid, rim
+var runs := {}             # which stretch of that belongs to which square and kind
+var spot_at := {}          # and where each one is in its stretch
+var full := {}             # squares whose trees exist one by one, to be bumped into and felled
+var vis := {}              # squares that are drawn in detail
+var mid := {}              # 256 m squares of light copies
+var rim := {}              # 512 m squares of shapes on the horizon
+var marked := {}           # whatever is not as it grew
+var line_ := []            # squares waiting to be drawn
+var from_ := Vector3(1e9, 0, 0)
+var tidy_t := 0.0
+var sown := {}
+var sow_by := {}
 var grid := {}
 var mms := {}
 var fmms := {}
@@ -44,6 +63,8 @@ var shown := {}
 var wild_t := 0.0
 var chests := []
 var shrines := []
+var wells := []              # warm water that does you good
+var deep := {}               # the ways down
 var camps := []
 var hearts := []
 var pools := []
@@ -92,18 +113,30 @@ func setup() -> void:
 	for q in TREE:
 		if not kinds.has(q):
 			kinds.append(q)
-	# the forests, planted offline
-	var f: PackedFloat32Array = T._gz("props").to_float32_array()
-	for i in f.size() / 6:
-		var o := i * 6
-		var k: String = kinds[int(f[o])]
-		add_prop(k, Vector3(f[o + 1], f[o + 2], f[o + 3]), f[o + 4] * TREE[k][1], f[o + 5])
+	# the forests, planted offline (tools/land.py) and sorted for the card (tools/wood.py)
+	raw = T._gz("props").to_float32_array()
+	raw_n = raw.size() / 6
+	first = T._gz("first").to_int32_array()
+	for q in ["near", "mid", "rim"]:
+		bufs[q] = T._gz(q).to_float32_array()
+	for q in ["mid", "rim"]:
+		var by := {}
+		var a: PackedInt32Array = T._gz(q + "_runs").to_int32_array()
+		for i in a.size() / 4:
+			if not by.has(a[i * 4]):
+				by[a[i * 4]] = []
+			by[a[i * 4]].append([a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]])
+		runs[q] = by
+		spot_at[q] = T._gz(q + "_at").to_int32_array()
+	_horizon()
+	for q in JSON.parse_string(FileAccess.get_file_as_string("res://data/wood.json")).arches:
+		var k: String = kinds[int(q[0])]
+		add_prop(k, Vector3(q[1], q[2], q[3]), q[4] * TREE[k][1], q[5])
 	load("res://scripts/sites.gd").new().build(self)
 	_flush()
-	first_n = props.size()
+	first_n = raw_n + props.size()
 	for i in B.list.size():
 		B.list[i]["n"] = i
-	T.paint0 = T.paint.duplicate()
 	_sow()
 
 
@@ -136,7 +169,7 @@ func add_prop(k: String, p: Vector3, s := 1.0, ry := 0.0, live := false, id := -
 		G.net.note(1, "plant_id", [k, p, s, ry, id])
 	var ki := kinds.find(k)
 	var t: Array = TREE[k]
-	var e := {"k": k, "p": p, "s": s, "ry": ry, "hp": float(t[0]) * s, "on": true, "r": t[2] * s, "key": Vector3i(ki, int(floor(p.x / 64.0)), int(floor(p.z / 64.0))), "i": -1, "fk": Vector3i.ZERO, "fi": -1, "id": id if live else props.size()}
+	var e := {"k": k, "p": p, "s": s, "ry": ry, "hp": float(t[0]) * s, "on": true, "r": t[2] * s, "key": Vector3i(ki, int(floor(p.x / 64.0)), int(floor(p.z / 64.0))), "i": -1, "fk": Vector3i.ZERO, "fi": -1, "id": id if live else raw_n + props.size()}
 	props.append(e)
 	if live:
 		late[id] = e
@@ -175,6 +208,12 @@ func _xf(e: Dictionary) -> Transform3D:
 
 func upd(e: Dictionary) -> void:
 	var x := _xf(e)
+	if not e.on:
+		marked[e.id] = e
+	if e.id < raw_n:
+		for q in _drawn(e):
+			q[0].set_instance_transform(q[1], x if not q[2] else x.scaled_local(q[2]))
+		return
 	mms[e.key].node.multimesh.set_instance_transform(e.i, x)
 	if e.fi >= 0:
 		fmms[e.fk].node.multimesh.set_instance_transform(e.fi, x)
@@ -183,6 +222,13 @@ func upd(e: Dictionary) -> void:
 ## charred bark and glowing embers
 func cust(e: Dictionary) -> void:
 	var c := Color(e.get("ch", 0.0), e.get("em", 0.0), 0, 0)
+	if c.r > 0 or c.g > 0:
+		marked[e.id] = e
+	if e.id < raw_n:
+		for q in _drawn(e):
+			if not q[2]:
+				q[0].set_instance_custom_data(q[1], Color(c.r, c.g, 0, 2))
+		return
 	mms[e.key].node.multimesh.set_instance_custom_data(e.i, c)
 	if e.fi >= 0:
 		fmms[e.fk].node.multimesh.set_instance_custom_data(e.fi, c)
@@ -226,8 +272,237 @@ func _flush() -> void:
 		_frame(e)
 
 
+# ---- the forests: 160 000 things, of which only those around somebody exist one by one
+func _cell64(p: Vector3) -> int:
+	return clampi(int(p.z + 4096.0) >> 6, 0, 127) * 128 + clampi(int(p.x + 4096.0) >> 6, 0, 127)
+
+
+## everything within r of p can be touched
+func need(p: Vector3, r: float) -> void:
+	var x0 := clampi(int(p.x - r + 4096.0) >> 6, 0, 127)
+	var x1 := clampi(int(p.x + r + 4096.0) >> 6, 0, 127)
+	for z in range(clampi(int(p.z - r + 4096.0) >> 6, 0, 127), clampi(int(p.z + r + 4096.0) >> 6, 0, 127) + 1):
+		for x in range(x0, x1 + 1):
+			if not full.has(z * 128 + x):
+				_fill(z * 128 + x)
+
+
+func _fill(c: int) -> void:
+	var l := []
+	for i in range(first[c], first[c + 1]):
+		var o := i * 6
+		var ki := int(raw[o])
+		var k: String = kinds[ki]
+		var t: Array = TREE[k]
+		var p := Vector3(raw[o + 1], raw[o + 2], raw[o + 3])
+		var s: float = raw[o + 4] * t[1]
+		var e := {"k": k, "p": p, "s": s, "ry": raw[o + 5], "hp": float(t[0]) * s, "on": true, "r": t[2] * s, "key": Vector3i(ki, c & 127, c >> 7), "i": i, "id": i}
+		l.append(e)
+		var g := _cell(p)
+		if not grid.has(g):
+			grid[g] = []
+		grid[g].append(e)
+	full[c] = l
+
+
+## nobody is near, and nothing has happened to them: numbers in a list again
+func _drop_cell(c: int) -> bool:
+	for e in full[c]:
+		if marked.has(e.id) or e.has("burn") or e.hp < float(TREE[e.k][0]) * e.s - .01:
+			return false
+	for e in full[c]:
+		var g := _cell(e.p)
+		if grid.has(g):
+			grid[g] = grid[g].filter(func(q): return q.get("id", raw_n) >= raw_n)
+			if grid[g].is_empty():
+				grid.erase(g)
+	full.erase(c)
+	return true
+
+
+## every picture of this one there is at the moment: [multimesh, number, is it a mere shape?]
+func _drawn(e: Dictionary) -> Array:
+	var out := []
+	var c := _cell64(e.p)
+	if vis.has(c) and vis[c].has(e.key.x):
+		out.append([vis[c][e.key.x][0].multimesh, e.id - vis[c][e.key.x][1], false])
+	if spot_at.mid[e.id] < 0:
+		return out
+	var b := (c >> 9) * 32 + ((c & 127) >> 2)
+	if mid.has(b) and mid[b].has(e.key.x):
+		out.append([mid[b][e.key.x].multimesh, spot_at.mid[e.id], false])
+	b = (c >> 10) * 16 + ((c & 127) >> 3)
+	if rim.has(b):
+		for q in rim[b]:
+			var i: int = q[1] + spot_at.rim[e.id]
+			if SHAPE.get(e.k, 0) == q[3]:
+				var o := i * 16
+				var a: PackedFloat32Array = bufs.rim
+				out.append([q[0].multimesh, spot_at.rim[e.id], Vector3(Vector2(a[o], a[o + 2]).length(), a[o + 5], Vector2(a[o], a[o + 2]).length()) / maxf(e.s, .001)])
+	return out
+
+
+func _mmi(mesh: Mesh, buf: PackedFloat32Array, shade: bool, box: AABB) -> MultiMeshInstance3D:
+	var n := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
+	n.multimesh = mm
+	n.custom_aabb = box
+	if not shade:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return n
+
+
+func _box(l: int, x: int, z: int, more: float) -> AABB:
+	var s := 64 << l
+	var v: Vector2 = G.terrain.spans[l][z * (128 >> l) + x]
+	return AABB(Vector3(x * s - 4096.0, v.x - 6.0, z * s - 4096.0), Vector3(s, v.y - v.x + 12.0, s)).grow(more)
+
+
+func _show_cell(c: int) -> void:
+	var d := {}
+	var a := first[c]
+	var end := first[c + 1]
+	while a < end:
+		var ki := int(raw[a * 6])
+		var b := a
+		while b < end and int(raw[b * 6]) == ki:
+			b += 1
+		var k: String = kinds[ki]
+		var nd: float = TREE[k][3]
+		var n := _mmi(G.prop_mesh(k, nd), bufs.near.slice(a * 16, b * 16), k not in ["reeds", "bush_dry"], _box(0, c & 127, c >> 7, G.prop_aabb(k).get_longest_axis_size() * 1.7))
+		n.visibility_range_end = nd + 50.0
+		d[ki] = [n, a]
+		a = b
+	vis[c] = d
+	if full.has(c):
+		_as_is(full[c])
+
+
+func _as_is(l: Array) -> void:
+	for e in l:
+		if marked.has(e.id):
+			upd(e)
+			cust(e)
+
+
+func _show_mid(b: int) -> void:
+	var d := {}
+	for q in runs.mid.get(b, []):
+		var k: String = kinds[q[0]]
+		d[q[0]] = _mmi(G.prop_mesh("far_" + k, -TREE[k][3]), bufs.mid.slice(q[1] * 16, (q[1] + q[2]) * 16), false, _box(2, b & 31, b >> 5, 14.0))
+	mid[b] = d
+	for z in 4:
+		for x in 4:
+			var c := ((b >> 5) * 4 + z) * 128 + (b & 31) * 4 + x
+			if full.has(c):
+				_as_is(full[c])
+
+
+const SHAPE := {"tree_pine": 1, "tree_snow": 1, "palm": 2, "acacia": 2, "fernpalm": 2, "mushtree": 2, "cactus": 3, "crag_0": 3, "crag_1": 3, "crag_2": 3, "redrock_0": 3, "redrock_1": 3}      # as in tools/wood.py
+## a wood on the horizon: a handful of triangles a tree
+func _horizon() -> void:
+	var m: ShaderMaterial = G.shader_mat("rim")
+	var shapes := []
+	for s in 4:
+		var rows: Array = [[[0.0, .10, 3], [.22, .55, 6], [.60, 1.0, 6], [1.0, .12, 6]], [[0.0, .85, 6], [.10, 1.0, 6], [1.0, .02, 6]], [[0.0, .07, 3], [.66, .10, 6], [.72, 1.0, 6], [1.0, .25, 6]], [[-.1, 1.0, 5], [.55, .85, 5], [1.0, .30, 5]]][s]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in rows.size() - 1:
+			for j in 6:
+				var q := []
+				for v in [[i, j], [i, j + 1], [i + 1, j], [i + 1, j + 1]]:
+					var a: float = v[1] * TAU / 6 + (.4 * v[0] if s != 1 else 0.0)
+					q.append(Vector3(cos(a) * rows[v[0]][1], rows[v[0]][0], sin(a) * rows[v[0]][1]))
+				for v in [q[0], q[1], q[2], q[1], q[3], q[2]]:
+					st.set_normal(Vector3(v.x, .15 + (v.y - .45) * .9, v.z).normalized())
+					st.add_vertex(v)
+		st.index()
+		var am := st.commit()
+		am.surface_set_material(0, m)
+		shapes.append(am)
+	for b in runs.rim:
+		rim[b] = []
+		for q in runs.rim[b]:
+			rim[b].append([_mmi(shapes[q[0]], bufs.rim.slice(q[1] * 16, (q[1] + q[2]) * 16), false, _box(3, b & 15, b >> 4, 14.0)), q[1], q[2], q[0]])
+
+
+## what is drawn keeps up with whoever is looking
+func _follow(dt: float) -> void:
+	var p: Vector3 = G.player.cam.global_position
+	if p.distance_squared_to(from_) > 144.0:
+		var jump := p.distance_to(from_) > 400.0
+		from_ = p
+		line_.clear()
+		var x0 := (int(p.x + 4096.0) >> 6)
+		var z0 := (int(p.z + 4096.0) >> 6)
+		for z in range(maxi(0, z0 - 6), mini(127, z0 + 6) + 1):
+			for x in range(maxi(0, x0 - 6), mini(127, x0 + 6) + 1):
+				var c := z * 128 + x
+				var d := _off(p, x, z, 64.0)
+				if d < 290.0 and not vis.has(c) and first[c + 1] > first[c]:
+					line_.append([d, 0, c])
+		for z in range(maxi(0, z0 / 4 - 4), mini(31, z0 / 4 + 4) + 1):
+			for x in range(maxi(0, x0 / 4 - 4), mini(31, x0 / 4 + 4) + 1):
+				var b := z * 32 + x
+				var d := _off(p, x, z, 256.0)
+				if d < 840.0 and not mid.has(b):
+					line_.append([d * .35, 1, b])
+		line_.sort_custom(func(a, b): return a[0] > b[0])
+		for c in vis.keys():
+			if _off(p, c & 127, c >> 7, 64.0) > 350.0:
+				for k in vis[c]:
+					vis[c][k][0].queue_free()
+				vis.erase(c)
+		for b in mid.keys():
+			if _off(p, b & 31, b >> 5, 256.0) > 960.0:
+				for k in mid[b]:
+					mid[b][k].queue_free()
+				mid.erase(b)
+		for b in rim:      # and far enough away every second tree will do, and then every fourth
+			var d := _off(p, b & 15, b >> 4, 512.0)
+			for q in rim[b]:
+				q[0].visible = d > 60.0 or true
+				q[0].multimesh.visible_instance_count = -1 if d < 1700.0 else (maxi(1, q[2] / 2) if d < 3200.0 else maxi(1, q[2] / 4))
+		if jump:
+			while not line_.is_empty():
+				_next()
+	var t := Time.get_ticks_usec()
+	while not line_.is_empty() and Time.get_ticks_usec() - t < 1200:
+		_next()
+	tidy_t -= dt
+	if tidy_t < 0:
+		tidy_t = 4.0
+		var n := 0
+		for c in full.keys():
+			if G.net.gap(Vector3((c & 127) * 64 - 4064.0, 0, (c >> 7) * 64 - 4064.0)) > 420.0 and _drop_cell(c):
+				n += 1
+				if n > 12:
+					break
+
+
+func _next() -> void:
+	var q: Array = line_.pop_back()
+	if q[1] == 0 and not vis.has(q[2]):
+		_show_cell(q[2])
+	elif q[1] == 1 and not mid.has(q[2]):
+		_show_mid(q[2])
+
+
+func _off(p: Vector3, x: int, z: int, s: float) -> float:
+	var a := x * s - 4096.0
+	var b := z * s - 4096.0
+	return maxf(maxf(a - p.x, p.x - a - s), maxf(b - p.z, p.z - b - s))
+
+
 func near(p: Vector3, r: float) -> Array:
 	var out := []
+	need(p, r + 3.0)
 	var c := _cell(p)
 	var n := int(ceil(r / 8.0))
 	for z in range(-n, n + 1):
@@ -255,7 +530,14 @@ func push_out(p: Vector3, r: float) -> Vector3:
 func by_id(id: int):
 	if id >= first_n:
 		return late.get(id)
-	return props[id] if id >= 0 else null
+	if id >= raw_n:
+		return props[id - raw_n]
+	if id < 0:
+		return null
+	var c := _cell64(Vector3(raw[id * 6 + 1], 0, raw[id * 6 + 3]))
+	if not full.has(c):
+		_fill(c)
+	return full[c][id - first[c]]
 
 
 func plant_id(k: String, p: Vector3, s: float, ry: float, id: int) -> void:
@@ -447,7 +729,7 @@ func rebuild(p: Vector3, r: float) -> void:
 
 func rebuild_(p: Vector3, r: float) -> void:
 	B.rebuild(p, r)
-	for e in props:
+	for e in marked.values():
 		if (not e.on or e.get("ch", 0.0) > 0 or e.has("burn")) and Vector2(e.p.x - p.x, e.p.z - p.z).length() < r and not e.has("gone"):
 			regrow_(e, r < 500)
 
@@ -471,6 +753,7 @@ func wipe_(p: Vector3, r0: float, r1: float, dir: Vector3, ca: float) -> void:
 	var c := _cell(p)
 	var n := int(ceil(minf(r1, 460.0) / 8.0)) + 1
 	var show := 0
+	need(p, minf(r1, 460.0) + 16.0)
 	for z in range(-n, n + 1):
 		for x in range(-n, n + 1):
 			var l := sqrt(float(x * x + z * z)) * 8.0
@@ -638,6 +921,7 @@ func regrow_(e: Dictionary, show := true) -> void:
 	e["ch"] = 0.0
 	e["em"] = 0.0
 	burning.erase(e)
+	marked.erase(e.id)
 	e.hp = float(TREE[e.k][0]) * e.s
 	cust(e)
 	if e.k in WIDE or e.k in HULL:
@@ -658,7 +942,7 @@ func new_day() -> void:
 	if G.net.client:
 		return
 	var l := PackedInt32Array()
-	for e in props:
+	for e in marked.values():
 		if (not e.on or e.get("ch", 0.0) > .1) and not e.has("gone") and G.net.gap(e.p) > 110 and G.terrain.h(e.p.x, e.p.z) > e.p.y - 1.2:      # (nothing grows back in mid-air)
 			regrow_(e, false)
 			l.append(e.id)
@@ -700,12 +984,33 @@ func _sow() -> void:
 		if where == "" or not GROW.has(id):
 			continue
 		for b in where.split(" "):
-			for i in [85, 46, 24, 10, 4][D.ING[id][1]]:
-				var p: Vector3 = T.random_spot(b, rng)
-				if p != Vector3.ZERO and T.dist_path(p) > 2.0:
-					plant(id, p, rng)
+			if not sow_by.has(b):
+				sow_by[b] = []
+			sow_by[b].append([id, [6.4, 3.4, 1.8, .75, .32][D.ING[id][1]]])
 	for i in 6:  # starter patch beside the hut
 		plant(["embercap", "dewbell", "sunpetal", "skyfeather", "oakheart", "nightshade"][i], T.at(Vector3(9 + i * 2.6, 0, 11 + (i % 2) * 3.4)), rng)
+
+
+## 128 m of country gets its flowers and herbs when somebody first comes near. Always the same ones
+func _sow_square(x: int, z: int) -> void:
+	sown[z * 64 + x] = true
+	var T = G.terrain
+	var o := Vector3(x * 128 - 4096.0, 0, z * 128 - 4096.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = z * 64 + x + 991
+	var bs := {}
+	for q in [Vector2(20, 20), Vector2(108, 20), Vector2(64, 64), Vector2(20, 108), Vector2(108, 108)]:
+		bs[T.biome_at(o.x + q.x, o.z + q.y)] = true
+	for b in bs:
+		for q in sow_by.get(b, []):
+			var n: float = q[1]
+			for i in int(n) + (1 if rng.randf() < n - int(n) else 0):
+				var p := o + Vector3(rng.randf() * 128.0, 0, rng.randf() * 128.0)
+				if T.biome_at(p.x, p.z) != b:
+					continue
+				p.y = T.h(p.x, p.z)
+				if p.y > .8 and T.water.stands(p.x, p.z) < p.y - .1 and T.normal(p.x, p.z).y > .8 and T.dist_path(p) > 2.0:
+					plant(q[0], p, rng)
 
 
 func plant(id: String, p: Vector3, rng: RandomNumberGenerator) -> void:
@@ -930,6 +1235,12 @@ func _wild_tick() -> void:
 	var p: Vector3 = G.player.cam.global_position
 	var c := Vector2i(int(floor(p.x / 32.0)), int(floor(p.z / 32.0)))
 	var made := 0
+	for q in [Vector2(0, 0), Vector2(100, 0), Vector2(-100, 0), Vector2(0, 100), Vector2(0, -100), Vector2(80, 80), Vector2(-80, 80), Vector2(80, -80), Vector2(-80, -80)]:
+		var sx := int(p.x + q.x + 4096.0) >> 7
+		var sz := int(p.z + q.y + 4096.0) >> 7
+		if sx >= 0 and sz >= 0 and sx < 64 and sz < 64 and not sown.has(sz * 64 + sx):
+			_sow_square(sx, sz)
+			break
 	for z in range(-3, 4):
 		for x in range(-3, 4):
 			for it in wgrid.get(c + Vector2i(x, z), []):
@@ -1081,6 +1392,7 @@ func _process(dt: float) -> void:
 	if G.player == null:
 		return
 	dt *= G.ts
+	_follow(get_process_delta_time())
 	_items(dt if G.ts > .05 else get_process_delta_time())
 	wild_t -= get_process_delta_time()
 	if wild_t < 0:

@@ -16,8 +16,12 @@ void vertex() {
 	float n = textureLod(noise_tex, VERTEX.xy * .16 + VERTEX.zz * .21 + fx_time * .006, 0.).r;
 	VERTEX += NORMAL * (n - .45) * .26;
 	op = VERTEX;
+	vec2 o = MODEL_MATRIX[3].xz;
+	vec3 along = round(vec3(cam_pos.x - o.x, 0., cam_pos.z - o.y) / 5200.) * 5200.;      // the same clouds over every land
+	VERTEX *= smoothstep(2580., 2200., max(abs(o.x + along.x - cam_pos.x), abs(o.y + along.z - cam_pos.z)));
+	MODELVIEW_MATRIX[3] += VIEW_MATRIX * vec4(along, 0.);
 	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz + along;
 	vec3 to = wp - CAMERA_POSITION_WORLD;
 	float far = length(to), r = punch_r * smoothstep(60., 220., far);
 	if (r > .001) {      // it slides aside, round the hole
@@ -25,7 +29,7 @@ void vertex() {
 		r *= rough(to);
 		float a = acos(clamp(dot(to, punch), -1., 1.)), b = sqrt(a * a + r * r);
 		wp = CAMERA_POSITION_WORLD + (punch * cos(b) + normalize(to - punch * dot(to, punch) + 1e-5) * sin(b)) * far;
-		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.)).xyz;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp - along, 1.)).xyz;
 	}
 }
 void fragment() {

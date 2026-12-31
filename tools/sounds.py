@@ -1019,7 +1019,113 @@ def wolf():
     vary("wolfroar", 3, roar, .50, fade=.2)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf"]:
+def ring():
+    """the voices of whoever comes out of the gates"""
+    def crow():
+        # cock-a-doodle-doo: four notes, the third one held far too long
+        d = 2.5; t = T(d)
+        k = np.array([0, .10, .16, .20, .30, .36, .42, .60, 1.35, 2.0, 2.4, 2.5])
+        f = np.array([430, 560, 500, 560, 690, 610, 640, 800, 830, 640, 400, 380.])
+        a = np.array([0, 1, .25, .1, 1, .2, .4, 1, 1, .8, .15, 0])
+        f = np.interp(t, k, f) * .62 * (1 + .012 * np.sin(TAU * 26 * t) + drift(d, 30, -.02, .02))
+        ph = TAU * np.cumsum(f) / R
+        x = sum(np.sin(n * ph + n) / n ** .75 for n in range(1, 15))
+        x = filt(x, 500, 3400) + .35 * filt(x, 1700, 2600) + noise(d, 900, 4200) * .25
+        x *= 1 + .35 * np.sin(TAU * np.cumsum(drift(d, 20, 55, 95)) / R)
+        return room(np.tanh(x * np.interp(t, k, a) * .8), 1.6, .20, 4200)
+    vary("crow_big", 2, crow, .62, fade=.1)
+    def toll():
+        d = 3.4
+        f = 132 * rng.uniform(.995, 1.005)
+        x = struck(f * np.array([.5, 1, 1.19, 1.56, 2.0, 2.66, 3.01, 4.1, 5.4]), [.5, 1, .55, .4, .5, .3, .22, .12, .08], np.array([2.2, 1.5, 1.2, .9, .8, .5, .4, .25, .15]), d, .002)
+        x[:int(.2 * R)] += wood(180, .2, 1.4)[:int(.2 * R)] * .5
+        return room(x, 2.6, .24, 3200)
+    vary("toll", 2, toll, .72, fade=.4)
+    def tick():
+        return room(wood(780, .10, 1.2) + .5 * np.pad(wood(1400, .05, .8), (0, int(.10 * R) - int(.05 * R))), .3, .08, 6000)
+    vary("tick", 3, tick, .5)
+    def boil():
+        d = 1.5; o = Z(d)
+        for i in range(46):
+            add(o, drop(rng.uniform(110, 420), rng.uniform(.018, .06)), rng.uniform(0, 1.2), rng.uniform(.3, 1))
+        return room(np.tanh((o + noise(d, 80, 500) * bump(d, .5) * .8) * 1.1), .9, .16, 2600)
+    vary("boil", 2, boil, .66, fade=.2)
+    def rattle():
+        d = .9; o = Z(d)
+        for i in range(13):
+            add(o, wood(rng.uniform(520, 1250), .10, .9), i * .045 + rng.uniform(0, .025), rng.uniform(.4, 1) * (1 - i / 17))
+        return room(o, .7, .14, 5200)
+    vary("rattle", 3, rattle, .5)
+    def flutter():
+        d = 1.0; o = Z(d); at = 0.
+        for i in range(8):
+            w = noise(.11, 90, 900) * bump(.11, .03) + noise(.11, 900, 3200) * bump(.11, .02) * .25
+            add(o, w, at, .6 + .4 * np.sin(i)); at += .105 * rng.uniform(.9, 1.1)
+        return room(o, .6, .12, 3600)
+    vary("flutter", 2, flutter, .5)
+    def cannon():
+        d = 1.5; t = T(d)
+        x = np.sin(TAU * np.cumsum(58 * (1 + 1.2 * np.exp(-t * 34))) / R) * np.exp(-t * 6) + noise(d, 50, 900) * np.exp(-t * 11) * 1.5 + noise(d, 900, 5000) * np.exp(-t * 60)
+        return room(np.tanh(x * 1.5), 1.8, .22, 3000)
+    vary("cannon", 2, cannon, .85)
+    def snip():
+        d = .34
+        x = Z(d); add(x, noise(.14, 700, 4200) * bump(.14, .10) * .4, 0); add(x, wood(330, .18, 1.6) + np.pad(rock(1.2, .12), (0, int(.18 * R) - int(.12 * R))), .11, 1.2)
+        return room(x, .5, .10, 5200)
+    vary("snip", 2, snip, .66)
+
+
+def hooks():
+    """wire and gas"""
+    def shot():
+        d = .42; t = T(d)
+        x = noise(d, 700, 7000) * np.exp(-t * 34) * 1.3 + noise(d, 90, 500) * np.exp(-t * 26) * 2.0
+        zip_ = air(d, 2200, 5200, .16, .1) * bump(d, .05) * .55
+        ring = struck(np.array([1840, 2710, 3390, 4620.]), [.5, .4, .3, .2], [.05, .04, .03, .02], d)
+        return room(np.tanh(x + ring * .5) + zip_, .5, .10, 7000)
+    vary("hook_shot", 3, shot, .6)
+    def bite():
+        d = .30
+        x = struck(np.array([920, 1475, 2330, 3150, 4410.]) * rng.uniform(.94, 1.06), [1, .8, .6, .4, .3], [.030, .024, .018, .012, .008], d)
+        add(x, rock(.8, .12), .0, 1.4)
+        return room(x, .4, .10, 5600)
+    vary("hook_bite", 3, bite, .6)
+    def gas():
+        d = .55; t = T(d)
+        x = noise(d, 1400, 9000) * np.minimum(1, t / .012) * np.exp(-t * 5.5) + noise(d, 180, 900) * np.minimum(1, t / .012) * np.exp(-t * 9) * .9
+        return room(x * (1 + .25 * drift(d, 30, -1, 1)), .4, .08, 8000)
+    vary("gas", 3, gas, .5)
+    def reel():
+        d = .24; o = Z(d); at = 0.
+        while at < d - .03:
+            add(o, wood(1250 * rng.uniform(.95, 1.05), .03, .35), at, rng.uniform(.6, 1.)); at += .021
+        return o * bump(d, .06, .6)
+    vary("reel", 2, reel, .4)
+
+
+def cellar():
+    def handbell():
+        d = 1.9
+        return room(struck(1046.5 * np.array([.5, 1, 2.01, 2.99, 4.2]), [.25, 1, .32, .16, .07], [1.0, .8, .4, .2, .09], d, .0015), 1.4, .22)
+    vary("handbell", 1, handbell, .5, fade=.4)
+    def cork():
+        d = 1.0; t = T(d)
+        x = np.sin(TAU * np.cumsum(170 + 620 * np.exp(-t * 26)) / R) * np.exp(-t * 17) * 1.5
+        x[:int(.12 * R)] += noise(.12, 200, 2600) * np.exp(-T(.12) * 46) * 1.3
+        x += noise(d, 1200, 7000) * bump(d, .06) * .16
+        return room(np.tanh(x * 1.4), 1.2, .22, 5200)
+    vary("cork", 2, cork, .8, fade=.2)
+    def kettle():
+        d = 3.0; t = T(d)
+        g = np.minimum(1, t / .7) ** 1.6 * np.minimum(1, (d - t) / .8)
+        f = 1150 + 620 * np.minimum(1, t / 1.0) ** .6 + 22 * np.sin(TAU * 6.3 * t)
+        ph = TAU * np.cumsum(f) / R
+        x = np.sin(ph) + .38 * np.sin(ph * 1.503) + .16 * np.sin(ph * 2.0)
+        return room(x * g * .5 + noise(d, 1800, 8000) * g * .5 + noise(d, 200, 900) * bump(d, .3) * .3, 1.8, .24, 6000)
+    vary("kettle", 1, kettle, .5, fade=.3)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

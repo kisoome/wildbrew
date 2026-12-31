@@ -211,6 +211,10 @@ func _below() -> void:
 					var b := btn("Put it on the other side", func(): _set_look(S[1], 1 - int(LOOK.full(G.look)[S[1]] != 0)), 16)
 					b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 					under.add_child(b)
+				if slot == "hat" and l.hat in LOOK.UNDER and l.hair != 29:
+					var b := btn("Wear it over the hair" if l.hatunder != 0 else "Wear it under the hair", func(): _set_look("hatunder", 1 - int(LOOK.full(G.look).hatunder != 0)), 16)
+					b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+					under.add_child(b)
 
 
 func _grid(gap := 5) -> HFlowContainer:
@@ -557,7 +561,7 @@ func _dress() -> void:
 	if arm_view:
 		arm_view.queue_free()
 		arm_view = null
-	var w := LOOK.weapon(l)
+	var w = LOOK.weapon(l)
 	if w:
 		var sk: Skeleton3D = mdl_view.find_children("*", "Skeleton3D", true, false)[0]
 		var at: BoneAttachment3D = sk.get_node_or_null("Grip")

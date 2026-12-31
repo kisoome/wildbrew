@@ -2,7 +2,7 @@ extends Node3D
 ## One look, worn by any number of people at once. The clothes are sewn into a single mesh, every movement is filmed once from a real body into a
 ## texture, and from then on the graphics card moves them all. Whoever thinks for them (horde.gd) only says where each one goes and what it does.
 const BODY := preload("res://scripts/extra.gd")
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 const ROW := 64
 const F := 20              # numbers for each of them, see write()
 ## name, how fast forwards, how fast up, seconds, pictures, goes round, [states], what the hands do, weapon out
@@ -433,7 +433,7 @@ func _cook() -> void:
 		g.multimesh = mm
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if k == SHADE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.visible = false
-		g.custom_aabb = AABB(Vector3(-1100, -300, -1100), Vector3(2200, 900, 2200))
+		g.add_to_group("wide")
 		add_child(g)
 		mms.append(g)
 		ib.append(null)

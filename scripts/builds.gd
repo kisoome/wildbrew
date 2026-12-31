@@ -2,11 +2,11 @@ extends Node3D
 ## Houses, towers, bridges and ruins, all made of loose pieces that hold each other up.
 const DCAP := 800
 const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
-	"t_panel", "t_win", "t_gable", "w_gable", "t_thatch", "l_log", "l_win", "b_wall", "b_roof", "w_plank", "w_win", "t_awning"]
+	"t_panel", "t_win", "t_gable", "w_gable", "t_thatch", "l_log", "l_win", "b_wall", "b_roof", "w_plank", "w_win", "t_awning", "m_hedge", "m_rack"]
 const KINDS := ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
-	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top"]
+	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top", "m_hedge", "m_rack", "m_jar"]
 ## from further off a house is one set of painted boxes: [what is painted on, colour underneath or "" for that of the real thing]
-const PAINT := {"t_panel": [1, "f4e3c4"], "t_win": [2, "f4e3c4"], "p_window": [8, ""], "t_stone": [3, ""], "r_wall": [3, ""], "t_roof": [4, ""], "l_log": [5, ""], "l_win": [8, ""], "w_plank": [6, ""], "w_win": [8, ""], "b_wall": [6, ""], "a_win": [7, "e6b27e"], "t_gable": [9, "f4e3c4"], "w_gable": [10, ""]}
+const PAINT := {"t_panel": [1, "f4e3c4"], "t_win": [2, "f4e3c4"], "p_window": [8, ""], "t_stone": [3, ""], "r_wall": [3, ""], "t_roof": [4, ""], "l_log": [5, ""], "l_win": [8, ""], "w_plank": [6, ""], "w_win": [8, ""], "b_wall": [6, ""], "a_win": [7, "e6b27e"], "t_gable": [9, "f4e3c4"], "w_gable": [10, ""], "m_hedge": [0, "5c9142"], "m_rack": [0, "6e4c3c"], "m_jar": [0, "c08a62"]}
 const WHOLE := ["q_dome", "q_onion", "q_cone", "p_thead", "p_thorn", "p_troof", "p_ttop", "p_twall", "p_tband"]      # never boxes: too round
 const CLOSE := 46.0      # how near you have to be for the real pieces
 var list := []
@@ -28,7 +28,7 @@ func setup() -> void:
 		mm.visible_instance_count = 0
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
-		n.custom_aabb = AABB(Vector3(-1300, -60, -1300), Vector3(2600, 600, 2600))
+		n.add_to_group("wide")
 		add_child(n)
 		dmm[k] = mm
 
@@ -528,6 +528,8 @@ func bridge(a: Vector3, c: Vector3, wood: bool) -> void:
 				for e in [-1, 1]:
 					var g: float = G.terrain.h(o.x + sd.x * e * 1.5, o.z + sd.z * e * 1.5) - .6
 					var top := o.y + 1.1
+					if top < g + .4:
+						continue
 					_pc(b, "p_beam", Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(top - g, 1.4, 1.4)), Vector3(o.x + sd.x * e * 1.6, (top + g) * .5, o.z + sd.z * e * 1.6)), Vector3((top - g) * .5, .15, .15))
 		else:
 			for e in [-1, 0, 1]:

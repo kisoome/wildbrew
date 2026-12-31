@@ -24,6 +24,7 @@ var god: bool:          # nothing can hurt you
 	set(v):
 		rules.hurt = not v
 ## how the two of you play. In the adventure these stay as they are; in the sandbox they are switches.
+const EDGE := 7000.0      # nobody gets further out to sea than this
 const STORY := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": true, "hp": 1.0, "duel": 1.0}
 const FREE := {"hurt": false, "mana": true, "cool": true, "ff": true, "mobs": true, "hp": 1.0, "duel": 1.0}
 const DUEL := {"hurt": true, "mana": false, "cool": false, "ff": true, "mobs": false, "hp": 2.0, "duel": 1.0}

@@ -442,7 +442,7 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 		else:
 			tiles.append([T.tile_dist(k, o), k])
 	var things := []
-	for e in W.props:
+	for e in W.marked.values():
 		if not e.on or e.get("ch", 0.0) > 0 or e.has("burn"):
 			things.append([Vector2(e.p.x - o.x, e.p.z - o.z).length(), e])
 	var homes := []
@@ -513,7 +513,7 @@ func _rewind(_f: Vector3, _a: Vector3) -> void:
 		if is_instance_valid(q):
 			q.queue_free()
 	# anything that caught fire or fell while the wall was on its way
-	for e in W.props:
+	for e in W.marked.values():
 		if e.get("ch", 0.0) > 0 or e.has("burn"):
 			W.regrow_(e, false)
 	W.fire.clear()
@@ -810,7 +810,7 @@ func _keep_hold(id: String) -> bool:
 
 ## is the button still down for this one?
 func _held(H: Dictionary) -> bool:
-	if not is_same(hold, H):
+	if not is_same(hold, H) or not H.has("id"):
 		return false
 	if DRAIN.has(H.id) and not ghost and actor == null and not G.rules.mana:
 		var f := Engine.get_process_frames()

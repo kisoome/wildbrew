@@ -34,13 +34,27 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 
 While flying, Space goes up and Ctrl goes down.
 
+With the hook gear on:
+
+| Key | Action |
+| --- | --- |
+| Q / E | Left / right hook, for as long as you hold it |
+| Space | Gas. Tap a direction twice for a burst |
+| Wheel | Reel in and out |
+| Left mouse / right mouse | Cut / spin |
+| R | Take it off |
+
 ## The world
 
 Ingredients grow where they live: flowers in meadows, coral on shores, crystals in rock. Small animals can be caught; bigger ones and monsters drop what they carry. The wizards of Thistledown, and a few people further out, hand out quests. They also defend the village.
 
-Highmere, the walled capital, stands on the coast south of Thistledown, with its harbour in front of the south gate. Other lands have villages in their own manner: Amberfield in the autumn hills, Mossbeck in the woods, Frosthollow in the snow and Palmwell in the desert. Horses, bears, goats, monkeys and elephants live in the wild; cows and pigs stay on the farms. Bears and elephants hit back.
+Highmere, the walled capital, stands on a lake well south of Thistledown, with its harbour in front of the south gate. Other lands have villages in their own manner: Amberfield in the autumn hills, Mossbeck in the woods, Frosthollow in the snow, Palmwell in the desert, Windwhistle in the high north and Saltmarrow by the eastern sea. Horses, bears, goats, monkeys and elephants live in the wild; cows and pigs stay on the farms. Bears and elephants hit back.
 
 Fire and lightning set grass, trees and houses alight, and it spreads. Water and ice put it out. Long falls hurt unless you brew something to soften them.
+
+The land is about eight kilometres across, islands included. Nine lookouts made of stacked jars, each with a great kettle on top, stand around it: walk up, let the kettle whistle, and the places nearby are drawn on your map. Broken teapots pour springs that heal. There are three labyrinths, inns on the long roads, camps, wrecks and a lot of old crockery nobody cleared away.
+
+Six cellars go deep underground. A cork plugs the way in two places in each, and it only comes out when you have worked out what is next to it: scales, bells, glasses that pass on a ray of light, colours to brew, lamps, or a path only a firefly knows. There is always a note. What is solved stays solved, and friends solve it together.
 
 ### The adventure
 
@@ -63,7 +77,7 @@ You also choose what kind of person you are. Each kind looks different and has i
 
 - **Werewolves** turn at night, whether they like it or not, and it takes a moment. The wolf runs on all fours.
 - **Vampires** drink from others, turn into a bat, throw lances of blood, and do not mend in sunlight.
-- **Skeletons** leave their bones behind when beaten and go on as a wisp. A wisp is weak and cannot cast, but if it gets back to the bones, which are marked on screen, it stands up again.
+- **Skeletons** leave their bones behind when beaten and go on as a wisp. A wisp can fly but cannot cast, and nothing can touch it for the first three seconds. If it gets back to the bones, which are marked on screen, it stands up again.
 - **Everyone else:** humans, elves, dragonborn, merfolk, stonekin, slimes, dryads, catfolk, oni, fairies, celestials and fox spirits. The Wardrobe says what each can do.
 
 Pause has separate volumes for sounds, music and nature.
@@ -72,7 +86,7 @@ Pause has separate volumes for sounds, music and nature.
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 146 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
+Some trios make one of 147 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
 
 The last three depend on how long you keep your hand on the ground. Tap, and something small and embarrassed turns up; hold, and it goes all the way to something the size of a hill. Each has its own moves on the right mouse button, and big ones keep eating mana.
 
@@ -113,6 +127,10 @@ Every round goes like this:
 3. **Back to the wilds,** somewhere else, until somebody has won the most rounds.
 
 The host sets the number of rounds (or endless), the minutes in the wilds, whether you keep your spells from round to round, the fights needed to win a round, and whether you may fight in the wilds. Your own bag, book and level are never touched.
+
+### Boss waves
+
+In the Colosseum, alone or together: one boss after another, each harder than the last. Pick two spells to begin with, then another card and a blessing after every wave. Stand next to a friend who has fallen to help them up. It is over when all of you are down. The bosses also live out in the world.
 
 ## Saving
 

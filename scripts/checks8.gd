@@ -1,5 +1,5 @@
 extends RefCounted
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 ## Pictures of the rooms and the people: "--shot rooms=sb,mir,race,arena,pace"
 var C
 var M
@@ -2640,9 +2640,8 @@ func _views() -> void:
 	G.sandbox = true
 	G.god = true
 	M.clear_mobs()
-	var cam := Camera3D.new()
-	M.add_child(cam)
-	cam.far = 4000
+	M.photo = true      # the player's own eye, moved by hand: everything that loads by itself loads around it
+	var cam: Camera3D = G.player.cam
 	if C.opt("night", "") != "":
 		G.day_t = float(C.opt("night", ".75"))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -2653,12 +2652,26 @@ func _views() -> void:
 	var vp: Viewport = M.get_viewport()
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 	for q in C.opt("v", "").split("+"):
-		var ab: PackedStringArray = q.split(">")
-		var a: PackedStringArray = ab[0].split(":")
-		var t: PackedStringArray = ab[1].split(":")
-		var p: Vector3 = G.terrain.at(Vector3(float(a[0]), 0, float(a[2]))) + Vector3(0, float(a[1]), 0)
-		var to: Vector3 = G.terrain.at(Vector3(float(t[0]), 0, float(t[2]))) + Vector3(0, float(t[1]), 0)
+		var p: Vector3
+		var to: Vector3
+		if q.begins_with("@"):       # @mine:2 a hall down there, @mine:d its door
+			var z: PackedStringArray = q.substr(1).split(":")
+			var d: Dictionary = G.world.deep[z[0]]
+			if z[1] == "d":
+				p = d.way[0] - d.u * 20.0 + Vector3(4, 5, 3)
+				to = d.way[0] + Vector3(0, 2.5, 0)
+			else:
+				var h: Array = d.halls[int(z[1])]
+				p = h[0] - d.u * h[1] * .72 + Vector3(0, 3.4, 0)
+				to = h[0] + d.u * 5.0 + Vector3(0, 1.6, 0)
+		else:
+			var ab: PackedStringArray = q.split(">")
+			var a: PackedStringArray = ab[0].split(":")
+			var t: PackedStringArray = ab[1].split(":")
+			p = G.terrain.at(Vector3(float(a[0]), 0, float(a[2]))) + Vector3(0, float(a[1]), 0)
+			to = G.terrain.at(Vector3(float(t[0]), 0, float(t[2]))) + Vector3(0, float(t[1]), 0)
 		G.player.global_position = G.terrain.at(p + (p - to).normalized() * 6.0) + Vector3(0, .2, 0)
+		M.foot = p
 		G.player.vel = Vector3.ZERO
 		G.life._farms()
 		if shots.size() < C.opt("row", "").split("/", false).size():      # one of each, side by side, across the first view
@@ -2681,7 +2694,7 @@ func _views() -> void:
 				await G.wait(1.2)
 			await G.wait(5.0)
 		var n := 0
-		while n < 40:
+		while n < int(C.opt("wait", "60")):
 			cam.global_position = p
 			cam.look_at(to)
 			cam.current = true
@@ -2695,30 +2708,31 @@ func _views() -> void:
 			cam.current = true
 			await M.get_tree().process_frame
 		var ms := (Time.get_ticks_usec() - t0) / 40000.0
+		print("rooms views %s: gpu %.1f, process %.1f ms, memory %d MB, card %d MB" % [q, RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, OS.get_static_memory_usage() / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
 		print("rooms views %s: %.1f ms a frame, %d draws, %.2f M triangles" % [q, ms, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME) + RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), (RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) + RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)) / 1e6])
 		if C.opt("why", "") != "":
 			var B = G.world.B
 			var sun: DirectionalLight3D = M.sun
-			var near := B.list.reduce(func(l, b): return l + b.mm.values(), []) as Array
-			var far: Array = B.list.filter(func(b): return b.has("fn")).map(func(b): return b.fn)
-			var pr: Array = G.world.mms.values().map(func(g): return g.node) + G.world.fmms.values().map(func(g): return g.node)
-			for z in [["as it is", [], 0], ["houses near", near, 1], ["houses far", far, 1], ["trees and things", pr, 1], ["shadows of near houses", near, 2], ["shadows of far houses", far, 2], ["shadows of things", pr, 2], ["all shadows", [], 3]]:
-				var old: Array = z[1].map(func(x): return [x.visible, x.cast_shadow])
-				for x in z[1]:
-					if z[2] == 1: x.visible = false
-					else: x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if z[2] == 3: sun.shadow_enabled = false
-				var u0 := 0
-				for i in 60:
-					if i == 15: u0 = Time.get_ticks_usec()
+			var W2 = G.world
+			var flat := func(d): return d.values().reduce(func(l, x): return l + x.values(), [])
+			var lists := {"ground": G.terrain.nodes.values(), "caves": G.terrain.caves.get_children(), "trees near": flat.call(W2.vis).map(func(x): return x[0]), "trees mid": flat.call(W2.mid), "trees on the horizon": W2.rim.values().reduce(func(l, x): return l + x.map(func(y): return y[0]), []),
+				"built things": W2.mms.values().map(func(x): return x.node) + W2.fmms.values().map(func(x): return x.node), "houses": B.list.reduce(func(l, b): return l + b.mm.values(), []) + B.list.filter(func(b): return b.has("fn")).map(func(b): return b.fn), "grass": M.turf.map(func(x): return x.n), "sea": [M.sea], "pools": G.terrain.water.meshes + G.terrain.lava.meshes, "clouds": M.sky.mms, "post": [G.fx.post]}
+			for nm in ["as it is"] + lists.keys() + ["shadows", "glow"]:
+				var ns: Array = lists.get(nm, []).filter(func(x): return x is Node3D and x.visible)
+				var cs := ns.map(func(x): return x.layers)
+				for x in ns: x.layers = 0
+				if nm == "shadows": M.sun.shadow_enabled = false
+				if nm == "glow": M.env.glow_enabled = false
+				var sum := 0.0
+				for i in 26:
 					cam.global_position = p
 					cam.look_at(to)
-					cam.current = true
 					await M.get_tree().process_frame
-				print("rooms views   without %s: %.1f ms, process %.1f ms, gpu %.1f" % [z[0], (Time.get_ticks_usec() - u0) / 45000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())])
-				if z[2] == 3: sun.shadow_enabled = true
-				for i in old.size():
-					z[1][i].visible = old[i][0]; z[1][i].cast_shadow = old[i][1]
+					if i > 5: sum += RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+				print("rooms why without %s (%d): gpu %.1f, %d draws, %.2f M" % [nm, ns.size(), sum / 20.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6])
+				for i in ns.size(): ns[i].layers = cs[i]
+				M.sun.shadow_enabled = true
+				M.env.glow_enabled = true
 		var im: Image = vp.get_texture().get_image()
 		im.convert(Image.FORMAT_RGB8)
 		im.resize(W, W * im.get_height() / im.get_width(), Image.INTERPOLATE_LANCZOS)
@@ -2951,3 +2965,1099 @@ func _skim() -> void:
 	P.states.erase("golden")
 	await G.wait(1.2)
 	print("rooms skim: and back %.2f, aura '%s'" % [P.kin.lyc.gold, P.kin.aura_k])
+
+
+const FIENDS := {"rooster": "peck scratch crow eggs flutter sunrise", "kettle": "ladle splash pour lidthrow boilover devour", "mothqueen": "dustfall gust flare swoops snuff guests",
+	"puppet": "cards tangle webbing pirouette troupe", "captain": "snip broadside scuttle tide whirl", "clock": "swing hands chime hourglass cuckoos windback"}
+
+
+## every move of the ones from the colosseum: how hard it is on somebody who just stands there, and on somebody who walks
+func _fiends() -> void:
+	G.sandbox = true
+	var P = G.player
+	var at0 := Vector3(330, 0, -190)
+	if C.opt("far", "") != "":
+		at0 = Vector3(float(C.opt("far", "")), 0, 150)
+	G.rules.hp = 5.0
+	Engine.time_scale = 3.0
+	for k in C.opt("who", ",".join(FIENDS.keys())).split(","):
+		var line := ""
+		for n in FIENDS[k].split(" "):
+			for walk in [false, true]:
+				var got := []
+				for s in [0, 2]:
+					M.clear_mobs()
+					P.revive()
+					P.vel = Vector3.ZERO
+					P.global_position = G.terrain.at(at0)
+					G.god = false
+					var gap_: float = {"peck": 6, "ladle": 6, "devour": 7, "snip": 6, "swing": 6, "whirl": 8, "pirouette": 7}.get(n, 13)
+					var c = M.spawn(k, G.terrain.at(P.global_position + P.facing() * gap_), {"team": 0})
+					c.pop = 1.0
+					c.stage = s
+					c.tgt = P
+					c.rotation.y = atan2(P.global_position.x - c.global_position.x, P.global_position.z - c.global_position.z)
+					c.cd = 99.0
+					await G.wait(.2)
+					P.hp = G.max_hp()
+					M.auto_in = Vector2(1, 0) if walk else Vector2.ZERO
+					c._start(n, P.global_position)
+					c.cd = 99.0
+					var sp: Array = c.span(n)
+					await G.wait(sp[0] + sp[1] + 1.2)
+					M.auto_in = Vector2.ZERO
+					if is_instance_valid(c) and not (is_finite(c.mdl.position.y) and c.global_position.is_finite()):
+						print("rooms fiends %s %s WRONG lost" % [k, n])
+					got.append(int((1.0 - P.hp / G.max_hp()) * 100))
+				line += "  %s%s %s" % [n, " walking" if walk else "", got]
+		print("rooms fiends %s (percent of health lost, by stage):%s" % [k, line])
+	M.clear_mobs()
+	Engine.time_scale = 1.0
+
+
+## and what they look like while they do it
+func _fpics() -> void:
+	G.sandbox = true
+	G.god = true
+	G.ui.hud.visible = false
+	var P = G.player
+	var cam := Camera3D.new()
+	M.add_child(cam)
+	cam.fov = 60
+	cam.far = 1500
+	for k in C.opt("who", ",".join(FIENDS.keys())).split(","):
+		var l: Array = ["nap", "stand", "walk"] + Array(FIENDS[k].split(" ")) if C.opt("nap", "") == "" else ["nap"]
+		if C.opt("nap", "") == "" or at_ == 0:
+			_grid(3, 3, 620, 400)
+		for n in l:
+			M.clear_mobs()
+			P.global_position = G.terrain.at(Vector3(-30, 0, 20))
+			P.vel = Vector3.ZERO
+			P.yaw = 0.0
+			if n == "nap":
+				P.global_position = G.terrain.at(P.global_position - P.facing() * 26.0)
+			await G.wait(.2)
+			var c = M.spawn(k, G.terrain.at(P.global_position + P.facing() * (40.0 if n == "nap" else 14.0)), {"team": 0, "boss": true, "asleep": n == "nap"})
+			c.pop = 1.0
+			c.stage = 1
+			c.tgt = P
+			c.cd = 99.0
+			c.rotation.y = atan2(P.global_position.x - c.global_position.x, P.global_position.z - c.global_position.z)
+			var f: Vector3 = Vector3(sin(c.rotation.y), 0, cos(c.rotation.y))
+			var side := f.cross(Vector3.UP)
+			var mid: Vector3 = c.global_position + f * 2.0 + Vector3(0, 3.0, 0)
+			cam.global_position = mid + f * 10.5 + side * 9.5 + Vector3(0, 2.5, 0)
+			cam.look_at(mid)
+			cam.current = true
+			await G.wait(.6)
+			if n == "stand":
+				c.put("root", 9)
+			elif n == "nap":
+				pass
+			elif n == "walk":
+				c.busy = 0.0
+				await G.wait(.8)
+			else:
+				c._start(n, P.global_position)
+				c.cd = 99.0
+				await G.wait(c.span(n)[0] + minf(c.span(n)[1] * .35, .5) + float(C.opt("late", "0")))
+			cam.current = true
+			await _put(3, 620, 400)
+			M.photo = false
+		_save("fiend_" + k)
+	cam.queue_free()
+	P.cam.current = true
+
+
+func _fdbg() -> void:
+	G.sandbox = true
+	G.god = false
+	G.rules.hp = 5.0
+	var P = G.player
+	for q in [["captain", "scuttle", 13], ["captain", "whirl", 8], ["mothqueen", "flare", 13], ["kettle", "lidthrow", 13]]:
+		M.clear_mobs()
+		P.revive()
+		P.global_position = G.terrain.at(Vector3(330, 0, -190))
+		var c = M.spawn(q[0], G.terrain.at(P.global_position + P.facing() * float(q[2])), {"team": 0})
+		c.pop = 1.0
+		c.tgt = P
+		c.cd = 99.0
+		await G.wait(.2)
+		c.rotation.y = atan2(P.global_position.x - c.global_position.x, P.global_position.z - c.global_position.z)
+		c._start(q[1], P.global_position)
+		var l := ""
+		for i in 12:
+			await G.wait(.3)
+			l += " %.1f/%.1f%s" % [c.global_position.distance_to(P.global_position), c.global_position.y - P.global_position.y, "s" if c.dash_t > 0 else ""]
+			if i == 4: l += " <hp %.2f, shots %d>" % [P.hp / G.max_hp(), G.magic.projs.size() if "projs" in G.magic else -1]
+		print("rooms fdbg %s %s: %s hp %.2f" % [q[0], q[1], l, P.hp / G.max_hp()])
+
+
+## the boss waves, alone: somebody of average talent picks cards, runs about and casts whatever is ready
+func _waves() -> void:
+	seed(int(C.opt("seed", "1")))
+	G.sandbox = true
+	G.duel.lobby = true
+	var P = G.player
+	var U = G.duel
+	var bad := 0
+	var e: String = U.start({"waves": true, "hard": int(C.opt("hard", "1"))})
+	if e != "" or not U.wv or U.phase != "ready":
+		print("rooms waves WRONG did not start: ", e, U.phase)
+		return
+	print("rooms waves cards: %s" % [U.hand])
+	if G.ui.open != "cards" or U.hand[0].size() != 5 or U.picks != [2, 0]:
+		print("rooms waves WRONG first cards ", G.ui.open, U.picks)
+	Engine.time_scale = float(C.opt("speed", "4"))
+	var most := int(C.opt("most", "12"))
+	var A = G.magic.legs
+	var t0 := G.now
+	var log_ := ""
+	var dir_ := 1.0
+	var hits := 0.0
+	var last: float = P.hp
+	var real := Time.get_ticks_msec()
+	var held := 0.0
+	while U.on and U.n <= most and Time.get_ticks_msec() - real < int(C.opt("ms", "100000")):
+		await M.get_tree().process_frame
+		if U.phase == "ready":
+			if U.picks[0] > 0: U.take_spell(U.hand[0][0])
+			elif U.picks[1] > 0: U.take_boon(U.hand[1][0])
+			t0 = G.now
+			last = P.hp
+			hits = 0.0
+		elif U.phase == "fight":
+			var foe = null
+			for c in G.creatures:
+				if c.kind != "player" and c.boss and not c.dead:
+					foe = c
+			if foe != null and not P.dead:
+				var to: Vector3 = foe.mid() - P.mid()
+				P.yaw = atan2(-to.x, -to.z)
+				P.pitch = asin(clampf(to.normalized().y, -1, 1))
+				P.aim = foe.mid()
+				if randf() < .004: dir_ = -dir_
+				M.auto_in = Vector2(dir_, .4 if Vector2(to.x, to.z).length() < 9 else (-.6 if Vector2(to.x, to.z).length() > 22 else 0.0))
+				if A.hold.has("id"):
+					held += M.get_process_delta_time()
+					if held < 1.6: A.hold["seen"] = Time.get_ticks_msec()
+				else:
+					held = 0.0
+					if randf() < .12:
+						for i in 8:
+							var s = G.bar[(P.sel + 1 + i) % 8]
+							if s != null and P.cds.get(s.id, 0.0) < P.t and P.mana >= s.mana:
+								P.sel = (P.sel + 1 + i) % 8
+								P.try_cast(true)
+								break
+						if P.mana < 25: P.melee()
+			if P.hp < last: hits += last - P.hp
+			last = P.hp
+		elif U.phase == "pause" and not log_.ends_with("w%d" % U.n):
+			print("rooms waves %d x%.1f (%s, %s): %.0f s, lost %.0f%% of health, spells %s" % [U.n, U.notes, "+".join(PackedStringArray(U.who)), U.twist, U.took, hits / G.max_hp() * 100, G.bar.filter(func(s): return s != null).map(func(s): return s.leg)])
+			log_ += "w%d" % U.n
+		elif U.phase == "over":
+			print("rooms waves over at wave %d (%s, %s) after %.0f s; boss left %s" % [U.n, "+".join(PackedStringArray(U.who)), U.twist, G.now - t0, G.creatures.filter(func(c): return c.kind != "player" and c.boss).map(func(c): return "%d%%" % int(c.hp / c.maxhp * 100))])
+			break
+	M.auto_in = Vector2.ZERO
+	if U.phase == "over" and G.ui.open != "duel_end":
+		print("rooms waves WRONG no end page")
+	if U.phase == "over" and C.opt("again", "1") == "1":
+		U.once_more()
+		await G.wait(.5)
+		print("rooms waves again: %s wave %d, spells %d %s" % [U.phase, U.n, G.book.size(), "" if U.phase == "ready" and U.n == 1 and G.book.size() == 1 else "WRONG"])
+	U.finish()
+	await G.wait(.5)
+	Engine.time_scale = 1.0
+	print("rooms waves home: on %s, sandbox %s, sums %s %s" % [U.on, G.sandbox, U.sums, "" if not U.on and G.sandbox and not U.wv else "WRONG"])
+
+
+## the wisp on its own: just out and safe, a moment later, up in the air
+func _wisp() -> void:
+	var P = G.player
+	_grid(4, 1, 460, 420)
+	G.day_t = .36
+	await C.view(M, Vector3(318, 0, -172), -.85, -.1)
+	G.look = _of(3)
+	P.restyle()
+	await G.wait(1.0)
+	G.rules.hurt = true
+	P.ghost_t = 0
+	P.damage(9999, "fire")
+	for q in [.5, 1.2, 1.7, .8]:
+		M.auto_in = Vector2(0, -1)
+		P.pitch = .35
+		await G.wait(q)
+		await _put(4, 460, 420)
+	M.auto_in = Vector2.ZERO
+	_save("wisp")
+
+
+## how smooth it is to cross the country at speed: every slow frame, and what was going on
+func _dash() -> void:
+	G.sandbox = true
+	G.god = true
+	M.clear_mobs()
+	M.photo = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var cam: Camera3D = G.player.cam
+	for run in C.opt("v", "0:40:0>2500:0:-1500").split("+"):
+		var a: PackedStringArray = run.split(">")[0].split(":")
+		var b: PackedStringArray = run.split(">")[1].split(":")
+		var p := Vector3(float(a[0]), 0, float(a[2]))
+		var e := Vector3(float(b[0]), 0, float(b[2]))
+		var up := float(a[1])
+		var d := (e - p).normalized()
+		var v := float(C.opt("speed", "60"))
+		G.player.global_position = G.terrain.at(p)
+		var l := PackedFloat32Array()
+		var worst := []
+		var t0 := Time.get_ticks_usec()
+		var y: float = G.terrain.h(p.x, p.z) + up
+		var n := 0
+		while n < 40 or p.distance_to(e) > 20 and l.size() < 3000:
+			n += 1
+			var dt := (Time.get_ticks_usec() - t0) / 1e6
+			t0 = Time.get_ticks_usec()
+			if n > 40:
+				l.append(dt * 1000.0)
+				if dt > .022:
+					worst.append("%d@%d,%d" % [int(dt * 1000), int(p.x), int(p.z)])
+				p += d * v * minf(dt, .05)
+			y = lerpf(y, maxf(G.terrain.h(p.x, p.z), G.terrain.h(p.x + d.x * 60, p.z + d.z * 60)) + up, minf(1, dt * 2.0))
+			cam.global_position = Vector3(p.x, y, p.z)
+			cam.look_at(cam.global_position + d * 10 + Vector3(0, -1.5, 0))
+			G.player.global_position = Vector3(p.x, y - 2, p.z)
+			G.player.vel = Vector3.ZERO
+			await M.get_tree().process_frame
+		l.sort()
+		var s := 0.0
+		for q in l: s += q
+		print("rooms dash %s: %d frames, middle %.1f ms, 95%% %.1f, 99%% %.1f, worst %.1f, average %.1f. Slow ones: %d %s" % [run, l.size(), l[l.size() / 2], l[int(l.size() * .95)], l[int(l.size() * .99)], l[-1], s / l.size(), worst.size(), ", ".join(worst.slice(0, 14))])
+
+
+## the ways down: dug once and kept in data/holes.tile. Also: can you walk in, and is there rock overhead?
+func _holes() -> void:
+	var V = G.terrain.caves
+	print("rooms holes: %d tiles hollow" % V.base.size())
+	for n in G.world.deep:
+		var d: Dictionary = G.world.deep[n]
+		var s := ""
+		var q: Vector3 = d.way[0] + Vector3(0, 1.0, 0)
+		var bad := 0
+		var thin := 0
+		var wet := 0
+		for i in d.way.size() - 1:
+			for k in 30:
+				var p: Vector3 = d.way[i].lerp(d.way[i + 1], k / 30.0)
+				var y: float = V.under(p.x, p.z, q.y + .6)
+				if absf(y - q.y) > 1.6 and not (i == 0 and k < 8) or V.dens(Vector3(p.x, y + 1.5, p.z)) < .3:
+					bad += 1
+				if i > 1 and G.terrain.h(p.x, p.z) - y < 7.0:
+					thin += 1
+				if G.terrain.pond(p.x, p.z) > y + .1:
+					wet += 1
+				q = Vector3(p.x, y, p.z)
+		for h in d.halls:
+			s += " hall r%d floor %.0f rock %.0f" % [h[1], h[0].y, G.terrain.h(h[0].x, h[0].z) - h[0].y]
+		C.ok(bad == 0 and thin == 0, "%s: a way you can walk, under rock (%d steps too high, %d thin, %d wet).%s" % [n, bad, thin, wet, s])
+	if C.opt("keep", "") != "":
+		var b := var_to_bytes({"plans": G.world.deep, "holes": V.base}).compress(FileAccess.COMPRESSION_GZIP)
+		var f := FileAccess.open(C.opt("keep", ""), FileAccess.WRITE)
+		f.store_buffer(b)
+		f.close()
+		var l := []
+		for n in G.world.deep:
+			var d: Dictionary = G.world.deep[n]
+			for k in 14:
+				var p: Vector3 = d.way[0] + d.u * (k * 2.0 - 22.0)
+				l.append([snappedf(p.x, .1), snappedf(p.z, .1), 5.0])
+		f = FileAccess.open(C.opt("keep", "").get_base_dir() + "/clear.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(l))
+		f.close()
+		print("rooms holes kept: %d kB" % (b.size() / 1024))
+
+
+## heights around a place, for whoever plans something there: v=x:z:step
+func _ground() -> void:
+	for q in C.opt("v", "").split("+"):
+		var a: PackedStringArray = q.split(":")
+		var s := float(a[2])
+		print("rooms ground around ", q)
+		for z in range(-8, 9):
+			var l := ""
+			for x in range(-8, 9):
+				var p := Vector2(float(a[0]) + x * s, float(a[1]) + z * s)
+				var w: float = G.terrain.water.stands(p.x, p.y)
+				l += "%5d%s" % [G.terrain.h(p.x, p.y), "~" if w > G.terrain.h(p.x, p.y) else " "]
+			print("rooms ", l)
+
+
+## which places have ended up in the water, or on a slope
+func _pads() -> void:
+	var T = G.terrain
+	for n in T.info.pads:
+		var q: Array = T.info.pads[n]
+		var wet := 0
+		var lo := 1e9
+		var hi := -1e9
+		for r in [q[2] * .9, q[2] + 20.0, q[2] + 45.0]:
+			for k in 24:
+				var p := Vector2(q[0] + cos(k * TAU / 24) * r, q[1] + sin(k * TAU / 24) * r)
+				var h: float = T.h(p.x, p.y)
+				if T.water.stands(p.x, p.y) > h:
+					wet += 1
+				if r < q[2]:
+					lo = minf(lo, h)
+					hi = maxf(hi, h)
+		if wet > 12 or hi - lo > 5.0:
+			print("rooms pad %-12s at %5d %5d  y %.1f  wet %d of 72  rim %.0f..%.0f  %s, road %.0f m" % [n, q[0], q[1], T.h(q[0], q[1]), wet, lo, hi, T.biome_at(q[0], q[1]), T.dist_path(Vector3(q[0], 0, q[1]))])
+
+
+## the map, whole and close, and the strip at the top. And do the merchants keep to the roads?
+func _chart() -> void:
+	_grid(3, 1, 1280, 800)
+	for n in ["home", "village", "capital", "stable", "castle", "sky1", "inn_west", "mine", "topsky1", "amberfield"]:
+		G.places[n] = true
+	G.day_t = .4
+	G.player.global_position = G.terrain.at(Vector3(300, 0, 760)) + Vector3(0, .2, 0)
+	G.player.yaw = atan2(-(620.0 - 300.0), -(1180.0 - 760.0))
+	await G.wait(1.0)
+	G.ui.visible = true
+	await _put(3, 1280, 800)
+	G.ui.show_panel("map")
+	await G.wait(.6)
+	await _put(3, 1280, 800)
+	G.ui.map_z = 4.0
+	G.ui.map_c = Vector2(300, 700)
+	G.ui._map_fit()
+	G.ui.map_pick = "stable"
+	await G.wait(.3)
+	await _put(3, 1280, 800)
+	for id in ["joss", "quill"]:
+		var e: Dictionary = M.saga.sellers[id]
+		var off := 0.0
+		var len_ := 0.0
+		for q in e.tt:
+			var a: Vector2 = q[2]
+			var b: Vector2 = q[3]
+			len_ += a.distance_to(b)
+			for i in 6:
+				var p := a.lerp(b, i / 6.0)
+				off = maxf(off, G.terrain.dist_path(Vector3(p.x, 0, p.y)))
+		print("rooms chart %s: %.1f km round, %.1f m/s, never further than %.0f m from a road, %d stops" % [id, len_ / 1000.0, e.spd, off, e.tt.filter(func(q): return q[2] == q[3]).size()])
+	_save("chart")
+
+
+## what the new places do
+func _lands() -> void:
+	var T = G.terrain
+	var V = T.caves
+	var W = G.world
+	var P = G.player
+	G.sandbox = false
+	G.god = true
+	# ---- a dungeon that somebody blew up is there again when the land heals
+	var d: Dictionary = W.deep["crypt"]
+	var h: Vector3 = d.halls[1][0]
+	P.global_position = Vector3(h.x, V.under(h.x, h.z, h.y + 1.0) + .1, h.z)
+	await G.wait(1.5)
+	C.ok(P.global_position.y < T.h(h.x, h.z) - 5.0, "you stand in the second hall, %.0f m under the grass" % (T.h(h.x, h.z) - P.global_position.y))
+	var probe := []
+	for i in 40:
+		probe.append(h + Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * i * .5 + Vector3(0, 2.0 + i % 9, 0))
+	var before := probe.map(func(p): return V.dens(p))
+	var k: int = (int(h.z + T.H) >> 6) * T.TN + (int(h.x + T.H) >> 6)
+	var tiles := {}
+	for p in probe:
+		tiles[(int(p.z + T.H) >> 6) * T.TN + (int(p.x + T.H) >> 6)] = true
+	T.hold(T._rect(h, 30))
+	V.bore(h + Vector3(0, 4, 0), h + Vector3(8, 14, 3), 9.0, 9.0, .1)
+	T._touch(T._rect(h, 30), true, true)
+	var moved := 0
+	for i in probe.size():
+		moved += int(absf(V.dens(probe[i]) - before[i]) > .3)
+	for q in tiles:
+		T.mend(q, 1.0)
+	var off := 0
+	for i in probe.size():
+		off += int(absf(V.dens(probe[i]) - before[i]) > .1)
+	C.ok(moved > 5 and off == 0, "a hall blown open (%d of 40 places changed) is whole again after the land is put back (%d still wrong)" % [moved, off])
+	V.bore(h + Vector3(0, 4, 0), h + Vector3(8, 14, 3), 9.0, 9.0, .1)
+	T.restore()
+	off = 0
+	for i in probe.size():
+		off += int(absf(V.dens(probe[i]) - before[i]) > .1)
+	C.ok(off == 0, "and after a new game (%d wrong)" % off)
+	# ---- somebody lives there
+	var n0 := 0
+	for q in G.life.camp_up:
+		for c in G.life.camp_up[q]:
+			if is_instance_valid(c) and c.global_position.distance_to(h) < 80.0:
+				n0 += int(c.global_position.y < T.h(c.global_position.x, c.global_position.z) - 3.0)
+	await G.wait(1.0)
+	C.ok(n0 >= 5, "foes in the halls: %d of them under the rock" % n0)
+	# ---- a lookout
+	var t: Vector3 = W.spots["sky3"]
+	P.global_position = t + Vector3(3.5, 45.0, 0)
+	P.vel = Vector3.ZERO
+	await G.wait(2.6)
+	C.ok(P.global_position.y > t.y + 43.0, "the top of the lookout holds you (%.1f m up)" % (P.global_position.y - t.y))
+	C.ok(G.places.has("topsky3") and G.ui._marked("nest") and not G.ui._marked("mesa"), "from up there the places around are on the map")
+	# ---- up the ramp on foot: is there floor all the way?
+	var sp: PhysicsDirectSpaceState3D = P.get_world_3d().direct_space_state
+	var holes := 0
+	var steep := 0
+	var e = W.props.filter(func(q): return q.k == "skytower" and q.p.distance_to(t) < 5.0)[0]
+	var B := Basis(Vector3.UP, e.ry)
+	var last := -1.0
+	for i in 236:
+		var a := i * TAU * 2.5 / 240.0
+		var y := 44.0 * i / 240.0
+		var q: Vector3 = e.p + B * Vector3(cos(a) * 4.7, y + 2.2, -sin(a) * 4.7)
+		var hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(q, q - Vector3(0, 4.0, 0), 1))
+		if hit.is_empty():
+			holes += int(i > 3)
+			print("rooms gap at step %d, %.1f m up" % [i, y])
+			continue
+		if last > 0 and absf(hit.position.y - last) > .55:
+			steep += 1
+		last = hit.position.y
+		if i < 9:
+			print("rooms floor step %d: %.2f, normal %s, ground %.2f" % [i, last - e.p.y, hit.normal, T.h(q.x, q.z) - e.p.y])
+	C.ok(holes == 0 and steep < 2, "the way up the lookout has a floor everywhere (%d gaps, %d steps too high)" % [holes, steep])
+	# ---- and now really walk it
+	P.global_position = e.p + B * Vector3(4.9, .6, -.6)
+	P.vel = Vector3.ZERO
+	await G.wait(.3)
+	M.auto_in = Vector2(0, -1)
+	var high := 0.0
+	var t0: float = G.now
+	while G.now - t0 < 24.0 and high < 44.0 and (high > 1.0 or G.now - t0 < 5.0):
+		var l: Vector3 = B.inverse() * (P.global_position - e.p)
+		var a := atan2(-l.z, l.x)
+		var goal: Vector3 = e.p + B * Vector3(cos(a + .35) * 4.8, l.y, -sin(a + .35) * 4.8)
+		var g_: Vector3 = goal - P.global_position
+		P.yaw = atan2(-g_.x, -g_.z)
+		high = maxf(high, l.y)
+		if int((G.now - t0) * 2.0) != int((G.now - t0 - M.get_process_delta_time()) * 2.0) and G.now - t0 < 4.0:
+			print("rooms climb %.1f s: turn %.2f, out %.1f, up %.2f, speed %.1f, wall %s, input %s" % [G.now - t0, a, Vector2(l.x, l.z).length(), l.y, P.vel.length(), P.is_on_wall(), M.auto_in])
+		await M.get_tree().process_frame
+	M.auto_in = Vector2.ZERO
+	C.ok(high > 43.8, "you can walk all the way up (%.1f m in %.0f s)" % [high, G.now - t0])
+	# ---- warm water
+	var w: Vector3 = W.wells[0]
+	P.global_position = T.at(w + Vector3(6, 0, 0)) + Vector3(0, .2, 0)
+	G.god = false
+	P.hp = G.max_hp() * .4
+	await G.wait(3.0)
+	C.ok(P.hp > G.max_hp() * .45, "the spring does you good: %.0f%% to %.0f%%, water %.1f over the bottom" % [40.0, P.hp / G.max_hp() * 100.0, T.water.stands(w.x, w.z) - T.h(w.x, w.z)])
+	G.god = true
+	# ---- everything stands somewhere sensible
+	var bad := []
+	for c in W.chests:
+		if c.p.y < T.under(c.p.x, c.p.z, c.p.y + .5) - 1.0:
+			bad.append(c.p)
+	C.ok(bad.is_empty(), "%d chests, %d of them buried %s" % [W.chests.size(), bad.size(), str(bad.slice(0, 5))])
+	print("rooms lands done: camps %d, chests %d, props built %d" % [W.camps.size(), W.chests.size(), W.props.size()])
+
+
+func _shops() -> void:
+	var S = M.saga
+	for k in 6:
+		await G.wait(.5)
+		print("rooms shops ", S.men.keys().map(func(i): return [i, S.men[i].global_position.round() if is_instance_valid(S.men[i]) else null, S.men[i].dead if is_instance_valid(S.men[i]) else null, S.men[i].hp if is_instance_valid(S.men[i]) else null]))
+	print("rooms gone ", G.life.gone)
+
+
+## a trip through the trees on two wires
+func _hooks() -> void:
+	var P = G.player
+	var L = M.legends
+	var T = G.terrain
+	G.sandbox = true
+	G.god = true
+	G.rules.mobs = false
+	M.clear_mobs()
+	G.bar[0] = D.leg_spell("gear")
+	P.sel = 0
+	P.global_position = T.at(Vector3(-1532, 0, -990)) + Vector3(0, .2, 0)
+	P.vel = Vector3.ZERO
+	await G.wait(1.0)
+	P.try_cast(true)
+	await G.wait(.4)
+	C.ok(L.worn() and P.geared(), "it is on")
+	# what is there to hold on to round here
+	var best := {}
+	var far := 0.0
+	for i in 72:
+		P.yaw = i * TAU / 72.0
+		P.pitch = .16
+		await M.get_tree().process_frame
+		await M.get_tree().process_frame
+		var q: Dictionary = L._seek()
+		if q.get("kind", "") == "prop":
+			var d: float = q.p.distance_to(P.mid())
+			if d > far and d < 75.0:
+				far = d
+				best = {"yaw": P.yaw, "q": q}
+	C.ok(far > 15.0, "a tree %.0f m away to hook" % far)
+	P.yaw = best.yaw
+	await G.wait(.2)
+	var bot := {"R": true}
+	L.rig["bot"] = bot
+	var st: Vector3 = P.global_position
+	var t0: float = G.now
+	var top := 0.0
+	var high := 0.0
+	var stuck_at := -1.0
+	while G.now - t0 < 2.4:
+		await M.get_tree().process_frame
+		if stuck_at < 0 and L.rig.R.state == 2:
+			stuck_at = G.now - t0
+		top = maxf(top, P.vel.length())
+		high = maxf(high, P.global_position.y - T.h(P.global_position.x, P.global_position.z))
+	C.ok(stuck_at > 0 and stuck_at < 1.0, "it bites after %.2f s" % stuck_at)
+	C.ok(top > 20.0 and high > 3.0, "and pulls: up to %.0f m/s, %.0f m over the ground, %.0f m along" % [top, high, st.distance_to(P.global_position)])
+	bot.clear()
+	await G.wait(.3)
+	C.ok(L.rig.R.state in [0, 3], "let go, and it comes back")
+	# gas, a burst, and the landing
+	P.global_position = T.at(Vector3(0, 0, -200)) + Vector3(0, 45, 0)
+	P.vel = Vector3(0, 0, -20)
+	P.yaw = 0.0
+	P.air = true
+	bot.gas = true
+	M.auto_in = Vector2(0, -1)
+	await G.wait(1.0)
+	var v1: float = P.vel.length()
+	C.ok(v1 > 27.0, "gas makes it faster: %.0f m/s" % v1)
+	bot.erase("gas")
+	bot.d = true
+	await G.wait(.07)
+	bot.erase("d")
+	await G.wait(.07)
+	bot.d = true
+	await G.wait(.1)
+	C.ok(P.vel.x > 14.0, "twice to the right and you go right: %.0f m/s" % P.vel.x)
+	bot.clear()
+	M.auto_in = Vector2.ZERO
+	var hp0: float = P.hp
+	G.god = false
+	t0 = G.now
+	while P.air and G.now - t0 < 6.0:
+		await M.get_tree().process_frame
+	var v2 := Vector2(P.vel.x, P.vel.z).length()
+	await G.wait(.4)
+	var v3 := Vector2(P.vel.x, P.vel.z).length()
+	C.ok(v2 > 12.0 and v3 > v2 * .55 and P.hp >= hp0 - 1.0, "you land and slide: %.0f, then %.0f m/s, health %.0f of %.0f" % [v2, v3, P.hp, hp0])
+	G.god = true
+	# reeling round a point: the speed stays
+	await G.wait(1.0)
+	# blades: slowly, and at speed
+	var hurt := []
+	for sp in [0.0, 40.0]:
+		M.clear_mobs()
+		var c = M.spawn("troll", T.at(Vector3(0, 0, -30)), {"team": 0})
+		c.hp = 99999.0
+		c.maxhp = 99999.0
+		await G.wait(.4)
+		P.global_position = c.global_position + Vector3(0, 1.0 if sp > 0 else .1, 1.8 + sp * .16)
+		P.yaw = 0.0
+		P.pitch = -.05
+		P.air = sp > 0
+		P.vel = Vector3(0, 2.0 if sp > 0 else 0.0, -sp)
+		L.rig.cd = 0.0
+		if sp > 0:
+			await G.wait(.06)
+		P.try_cast(true)
+		await G.wait(.6)
+		hurt.append(99999.0 - c.hp)
+	C.ok(hurt[0] > 10.0 and hurt[1] > hurt[0] * 2.5, "a cut standing still does %.0f, one in passing %.0f" % hurt)
+	P.sel = 1
+	await G.wait(.2)
+	C.ok(L.worn(), "another spell in your hand, and the hooks are still there")
+	P.sel = 0
+	P.unmake()
+	await G.wait(.3)
+	C.ok(not L.worn() and not P.has_state("gear"), "off again")
+	print("rooms hooks")
+
+
+## from beside: a picture of somebody in the middle of it
+func _snap(off: Vector3, cols := 4, at_up := 1.0) -> void:
+	var P = G.player
+	M.photo = true
+	var b := Basis(Vector3.UP, P.mdl.rotation.y)
+	var to: Vector3 = P.global_position + Vector3(0, at_up, 0)
+	P.cam.global_position = to + b * off
+	P.cam.look_at(to, Vector3.UP)
+	await _put(cols, 640, 480, Rect2i(320, 0, 1200, 900) if M.get_viewport().get_visible_rect().size.x > 1500 else Rect2i())
+	M.photo = false
+
+
+func _hookpics() -> void:
+	var P = G.player
+	var L = M.legends
+	var T = G.terrain
+	_grid(4, 4, 640, 480)
+	G.sandbox = true
+	G.god = true
+	G.rules.mobs = false
+	M.clear_mobs()
+	G.day_t = .42
+	G.ui.visible = false
+	G.bar[0] = D.leg_spell("gear")
+	P.sel = 0
+	P.global_position = T.at(Vector3(-1532, 0, -990)) + Vector3(0, .2, 0)
+	await G.wait(1.5)
+	P.try_cast(true)
+	await G.wait(1.0)
+	await _snap(Vector3(.9, .3, 2.0))
+	await _snap(Vector3(-1.6, .4, -1.6))
+	M.auto_in = Vector2(0, -1)
+	await G.wait(.7)
+	await _snap(Vector3(2.2, .3, .8))
+	M.auto_in = Vector2.ZERO
+	await G.wait(.3)
+	P.global_position += Vector3(0, 9, 0)
+	P.vel = Vector3(0, 3, -14)
+	P.yaw = 0.0
+	P.pitch = .1
+	P.air = true
+	L.rig["bot"] = {"R": true}
+	await G.wait(.13)
+	await _snap(Vector3(3.2, .4, .5))
+	await G.wait(.25)
+	await _snap(Vector3(3.0, .4, .5))
+	await G.wait(.25)
+	L.rig.bot["L"] = true
+	await _snap(Vector3(2.4, .2, 1.8))
+	L.rig.bot["gas"] = true
+	await G.wait(.35)
+	await _snap(Vector3(-2.6, .6, -2.2))
+	L.rig.bot = {}
+	P.vel = Vector3(0, 2, -34)
+	P.global_position = T.at(P.global_position) + Vector3(0, 14, 0)
+	await G.wait(.3)
+	await _snap(Vector3(2.8, .2, .6))
+	for w in [.07, .12, .19]:
+		L.rig.cd = 0.0
+		L.rig.way = -1.0
+		P.vel = Vector3(0, 3, -30)
+		L.blade(0)
+		await G.wait(w)
+		await _snap(Vector3(1.6, .8, 2.2))
+		await G.wait(.3)
+	for w in [.12, .3]:
+		L.rig.cd = 0.0
+		P.vel = Vector3(0, 5, -30)
+		L.blade(1)
+		await G.wait(w)
+		await _snap(Vector3(2.2, 1.0, 1.6))
+		await G.wait(.5)
+	P.global_position = T.at(Vector3(0, 0, -200)) + Vector3(0, .4, 0)
+	P.vel = Vector3(0, -2, -30)
+	await G.wait(.3)
+	await _snap(Vector3(2.2, .4, 1.6), 4, .7)
+	await G.wait(1.6)
+	P.vel = Vector3.ZERO
+	P.global_position = T.at(P.global_position) + Vector3(0, .1, 0)
+	await G.wait(.6)
+	for w in [.10, .17]:
+		L.rig.cd = 0.0
+		L.blade(0)
+		await G.wait(w)
+		await _snap(Vector3(1.0, .7, 2.4))
+		await G.wait(.4)
+	_save("hookpics")
+
+
+## hair under things: heads=idea or hair:hat[:mask],...
+func _heads() -> void:
+	var P = G.player
+	var l: Array = C.opt("heads", "ninja").split(",")
+	var cols := 6
+	_grid(cols, int(ceil(l.size() / 2.0)), 380, 380)
+	G.ui.visible = false
+	G.day_t = .40
+	G.rules.mobs = false
+	M.clear_mobs()
+	await C.view(M, Vector3(318, 0, -172), -.85, -.1)
+	for q in l:
+		var lk: Dictionary
+		var w: PackedStringArray = q.split(":")
+		if w.size() == 1:
+			for k in LOOK.IDEAS:
+				if k.to_lower().contains(q):
+					lk = LOOK.IDEAS[k].duplicate()
+		else:
+			lk = {"race": 0, "skin": "f6c9a0", "hair": int(w[0]), "hairc": "d8dcec" if int(w[0]) in [8, 15] else "e0742c", "hat": int(w[1]), "mask": int(w[2]) if w.size() > 2 else 0, "hatunder": int(w.size() > 3), "marks": 18 if w.size() > 3 else 0, "cape": 1, "held": 8}
+		lk["v"] = 2
+		G.look = lk
+		P.restyle()
+		await G.wait(.45)
+		M.photo = true
+		var at_: Vector3 = (P.sk.global_transform * P.sk.get_bone_global_pose(P.bi.head)).origin + Vector3(0, .22, 0)
+		var B := Basis(Vector3.UP, P.mdl.rotation.y)
+		for off in [Vector3(.75, .12, 1.35), Vector3(1.5, .1, -.1), Vector3(-.75, .25, -1.35)]:
+			P.cam.global_position = at_ + B * off
+			P.cam.look_at(at_)
+			P.cam.fov = 38
+			await _put(cols, 380, 380, Rect2i(int(M.get_viewport().get_visible_rect().size.x / 2 - M.get_viewport().get_visible_rect().size.y / 2), 0, int(M.get_viewport().get_visible_rect().size.y), int(M.get_viewport().get_visible_rect().size.y)))
+		M.photo = false
+	_save(C.opt("name", "heads"))
+
+
+func _hairtime() -> void:
+	var worst := [0.0, ""]
+	var sum := 0.0
+	var n := 0
+	for h in LOOK.HAIRS:
+		for q in [[7, 0], [23, 0], [0, 0], [16, 0], [18, 0], [5, 4]]:
+			var o: Dictionary = LOOK.outfit(LOOK.full({"v": 2, "race": 0, "hair": h, "hat": q[0], "mask": q[1]}), "")
+			var S: Dictionary = LOOK._surfaces("hair")
+			var names: Array = LOOK._names(S, o)
+			var u := Time.get_ticks_usec()
+			LOOK._cut("hair", names, o)
+			var ms := (Time.get_ticks_usec() - u) / 1000.0
+			sum += ms
+			n += 1
+			if ms > worst[0]:
+				worst = [ms, "hair %d hat %d" % [h, q[0]]]
+	C.ok(worst[0] < 400, "hair under things: %.0f ms on average, at most %.0f (%s)" % [sum / n, worst[0], worst[1]])
+	print("rooms hairtime")
+
+
+# ------------------------------------------------------------ riddles
+## every riddle: does E find each part of it, does the right answer open it and a wrong one not, and does the cork stop you until then
+func _riddles() -> void:
+	var R = G.world.riddles
+	var P = G.player
+	G.god = true
+	G.sandbox = false
+	G.places = {"home": true}
+	C.ok(R.list.size() == 12, "%d riddles" % R.list.size())
+	for r in R.list:
+		P.global_position = r.o + Vector3(0, .2, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(.7)
+		# ---- the cork: rays down the tunnel all over its width
+		var side: Vector3 = r.d.cross(Vector3.UP)
+		var through := _through(r, side)
+		C.ok(through == 0, "%s %s: the cork fills the way (%d of 25 looks get past)" % [r.id, r.kind, through])
+		# ---- everything you can touch, can you?
+		var lost := []
+		var high := 0.0
+		for u in r.u:
+			var q: Vector3 = u.p + r.Q * Vector3(0, 0, .5)
+			var got: Array = R.near(Vector3(q.x, u.p.y, q.z))
+			if got.is_empty() or got[0] != "riddle" or got[1][1] != u.a:
+				lost.append(u.a)
+			high = maxf(high, absf(u.p.y - r.o.y))
+			for e in G.world.near(u.p, 1.0):
+				if e.on and e.r > 0 and Vector2(e.p.x - u.p.x, e.p.z - u.p.z).length() < e.r + .5:
+					lost.append([u.a, "under", e.k])
+		C.ok(lost.is_empty() and high < 1.6, "%s: every part is within reach (%s), floor uneven by %.1f m" % [r.id, lost, high])
+		C.ok(R.near(r.note)[0] in ["note", "riddle"] and r.note.distance_to(r.o) < 20, "%s: there is a note" % r.id)
+		# ---- a wrong answer
+		var wrong: Array = {"brew": [["pour", 2], ["pour", 2], ["pour", 2], ["pour", 2]].slice(0, r.get("want", []).size()), "bells": [["ring", 1], ["ring", 1]], "lens": [["turn", 0]], "scales": [["move", 0]], "moths": [["lamp", 0]], "ring": [["lamp", 0]], "path": []}[r.kind]
+		for a in wrong:
+			R.act(r, a)
+		C.ok(not r.done, "%s: a wrong answer is no answer" % r.id)
+		await G.wait(.2)
+		# ---- and the right one
+		var n := _answer(R, r)
+		if r.kind == "path":
+			for q in r.way:
+				P.global_position = r.slab[q].position + Vector3(0, .25, 0)
+				P.vel = Vector3.ZERO
+				await G.wait(.12)
+		C.ok(r.done and G.places.has("solved_" + r.id), "%s: solved (%s ways to do it)" % [r.id, n])
+		await G.wait(1.5)
+		C.ok(_through(r, side) > 14 and not r.cork.visible, "%s: and the way is open (%d of 25)" % [r.id, _through(r, side)])
+	# ---- it stays that way, and a friend sees the same
+	var s: Array = R.say()
+	R.restore()
+	await G.wait(.7)
+	C.ok(R.list.all(func(r): return r.done), "what was opened once is open the next time")
+	R.learn(s.map(func(q): return [q[0], false]))
+	C.ok(R.list.all(func(r): return not r.done), "in a friend's cellar the friend's corks count")
+	R.learn(s)
+	C.ok(R.list.all(func(r): return r.done), "and so do the ones they drew")
+
+
+func _through(r: Dictionary, side: Vector3) -> int:
+	var sp: PhysicsDirectSpaceState3D = G.player.get_world_3d().direct_space_state
+	var n := 0
+	for i in 5:
+		for j in 5:
+			var o: Vector3 = r.gate + side * (i - 2) * .95 + Vector3(0, (j - 2) * .8, 0)
+			n += int(sp.intersect_ray(PhysicsRayQueryParameters3D.create(o - r.d * 2.0, o + r.d * 2.0, 1)).is_empty())
+	return n
+
+
+func _answer(R, r: Dictionary) -> String:
+	match r.kind:
+		"brew":
+			R.act(r, ["empty"])
+			for i in r.want:
+				R.act(r, ["pour", i])
+		"bells":
+			var t: Array = r.tune.duplicate()
+			if r.lv == 2:
+				t.reverse()
+			for i in t:
+				R.act(r, ["ring", i])
+		"moths":
+			for k in 5:
+				R.act(r, ["lamp", r.count.find(k + 1)])
+		"ring":
+			for m in 32:
+				var s: Array = r.st.duplicate()
+				for i in 5:
+					if m >> i & 1:
+						for e in [-1, 0, 1]:
+							s[posmod(i + e, 5)] = 1 - s[posmod(i + e, 5)]
+				if not s.has(0):
+					for i in 5:
+						if m >> i & 1:
+							R.act(r, ["lamp", i])
+					return "1"
+		"scales":
+			var good := []
+			var n: int = r.kg.size()
+			for m in 1 << n:
+				var t := 0
+				for i in n:
+					t += r.kg[i] * (1 if m >> i & 1 else -1)
+				if t == 0:
+					good.append(m)
+			for i in n:
+				for k in 3:
+					if r.st[i] != 1 + (good[0] >> i & 1):
+						R.act(r, ["move", i])
+			return str(good.size())
+		"lens":
+			var n: int = r.spot.size()
+			var good := []
+			var total := 0
+			var keep: Array = r.st.duplicate()
+			for m in int(pow(n, n - 1)):      # any order of the others after the first glass
+				var o := [0]
+				var v := m
+				for i in n - 1:
+					o.append(v % n)
+					v /= n
+				var ok := true
+				for i in n:
+					ok = ok and o.count(i) == 1
+				if not ok:
+					continue
+				total += 1
+				for i in n:
+					r.st[o[i]] = o[i + 1] if i + 1 < n else n + 1
+				if R.ray(r)[1]:
+					good.append(r.st.duplicate())
+			r.st = keep
+			if good.is_empty():
+				return "NO"
+			for i in n:
+				for k in n + 1:
+					if r.st[i] != good[0][i] and not r.done:
+						R.act(r, ["turn", i])
+			return "%d of %d" % [good.size(), total]
+	return "1"
+
+
+func _riddlepics() -> void:
+	var R = G.world.riddles
+	var P = G.player
+	G.god = true
+	_grid(4, 6, 640, 400)
+	G.ui.visible = false
+	G.rules.mobs = false
+	M.clear_mobs()
+	for r in R.list:
+		P.global_position = r.o + r.Q * Vector3(1.5, .3, 3.6)
+		P.vel = Vector3.ZERO
+		P.mdl.rotation.y = atan2(-r.Q.z.x, -r.Q.z.z)
+		for k in 2:
+			if k == 1:
+				_answer(R, r)
+			await G.wait(2.2 if k == 0 else .25)
+			M.photo = true
+			var to: Vector3 = r.o + Vector3(0, 1.2, 0) if k == 0 else r.gate
+			P.cam.global_position = r.o + r.Q * (Vector3(-.6, 3.0, 6.2) if r.kind != "path" else Vector3(0, 5.6, -7.0)) if k == 0 else r.gate - r.d * 7.5 + Vector3(0, .4, 0)
+			P.cam.look_at(to)
+			P.cam.fov = 70
+			await _put(4, 640, 400)
+			M.photo = false
+		await G.wait(.4)
+	_save("riddlepics")
+
+
+## one row a look, from four sides. looks=top:20,topc:1e1c2a+cape:0,...
+func _wear() -> void:
+	var P = G.player
+	var l: Array = C.opt("lk", "cape:0").split("+")
+	var cols := int(C.opt("cols", "8"))
+	_grid(cols, int(ceil(l.size() * 4.0 / cols)), 300, 420)
+	G.ui.visible = false
+	G.day_t = .40
+	G.rules.mobs = false
+	M.clear_mobs()
+	await C.view(M, Vector3(318, 0, -172), -.85, -.1)
+	for q: String in l:
+		var lk := {"race": 0, "skin": "f6c9a0", "hair": 29, "hat": 5, "cape": 1, "neck": 1, "held": 8, "top": 8, "topc": "7a8090", "pants": 7, "pantsc": "3a3a4a", "shoes": 0}
+		if q.begins_with("idea:"):
+			lk = LOOK.IDEAS[q.substr(5).replace("_", " ")].duplicate()
+		else:
+			for kv in q.split(","):
+				var w := kv.split(":")
+				lk[w[0]] = w[1] if w[0].ends_with("c") or w[0].ends_with("c2") else int(w[1])
+		lk["v"] = 2
+		G.look = lk
+		P.restyle()
+		await G.wait(.7)
+		if C.opt("run", "") != "":
+			M.auto_in = Vector2(0, -1)
+			await G.wait(1.0)
+		M.photo = true
+		for off in [Vector3(.5, .25, 2.5), Vector3(2.4, .2, .5), Vector3(-.9, .35, -2.3), Vector3(.5, .3, -2.45)]:
+			var at_: Vector3 = P.global_position + Vector3(0, .86, 0)
+			var B := Basis(Vector3.UP, P.mdl.rotation.y)
+			P.cam.global_position = at_ + B * off
+			P.cam.look_at(at_)
+			P.cam.fov = 44
+			var v: Vector2 = M.get_viewport().get_visible_rect().size
+			await _put(cols, 300, 420, Rect2i(int(v.x / 2 - v.y * .357), 0, int(v.y * .714), int(v.y)))
+		M.photo = false
+		M.auto_in = Vector2.ZERO
+	_save(C.opt("name", "wear"))
+
+
+## models before and after losing triangles, the most changed first. Needs res://before/*.glb
+func _slims() -> void:
+	G.ui.visible = false
+	G.day_t = .40
+	G.rules.mobs = false
+	M.clear_mobs()
+	await C.view(M, Vector3(318, 0, -172), -.85, -.1)
+	M.photo = true
+	var P = G.player
+	P.visible = false
+	var O: Vector3 = P.global_position + Vector3(0, 90, 0)
+	var res := []
+	var skip := ["w_"]
+	var only: String = C.opt("just", "")
+	var v: Vector2 = M.get_viewport().get_visible_rect().size
+	var cut := Rect2i(int(v.x / 2 - v.y / 2), 0, int(v.y), int(v.y))
+	for f in DirAccess.get_files_at("res://before"):
+		if not f.ends_with(".glb"):
+			continue
+		var n := f.trim_suffix(".glb")
+		if n.begins_with("w_") or only != "" and not n in only.split(","):
+			continue
+		var ims := []
+		var tr := []
+		var bb := AABB()
+		for d in ["before", "models"]:
+			var s: Node3D = load("res://%s/%s.glb" % [d, n]).instantiate()
+			var c := 0
+			for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+				G.dress(mi)
+				for i in mi.mesh.get_surface_count():
+					c += mi.mesh.surface_get_array_index_len(i) / 3
+				if d == "before":
+					bb = mi.get_aabb() if bb.size == Vector3.ZERO else bb.merge(mi.get_aabb())
+			tr.append(c)
+			M.add_child(s)
+			var k := 2.0 / maxf(bb.size.length(), .01)
+			s.scale = Vector3.ONE * k
+			s.global_position = O - bb.get_center() * k
+			P.cam.fov = 40
+			P.cam.global_position = O + Vector3(1.3, .75, 2.1).normalized() * float(C.opt("far", "2.7"))
+			P.cam.look_at(O)
+			for i in 3:
+				await M.get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im: Image = M.get_viewport().get_texture().get_image()
+			im.convert(Image.FORMAT_RGB8)
+			im = im.get_region(cut)
+			im.resize(400, 400, Image.INTERPOLATE_LANCZOS)
+			ims.append(im)
+			s.queue_free()
+		var a: PackedByteArray = ims[0].get_data()
+		var b: PackedByteArray = ims[1].get_data()
+		var bad := 0
+		for i in range(0, a.size(), 3):
+			if absi(a[i] - b[i]) + absi(a[i + 1] - b[i + 1]) + absi(a[i + 2] - b[i + 2]) > 90:
+				bad += 1
+		res.append([bad / 1600.0, n, tr, ims])
+	res.sort_custom(func(x, y): return x[0] > y[0])
+	var cols := 10
+	var first := int(C.opt("first", "0"))
+	var many := int(C.opt("many", "40"))
+	_grid(cols, int(ceil(minf(many, res.size() - first) * 2.0 / cols)), 240, 240)
+	for q in res.slice(first, first + many):
+		for im: Image in q[3]:
+			im.resize(240, 240, Image.INTERPOLATE_LANCZOS)
+			sh.blit_rect(im, Rect2i(0, 0, 240, 240), Vector2i(at_ % cols * 240, at_ / cols * 240))
+			at_ += 1
+	_save(C.opt("name", "slims"))
+	var t := ""
+	for q in res:
+		t += "%s %.1f%% %d>%d; " % [q[1], q[0], q[2][0], q[2][1]]
+	print("rooms slims ", t)
+	M.photo = false
+
+
+## the pages around the boss waves: before, in between, and after
+func _wavepics() -> void:
+	var U = G.duel
+	_grid(3, 2, 800, 450)
+	G.ui.visible = true
+	G.sandbox = true
+	G.ui.show_panel("duel")
+	await G.wait(.5)
+	await _put(3, 800, 450)
+	G.ui.close()
+	var e: String = U.start({"waves": true, "hard": 1})
+	print("rooms wavepics start ", e)
+	G.god = true
+	await G.wait(.8)
+	await _put(3, 800, 450)
+	for round_ in 2:
+		while U.phase == "ready" and (U.picks[0] > 0 or U.picks[1] > 0):
+			if U.picks[0] > 0: U.take_spell(U.hand[0][0])
+			else: U.take_boon(U.hand[1][0])
+			await G.wait(.2)
+		while U.phase != "fight":
+			await G.wait(.2)
+		await G.wait(3.0)
+		if round_ == 0:
+			await _put(3, 800, 450)
+			for c in G.creatures.duplicate():
+				if c.kind != "player" and not c.dead:
+					c.hp = 1.0
+					c.damage(99999.0, "light")
+			while U.phase != "ready":
+				await G.wait(.2)
+			await G.wait(1.0)
+			await _put(3, 800, 450)
+	G.god = false
+	P_down()
+	while U.phase != "over":
+		await G.wait(.2)
+	await G.wait(1.5)
+	await _put(3, 800, 450)
+	U.finish()
+	_save("wavepics")
+
+
+func P_down() -> void:
+	G.player.shield = 0
+	G.player.hp = 0.0
+	G.player.die()

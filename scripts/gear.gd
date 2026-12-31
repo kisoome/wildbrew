@@ -1,0 +1,543 @@
+extends "res://scripts/crane.gd"
+## Two boxes on the hips, a wire in each, gas behind and a blade in either hand. You put it on, and from then on every tree,
+## tower and giant is something to swing from. A button per hook, held for as long as you want it to hold.
+const REACH := 128.0      # as far as the wire goes
+const SHOT := 150.0       # and how fast it gets there
+const HEAVY := 20.0       # what pulls down
+const PULL := 34.0        # what one wire pulls
+const JET := 17.0         # what the gas pushes
+const FAST := 80.0
+const STEEL := [Color(1.7, 1.8, 2.0), Color("cfe0ff"), Color("8aa4d8")]
+var rig := {}             # what you are wearing
+
+
+func cast(s: Dictionary, from: Vector3, aim: Vector3) -> void:
+	match s.leg:
+		"k_hook": _word(s, aim)
+		"k_gas": _burst_(aim)
+		"k_blade": _blade(int(s.k), int(s.q))
+		_: super(s, from, aim)
+
+
+## small things that friends have to see: which one it is is in its name
+func _tell_(id: String, leg: String, at_: Vector3, more := {}) -> void:
+	var s := {"id": "A" + id, "leg": leg, "name": "", "el": "metal", "el2": "", "form": "", "tw": [], "mana": 0, "cd": 0, "dmg": 1, "rar": 3, "desc": "", "rec": [], "seed": 0, "pot": false, "size": 1.0}
+	s.merge(more)
+	G.net.cast(s, own.hand(), at_, 0)
+	cast(s, own.hand(), at_)
+
+
+func worn() -> bool:
+	return not rig.is_empty()
+
+
+## is a wire out and holding?
+func hanging() -> bool:
+	return worn() and (rig.L.state == 2 or rig.R.state == 2)
+
+
+func _gear(_f: Vector3, _a: Vector3) -> void:
+	if copy or worn():
+		return
+	own.states["gear"] = INF
+	var dark := G.shader_mat("toon", {"tint": Color(.20, .20, .25), "spec_amt": 2.0})
+	rig = {"blade": {}, "box": {}, "t": 0.0, "gas": false, "jet": 0.0, "hiss": 0.0, "wheel": 0.0, "cd": 0.0, "slash": 9.0, "kind": 0, "way": 1.0, "dash": 0.0, "tap": ["", -9.0], "was": {}, "wall": 0.0, "can": false, "look": 0.0, "air": {"L": null, "R": null}, "at": {"L": Vector3.DOWN, "R": Vector3.DOWN}}
+	var K := rig
+	for s in ["L", "R"]:
+		var tip := Node3D.new()
+		add_child(tip)
+		var c := CylinderMesh.new()
+		c.top_radius = .006; c.bottom_radius = .045; c.height = .20; c.radial_segments = 10; c.rings = 1
+		G.fx.mi(c, dark, Vector3.ZERO, tip).rotation.x = -PI * .5
+		tip.visible = false
+		var w := _arm(dark)
+		w.visible = false
+		rig[s] = {"state": 0, "p": Vector3.ZERO, "v": Vector3.ZERO, "who": null, "off": Vector3.ZERO, "kind": "", "e": null, "t": 0.0, "tip": tip, "wire": w, "test": 0.0, "n": Vector3.UP}
+		rig.blade[s] = G.model("hookblade")
+		rig.box[s] = G.model("hookbox")
+		add_child(rig.blade[s])
+		add_child(rig.box[s])
+	_snd("metal", -2, 1.5)
+	_snd("snip", -4, .8)
+	if not ghost:
+		_toast("Hold Q and E for the hooks, Space for gas. R takes it off again", Color("dce8ff"))
+	while is_instance_valid(own) and not own.dead and (own.has_state("gear") or ghost and K.t < 1.0):
+		await frame()
+		if not is_instance_valid(own):
+			break
+		if own.kin.idle_hands() or own.has_state("wolf") or own.steed.on() or own.kin.changing():
+			break
+		var dt := mine()
+		K.t += dt
+		if not ghost:
+			_keys(K, dt)
+		for s in ["L", "R"]:
+			_wire(K[s], s, dt)
+		_wear(K, dt)
+	_undress(K)
+
+
+func _undress(K: Dictionary) -> void:
+	for s in ["L", "R"]:
+		for n in [K[s].tip, K[s].wire, K.blade[s], K.box[s], K.air[s]]:
+			if n != null and is_instance_valid(n):
+				n.queue_free()
+	rig = {}
+	if is_instance_valid(own):
+		own.states.erase("gear")
+		own.wire = {}
+		G.fx.puffs(own.mid(), .4 * own.size, "wind", 6, .45, Color("e8eef8"))
+	if not ghost:
+		G.ui.hooks = []
+
+
+## R, with it in your hand
+func take_off() -> void:
+	own.states.erase("gear")
+
+
+# ------------------------------------------------------------ keys
+func _keys(K: Dictionary, dt: float) -> void:
+	var on: bool = G.ui.open == "" and not G.ui.typing and not own.stuck()
+	var bot: Dictionary = K.get("bot", {})      # for checks: what somebody would be holding
+	var held := func(k: int, n: String) -> bool: return on and (Input.is_physical_key_pressed(k) or bot.get(n, false))
+	K.gas = held.call(KEY_SPACE, "gas") or held.call(KEY_SHIFT, "gas") and own.air
+	K.cd -= dt
+	K.dash -= dt
+	K.wheel = move_toward(K.wheel, 0.0, dt * 2.2)
+	for s in ["L", "R"]:
+		var q: bool = held.call(KEY_Q if s == "L" else KEY_E, s)
+		var h: Dictionary = K[s]
+		if q and not K.was.get(s, false):
+			if s == "L" or own.air or G.main._near_use().is_empty():      # (somebody to talk to comes first)
+				_shoot_(K, s, held.call(KEY_E if s == "L" else KEY_Q, "R" if s == "L" else "L"))
+		elif not q and h.state in [1, 2] and h.t > .12:
+			_tell_("hook%s0" % s, "k_hook", h.p, {"side": s, "go": 0})
+		K.was[s] = q
+	for q in [[KEY_W, "w"], [KEY_A, "a"], [KEY_S, "s"], [KEY_D, "d"]]:      # twice the same way, quickly
+		var p: bool = held.call(q[0], q[1])
+		if p and not K.was.get(q[1], false):
+			if K.tap[0] == q[1] and K.t - K.tap[1] < .24 and own.air and K.dash <= 0:
+				var f: Vector3 = own.facing()
+				var d: Vector3 = {"w": f, "s": -f, "a": -_right(f), "d": _right(f)}[q[1]]
+				K.dash = .55
+				_tell_("gas", "k_gas", own.mid() + d * 10.0)
+			K.tap = [q[1], K.t]
+		K.was[q[1]] = p
+	K.look -= dt
+	if K.look <= 0:      # is there anything to hold on to where you are looking?
+		K.look = .08
+		K.can = not _seek().is_empty()
+	G.ui.hooks = [K.can, K.L.state, K.R.state]
+
+
+## the first thing under the crosshair a hook would stay in
+func _seek() -> Dictionary:
+	var dv: Vector3 = -own.eye.basis.z
+	var o: Vector3 = own.eye.origin + dv * maxf(0.0, (own.mid() - own.eye.origin).dot(dv))
+	if ter.open(o) < .1:
+		o = own.mid()
+	return _touch(o, o + dv * REACH)
+
+
+## what a hook meets between a and b
+func _touch(a: Vector3, b: Vector3) -> Dictionary:
+	var L := a.distance_to(b)
+	if L < .01:
+		return {}
+	var d := (b - a) / L
+	var o := {}
+	var best := L
+	var g: Vector3 = ter.ray(a, d, L)
+	if a.distance_to(g) < L - .05:
+		best = a.distance_to(g)
+		o = {"p": g, "kind": "ground"}
+	var hit = own.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + d * best, 1))
+	if hit:
+		best = a.distance_to(hit.position)
+		o = {"p": hit.position, "kind": "solid"}
+	var n := int(best / 12.0) + 1
+	var seen := {}
+	for i in n:
+		var len_ := best / n
+		for e in wor.near(a + d * (i + .5) * len_, len_ * .5 + 1.5):
+			if seen.has(e.id) or e.r <= 0 or not e.on:
+				continue
+			seen[e.id] = true
+			var box: AABB = G.prop_aabb(e.k)
+			var tall: float = box.end.y * e.s
+			if tall < 1.6:
+				continue
+			var tree: bool = e.k in wor.TREE and int(wor.TREE[e.k][4]) == 1 or e.k in ["cactus", "tree_ash", "tree_ancient"]
+			var c := Geometry3D.get_closest_points_between_segments(a, a + d * best, e.p, e.p + Vector3(0, tall * (.86 if tree else 1.0), 0))
+			var r: float = e.r + .25
+			if tree and c[1].y > e.p.y + tall * .38:      # a crown has branches in it
+				r = maxf(r, minf(box.size.x, box.size.z) * .30 * e.s)
+			if c[0].distance_to(c[1]) < r and a.distance_to(c[0]) < best:
+				best = a.distance_to(c[0])
+				o = {"p": c[1] if tree else c[0], "kind": "prop", "e": e}
+		if not o.is_empty() and o.kind == "prop" and best < (i + 1) * len_:
+			break
+	for c in G.creatures:
+		if not G.prey(c) or c == own or c.get("visible") == false:
+			continue
+		var k: float = (c.mid() - a).dot(d)
+		if k < -.5 or k > best + c.rad:
+			continue
+		if (a + d * clampf(k, 0.0, L)).distance_to(c.mid()) < c.rad + .35:
+			best = clampf(k, 0.0, L)
+			o = {"p": c.mid().lerp(a + d * best, .6), "kind": "who", "who": c}
+	return o
+
+
+func _shoot_(K: Dictionary, s: String, both: bool) -> void:
+	var h: Dictionary = K[s]
+	if h.state in [1, 2]:
+		return
+	var q := _seek()
+	var to: Vector3 = q.p if not q.is_empty() else own.eye.origin - own.eye.basis.z * REACH
+	if both:      # side by side they do not go to the same nail
+		var far: float = own.mid().distance_to(to)
+		to += _right(own.facing()) * (-1.0 if s == "L" else 1.0) * minf(far * (.05 if far <= 50.0 else .10), 9.0)
+	_tell_("hook%s1" % s, "k_hook", to, {"side": s, "go": 1})
+
+
+## out, caught, or back. The one who shot it finds out what it hits and tells the others
+func _word(s: Dictionary, at_: Vector3) -> void:
+	if not worn():
+		if not ghost:
+			return
+		_gear(Vector3.ZERO, Vector3.ZERO)
+		if not worn():
+			return
+	var h: Dictionary = rig[s.side]
+	match int(s.go):
+		1:
+			h.state = 1
+			h.t = 0.0
+			h.p = _hip(s.side)
+			var d := (at_ - h.p).normalized() as Vector3
+			h.v = d * (SHOT + maxf(0.0, own.vel.dot(d)))
+			h.who = null
+			h.e = null
+			Sfx.at("hook_shot", h.p, -1, randf_range(.95, 1.08))
+			G.fx.puffs(h.p, .16 * own.size, "wind", 3, .3, Color("f2f6ff"))
+		2:
+			h.state = 2
+			h.p = at_
+			h.t = 0.0
+			Sfx.at("hook_bite", at_, 2)
+			G.fx.burst(at_, "metal", 9, 5, .12, .3, 12, STEEL)
+			if h.kind == "who" or ghost:
+				h.who = null
+				var near_ := 4.0
+				for c in G.creatures:
+					if c != own and not c.dead and c.mid().distance_to(at_) < near_ + c.rad:
+						near_ = c.mid().distance_to(at_) - c.rad
+						h.who = c
+				if h.who != null and (not ghost or near_ < .8):
+					h.off = h.who.global_basis.inverse() * (at_ - h.who.global_position) if h.who is Node3D else Vector3.ZERO
+				else:
+					h.who = null
+		0:
+			if h.state in [1, 2]:
+				h.state = 3
+				h.t = 0.0
+				Sfx.at("reel", own.mid(), -10, 1.2)
+
+
+## where it holds
+func _end(h: Dictionary) -> Vector3:
+	if h.who != null and is_instance_valid(h.who):
+		h.p = h.who.global_position + h.who.global_basis * h.off
+	return h.p
+
+
+func _hip(s: String) -> Vector3:
+	var x: Transform3D = own.sk.global_transform * own.sk.get_bone_global_pose(own.bi.hips)
+	return x * Vector3(.19 if s == "L" else -.19, .0, .14)
+
+
+func _wire(h: Dictionary, s: String, dt: float) -> void:
+	h.t += dt
+	var a := _hip(s)
+	match int(h.state):
+		1:
+			var b: Vector3 = h.p + h.v * dt
+			if not ghost:
+				var q := _touch(h.p, b)
+				if not q.is_empty() and a.distance_to(q.p) > 1.2:
+					h.kind = q.kind
+					h.e = q.get("e")
+					h.n = -h.v.normalized()
+					_tell_("hook%s2" % s, "k_hook", q.p, {"side": s, "go": 2})
+					_caught(h)
+					return
+			h.p = b
+			if h.t > .95 or a.distance_to(b) > REACH + 6.0:
+				h.state = 3
+				h.t = 0.0
+		2:
+			var e := _end(h)
+			h.test -= dt
+			if not ghost and h.test <= 0:
+				h.test = .2
+				var off: bool = a.distance_to(e) > REACH * 1.7
+				match h.kind:
+					"who": off = off or h.who == null or not is_instance_valid(h.who) or h.who.dead
+					"prop": off = off or h.e == null or not h.e.on
+					"ground": off = off or ter.open(e) > 1.4
+					"solid": off = off or own.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(e + h.n * .8, e - h.n * .8, 1)).is_empty()
+				if off:      # what it held on to is not there any more
+					_tell_("hook%s0" % s, "k_hook", e, {"side": s, "go": 0})
+		3:
+			h.p = h.p.move_toward(a, dt * 190.0)
+			if h.p.distance_to(a) < .5:
+				h.state = 0
+	var on: bool = h.state > 0 and not (ghost and own.hidden())
+	h.tip.visible = on
+	h.wire.visible = on
+	if on:
+		_stretch(h.wire, a, h.p, .016)
+		var d: Vector3 = h.p - a
+		if d.length() > .05:
+			d = d.normalized()
+			h.tip.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT), h.p)
+
+
+## it bites, and off you go
+func _caught(h: Dictionary) -> void:
+	var d: Vector3 = _end(h) - own.mid()
+	var n := d.normalized()
+	own.air = true
+	own.coyote = 0
+	own.vel += n * 7.0
+	own.vel.y = maxf(own.vel.y, 3.5) + clampf(d.y * .34, 0.0, 11.0)
+	own.push_t = maxf(own.push_t, own.t + .05)
+
+
+## the wheel: closer, or further out
+func reel(k: float) -> bool:
+	if not hanging():
+		return false
+	rig.wheel = clampf(rig.wheel + k * .4, -.8, .8)
+	Sfx.at("reel", own.mid(), -7)
+	return true
+
+
+# ------------------------------------------------------------ and what all that does to you
+## your way through the air, once a step. False: walk like anybody else
+func drive(dt: float, wish: Vector3) -> bool:
+	if not worn():
+		return false
+	var v: Vector3 = own.vel
+	var l := []
+	for s in ["L", "R"]:
+		if rig[s].state == 2:
+			l.append(_end(rig[s]))
+	var flat := Vector2(v.x, v.z).length()
+	if not own.air and l.is_empty():
+		rig.wall = 0.0
+		if flat < 11.0:
+			return false
+		var k := exp(-dt * (.55 if not rig.gas else .25))      # fast, and the ground has little to say about it
+		var q := Vector3(v.x, 0, v.z) + wish * 14.0 * dt
+		q = q.limit_length(flat) * k
+		own.vel = Vector3(q.x, maxf(v.y - HEAVY * dt, -8.0), q.z)
+		rig.jet += dt
+		if rig.jet > .05:
+			rig.jet = 0.0
+			G.fx.dust(own.global_position, .5)
+		return true
+	var p: Vector3 = own.mid()
+	var over := false
+	for e in l:
+		over = over or e.y > p.y
+	v.y -= HEAVY * (.5 if over else 1.0) * dt
+	var gas: bool = rig.gas
+	for e in l:
+		var n: Vector3 = e - p
+		var far := n.length()
+		n /= maxf(far, .01)
+		var away := v.dot(n) < 0
+		if not (away and gas) and far > 2.6:
+			v += n * PULL * (1.0 if l.size() == 1 else .55) * dt
+		if away and not gas:
+			v -= v * minf(1.0, 2.0 * dt)
+	if l.size() > 0:
+		var m := Vector3.ZERO
+		for e in l:
+			m += e / l.size()
+		var n := (m - p).normalized()
+		if absf(rig.wheel) > .05 or gas and v.dot(n) < 0:      # round it goes, and none of the speed is lost
+			var sp := v.length() + 5.0 * dt
+			var most = 1.539 * (1.0 - rig.wheel)      # (wheel up: in)
+			var to := v.normalized() if v.length() > .1 else n
+			var ang := n.angle_to(to)
+			if ang > most and ang > .001:
+				var ax := n.cross(to)
+				ax = ax.normalized() if ax.length() > .001 else Vector3.UP
+				to = n.rotated(ax, most)
+			v = to * sp
+	if wish.length() > .1:
+		var most := JET if gas else 7.0
+		if gas or Vector3(v.x, 0, v.z).dot(wish) < 13.0:
+			v += wish * most * dt
+	if gas:
+		v.y += 3.5 * dt
+		own.states["gasjet"] = G.now + .15
+	if own.is_on_wall() and wish.length() > .1 and rig.wall < 1.0:      # a few steps up it
+		rig.wall += dt
+		v.y = maxf(v.y, 7.5)
+	v *= exp(-dt * (.03 + maxf(0.0, v.length() - 55.0) * .006))
+	own.vel = v.limit_length(FAST)
+	own.air = true
+	if v.length() > 24.0:      # more to see when it all comes at you quickly
+		_back_off(clampf((v.length() - 24.0) * .05, 0.0, 2.2), .3)
+	return true
+
+
+## a cloud, and you are somewhere else
+func _burst_(at_: Vector3) -> void:
+	if not worn():
+		return
+	var d = at_ - own.mid()
+	d = d.normalized()
+	Sfx.at("gas", own.mid(), 3, .8)
+	for i in 5:
+		G.fx.puffs(own.mid() - d * (.3 + i * .35), .38 * own.size, "wind", 3, .55, Color("f4f8ff"))
+	_hoop(own.mid() - d * .4, d, .2, 1.9 * own.size, .3, Color("eaf2ff"), .1, .18)
+	if ghost:
+		return
+	var v: Vector3 = own.vel
+	var was := v.length()
+	v += d * 30.0
+	own.vel = v.normalized() * minf(v.length(), maxf(was + 6.0, 42.0))
+	own.vel.y = maxf(own.vel.y, 1.5)
+
+
+# ------------------------------------------------------------ the blades
+## 0: across, 1: all the way round
+func blade(kind: int) -> void:
+	if not worn() or rig.cd > 0:
+		return
+	rig.cd = .36 if kind == 0 else .80
+	rig.way = -rig.way
+	_tell_("blade%d%d" % [kind, int(rig.way > 0)], "k_blade", own.aim, {"k": kind, "q": int(rig.way > 0)})
+
+
+func _blade(kind: int, way: int) -> void:
+	if not worn():
+		return
+	var K := rig
+	K.kind = kind
+	K.slash = 0.0
+	K.way = 1.0 if way else -1.0
+	Sfx.at("slash", own.mid(), 0, 1.25 if kind == 0 else 1.0)
+	var L := .30 if kind == 0 else .62
+	var hit := {}
+	var t := 0.0
+	while t < L and is_instance_valid(own) and worn():
+		await frame()
+		if not is_instance_valid(own):
+			break
+		t += mine()
+		if ghost or t < .05:
+			continue
+		var p: Vector3 = own.mid() + own.facing() * (.9 if kind == 0 else 0.0)
+		var r: float = (2.7 if kind == 0 else 3.3) * own.size
+		var turn := 0 if kind == 0 else int(t / .21)
+		for c in foes(p, r):
+			var id := [c.get_instance_id(), turn]
+			if hit.has(id):
+				continue
+			hit[id] = true
+			var other: Vector3 = c.vel if c.get("vel") is Vector3 else Vector3.ZERO
+			var sp: float = (own.vel - other).length()      # the faster you come past, the deeper it goes
+			var side := _right(own.facing())
+			_cut(c.mid(), (side + Vector3(0, .25 * K.way, 0)).normalized(), 3.0 + minf(5.0, sp * .1), .09, .22, Color("e8f0ff"))
+			Sfx.at("slash", c.mid(), 3, 1.1)
+			wor.edge = wor.halves.plane(c.mid(), Vector3(.2 * K.way, 1, 0))
+			mag.strike(c, S("metal", (36.0 + 6.0 * sp) * (1.0 if kind == 0 else .55)), 1, own.vel.limit_length(9.0) * .6 + Vector3(0, 3, 0))
+			wor.edge = null
+			if sp > 26.0:
+				_shake(.12, c.mid())
+		var step := 100 + turn
+		if not hit.has(step):
+			hit[step] = true
+			wor.swipe(wor.halves.plane(p, Vector3(.15 * K.way, 1, 0)), p, r * .8, 60.0 + own.vel.length() * 7.0, own.facing() * 4.0)
+
+
+# ------------------------------------------------------------ how it looks on you
+func _wear(K: Dictionary, dt: float) -> void:
+	var hid: bool = own.hidden() and ghost
+	var m: Basis = own.mdl.global_basis
+	var z: float = m.x.length()
+	var hang := hanging()
+	var v: Vector3 = own.vel
+	var flat := Vector2(v.x, v.z).length()
+	K.slash += dt
+	var L := .30 if K.kind == 0 else .62
+	var su: float = K.slash / L
+	var W: Dictionary = own.wire
+	W["till"] = own.t + .12
+	W["mode"] = "air" if own.air and (hang or flat > 9.0 or absf(v.y) > 7.0) else "slide" if not own.air and flat > 11.0 else ""
+	W["lean"] = 0.0
+	if hang:
+		var to := Vector3.ZERO
+		for s in ["L", "R"]:
+			if K[s].state == 2:
+				to += (_end(K[s]) - own.mid()).normalized()
+		W.lean = clampf((m.orthonormalized().inverse() * to).x, -1.0, 1.0)
+	W["cut"] = su if su < 1.0 else -1.0
+	W["spin"] = K.kind == 1
+	W["way"] = K.way
+	own.bare_t = maxf(own.bare_t, own.t + .2)
+	var hips: Transform3D = own.sk.global_transform * own.sk.get_bone_global_pose(own.bi.hips)
+	var chest: Vector3 = (own.sk.global_transform * own.sk.get_bone_global_pose(own.bi.chest)).origin
+	for s in ["L", "R"]:
+		var q := 1.0 if s == "L" else -1.0
+		var b: Node3D = K.box[s]
+		b.visible = not hid
+		b.global_transform = hips * Transform3D(Basis(Vector3.RIGHT, -.42) * Basis.from_scale(Vector3(q, 1, 1)), Vector3(q * .185, -.035, -.02))
+		var hb: Transform3D = own.sk.global_transform * own.sk.get_bone_global_pose(own.bi["hand" + s])
+		var p := hb * Vector3(.02 * q, -.05, .02)
+		var want: Vector3
+		if su < 1.0:      # straight out from the shoulder, wherever the hand is on its way round
+			want = (p - chest) * Vector3(1, .5, 1)
+			want = want.normalized() + m.z.normalized() * .1
+		elif W.mode == "air":
+			want = m * Vector3(q * .55, .05, -.85)
+		elif W.mode == "slide":
+			want = m * Vector3(q * .8, .22, -.6)
+		else:
+			want = m * Vector3(q * .30, -.38, -.88) if flat > 3.0 else m * Vector3(q * .34, -.86, .25)
+		var y: Vector3 = (K.at[s] as Vector3).lerp(want.normalized(), 1.0 - exp(-dt * (40.0 if su < 1.0 else 12.0))).normalized()
+		K.at[s] = y
+		var lead: Vector3 = (Vector3.UP.cross(y) * -K.way) if su < 1.0 else Vector3.DOWN      # the edge goes first
+		var x := y.cross(lead)
+		x = x.normalized() if x.length() > .05 else m.x.normalized()
+		var bl: Node3D = K.blade[s]
+		bl.visible = not hid
+		bl.global_transform = Transform3D(Basis(x, y, x.cross(y)) * Basis.from_scale(Vector3.ONE * z), p)
+		var sw = K.air[s]      # the air it has been through
+		if su < 1.0 and not hid:
+			if sw == null:
+				sw = load("res://scripts/swoosh.gd").new()
+				sw.own = own
+				add_child(sw)
+				K.air[s] = sw
+			sw.add(p + y * .30 * z, p + y * .98 * z)
+		if sw != null and not sw.step(dt):
+			sw.queue_free()
+			K.air[s] = null
+	if own.has_state("gasjet") and own.air and not hid:
+		K.jet += dt
+		K.hiss -= dt
+		if K.jet > .035:
+			K.jet = 0.0
+			var back := hips * Vector3(0, -.05, -.38)
+			G.fx.puffs(back - v * .01, .20 * own.size, "wind", 2, .5, Color("f4f7fc"), .5, .0)
+		if K.hiss <= 0:
+			K.hiss = .34
+			Sfx.at("gas", own.mid(), -7, randf_range(.9, 1.1))

@@ -10,7 +10,7 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever"]   # hold, aim, let go
+const CHARGED := ["nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
@@ -35,6 +35,7 @@ var mdl: Node3D
 var sk: Skeleton3D
 const KATA := preload("res://scripts/kata.gd")
 const WIELD := preload("res://scripts/wield.gd")
+var wire := {}         # on two wires: what that does to the rest of you, for as long as somebody keeps saying so (see gear.gd)
 var beat := {}         # drumming: where both hands are, for as long as somebody keeps saying so (see drums.gd)
 var pose_u := 0.0      # how far along a pose that has two halves is
 var pose_low := 0.0
@@ -118,7 +119,7 @@ var pry := 0.0
 var pair := false
 var still := 0.0
 var smats := []
-const LOOK := preload("res://scripts/look.gd")
+const LOOK = preload("res://scripts/look.gd")
 var race := 0            # which kind of person you are (see kin.gd)
 var form := ""           # and what you have turned into, if anything
 var build := Vector3.ONE * 1.12
@@ -203,7 +204,7 @@ func setup() -> void:
 	restyle()
 	cam = Camera3D.new()
 	cam.fov = 68
-	cam.far = 5200
+	cam.far = 15000
 	cam.near = .08
 	cam.top_level = true
 	add_child(cam)
@@ -669,6 +670,8 @@ func drop_all() -> void:
 
 func revive() -> void:
 	mend()
+	if self == G.player:
+		G.fx.blind = 0.0
 	kin.anew()
 	steed.off()
 	dead = false
@@ -768,8 +771,16 @@ func _fists(dt: float) -> void:
 		fist_r = 0.0
 
 
+## blades in your hands and a hook on each hip
+func geared() -> bool:
+	return has_state("gear") and not dead and spell() != null and spell().leg == "gear"
+
+
 ## R: everything back as it was, wherever it is on the bar and even if it is not
 func unmake() -> void:
+	if geared():
+		lg.take_off()
+		return
 	if drumming():
 		lg.next_voice()
 		return
@@ -800,6 +811,9 @@ func try_cast(first: bool, tick := false) -> void:
 		if first:
 			lg.tap(false)
 		return
+	if geared() and quick_s == null:
+		lg.blade(0)
+		return
 	if s.leg == "haste" and has_state("quick"):
 		return   # the button is a throttle now
 	var held_leg: bool = s.leg in ["tidebind", "telek", "stonecall", "breath", "cleave", "ward"] or s.leg in CHARGED
@@ -822,7 +836,7 @@ func try_cast(first: bool, tick := false) -> void:
 		return
 	mana -= cost
 	last_cast = t
-	cds[s.id] = t + (minf(s.cd, .25) if G.rules.cool else s.cd * (.5 if has_buff("storm") else 1.0) * (.92 if race == 0 else 1.0))
+	cds[s.id] = t + (minf(s.cd, .25) if G.rules.cool else s.cd * (.5 if has_buff("storm") else 1.0) * (.92 if race == 0 else 1.0) * G.duel.quick())
 	gesture(s)
 	if s.form == "beam":
 		G.net.know(s)
@@ -897,6 +911,9 @@ func melee() -> void:
 		return
 	if drumming() and not stuck():
 		lg.tap(true)
+		return
+	if geared() and not stuck():
+		lg.blade(1)
 		return
 	if melee_t > 0 or has_state("quick") or stuck() or kin.idle_hands():
 		return
@@ -1115,9 +1132,10 @@ func _physics_process(dt: float) -> void:
 	var f := facing()
 	var rgt := Vector3(-f.z, 0, f.x)
 	var wish := (f * -iv.y + rgt * iv.x)
-	var fly := has_state("fly")
+	var ghostly := has_state("wisp")      # nothing left to be heavy with
+	var fly := has_state("fly") or ghostly
 	var sp := (8.6 if sprint else 5.8) * (1.45 if has_buff("wind") else 1.0) * (2.1 if has_state("haste") else 1.0) * (1.0 + (size - 1) * .45)
-	sp *= kin.speed()
+	sp *= kin.speed() * G.duel.feet()
 	var rush := t < rush_t and not pinned
 	if rush:   # straight at whatever you look at, a little to the side if you like
 		wish = (f + rgt * iv.x * .75).normalized()
@@ -1182,7 +1200,7 @@ func _physics_process(dt: float) -> void:
 		if not ui:
 			up = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_CTRL))
 		var look3 := Vector3(f.x * cos(pitch), sin(pitch), f.z * cos(pitch))
-		var w3 := (look3 * -iv.y + rgt * iv.x) * (26.0 if sprint else 15.0) + Vector3(0, up * 11, 0)
+		var w3 := (look3 * -iv.y + rgt * iv.x) * ((26.0 if sprint else 15.0) if not ghostly else (17.0 if sprint else 11.0)) + Vector3(0, up * (11 if not ghostly else 9), 0)
 		if has_state("golden") and t > push_t:      # the longer you hold Shift the faster it gets; let go of everything and you hang there
 			var way := look3 * -iv.y + rgt * iv.x + Vector3(0, up, 0)
 			if way.length() < .1:
@@ -1196,6 +1214,8 @@ func _physics_process(dt: float) -> void:
 		else:
 			vel = vel.lerp(w3, minf(1, dt * 3.5))
 		air = true
+	elif has_state("gear") and not swim and not pinned and not rush and st.is_empty() and lg.drive(dt, wish):
+		pass
 	else:
 		var ac := 11.0 if not air else 3.2
 		if quick:
@@ -1248,7 +1268,7 @@ func _physics_process(dt: float) -> void:
 	var back := 0.0      # some of them bounce
 	if wall_on:
 		np.y = maxf(np.y, gnd)
-	elif np.y <= gnd or (not air and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
+	elif np.y <= gnd or (not air and not (is_on_floor() and np.y > gnd + .015) and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
 		if np.y < gnd - .01 or not air:
 			if was and fv < -2:
 				_land(-fv)
@@ -1269,8 +1289,8 @@ func _physics_process(dt: float) -> void:
 	elif not swim:
 		air = true
 		coyote -= dt
-	np.x = clampf(np.x, -1015, 1015)
-	np.z = clampf(np.z, -1015, 1015)
+	np.x = clampf(np.x, -G.EDGE, G.EDGE)
+	np.z = clampf(np.z, -G.EDGE, G.EDGE)
 	if np.y < G.terrain.caves.LOW - 2 or is_nan(np.x):
 		np = safe
 		vel = Vector3.ZERO
@@ -1384,7 +1404,9 @@ func jump() -> void:
 		air = true
 		Sfx.at("jump", global_position, -6)
 		return
-	if dead or charging() and not charging_run() or has_state("fly") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
+	if has_state("gear") and air and coyote <= 0:      # in the air that button is the gas
+		return
+	if dead or charging() and not charging_run() or has_state("fly") or has_state("wisp") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
 	if coyote > 0 or jumps > 0:
 		if coyote <= 0:
@@ -1426,7 +1448,7 @@ func _ground_snd() -> String:
 func soft_fall() -> bool:
 	if has_state("leapt"):
 		return true
-	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash"]:
+	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash", "gear"]:
 		if has_state(q):
 			return true
 	if has_buff("void") or has_side("bomb") or kin.soft() or steed.on():
@@ -1732,6 +1754,7 @@ func _camera(dt: float) -> void:
 	eye = cam.global_transform
 	G.fx.post.set_shader_parameter("speed", clampf((sp - 13) / 16.0, 0, 1))
 	RenderingServer.global_shader_parameter_set("player_pos", global_position)
+	G.main.foot = global_position
 
 
 ## head first, wherever that is: level, climbing, diving; feet first when you only let yourself down; and leaning into every turn
@@ -1981,6 +2004,55 @@ func _drum_pose(dt: float, k: float, go: float) -> void:
 	_reach_to(beat, minf(1.0, dt * 48.0))
 
 
+## two blades, and a wire that has other plans for your hips
+func _gear_pose(dt: float, k: float, go: float, sn: float) -> void:
+	var q := minf(1.0, dt * 16.0)
+	var u: float = wire.get("cut", -1.0)
+	var way: float = wire.get("way", 1.0)
+	var flat := Vector2(vel.x, vel.z).length()
+	var h := {"Re": Vector3(-1, -.3, -.5), "Le": Vector3(1, -.3, -.5)}
+	posed = true
+	match wire.mode:
+		"air":
+			var tilt := clampf(flat / 34.0, 0.0, 1.0) * 1.05 - clampf(vel.y / 26.0, -.45, .9) * .75
+			var lean: float = wire.lean
+			b("hips", tilt, 0, -lean * .55, q * .6); b("chest", .10 - tilt * .12, lean * .25, 0, q); b("head", -tilt * .72, 0, lean * .35, q)
+			b("legL", .22 + sin(t * 3.1) * .05, 0, .10, q); b("legR", -.42 - clampf(tilt, 0.0, 1.0) * .2, 0, -.08, q)
+			b("shinL", .62, 0, 0, q); b("shinR", 1.05, 0, 0, q); b("footL", .5, 0, 0, q); b("footR", .4, 0, 0, q)
+			h["R"] = Vector3(-.37, -.03 - .04 * lean, -.10)
+			h["L"] = Vector3(.37, -.03 + .04 * lean, -.10)
+			pose_low = lerpf(pose_low, 0.0, q)
+		"slide":
+			b("hips", -.20, .35 * way, 0, q); b("chest", .42, -.2 * way, 0, q); b("head", -.15, -.1 * way, 0, q)
+			b("legL", -1.25, 0, .22, q); b("shinL", .75, 0, 0, q); b("legR", -.35, 0, -.25, q); b("shinR", 1.75, 0, 0, q); b("footL", .35, 0, 0, q)
+			h["R"] = Vector3(-.36, -.10, .06)
+			h["L"] = Vector3(.40, .10, -.10)
+			pose_low = lerpf(pose_low, .30, q)
+		_:
+			var e := minf(go, 1.0)
+			h["R"] = Vector3(-.27 - .04 * e, -.16 + .02 * e, .06 - .16 * e + sn * .04 * go)
+			h["L"] = Vector3(.27 + .04 * e, -.16 + .02 * e, .06 - .16 * e - sn * .04 * go)
+			if e > .2:
+				b("chest", .26 * e, -sn * .12 * go, 0, k)
+			pose_low = lerpf(pose_low, 0.0, k)
+	if u >= 0.0:
+		q = minf(1.0, dt * 40.0)
+		if wire.spin:      # all of you
+			b("hips", .55, u * u * (3.0 - 2.0 * u) * TAU * 2.0 * way, 0, 1.0)
+			b("chest", .05, 0, 0, q)
+			h["R"] = Vector3(-.44, .06, .02)
+			h["L"] = Vector3(.44, .06, .02)
+		else:      # both of them, from one side to the other
+			var a := lerpf(2.1, -1.9, smoothstep(.12, .78, u)) * way
+			b("chest", .16, a * .42, 0, q)
+			a *= .62
+			h["R"] = Vector3(sin(a - .28) * .40, .05 + .10 * cos(a), .05 + cos(a - .28) * .34)
+			h["L"] = Vector3(sin(a + .28) * .40, .02 - .04 * cos(a), .05 + cos(a + .28) * .34)
+			h["Re"] = Vector3(-.8, -.6, -.2)
+			h["Le"] = Vector3(.8, -.6, -.2)
+	_reach_to(h, q)
+
+
 ## the arm with the weapon in it, or without
 func _carry(k: float, dt: float, go: float, sn: float, cs: float, fly: bool, swim: bool) -> void:
 	var paw := form == "wolf"      # nothing in it, and nothing to hold on to
@@ -2173,6 +2245,8 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		_drum_pose(dt, k, go)
 	elif cast_t > 0:
 		_gesture_pose(clampf(1.0 - cast_t / cast_n, 0, 1), minf(1, dt * 28), k, go)
+	elif t < wire.get("till", -9.0) and wire.has("mode"):
+		_gear_pose(dt, k, go, sn)
 	elif melee_t > 0:
 		var a := 1.0 - melee_t / .42
 		var h := smoothstep(.12, .42, a)

@@ -45,7 +45,6 @@ func start(size: float, cols := []) -> void:
 	m = MeshInstance3D.new()
 	m.mesh = _tube()
 	m.material_override = mt
-	m.custom_aabb = AABB(Vector3.ONE * -600, Vector3.ONE * 1200)
 	add_child(m)
 	head = G.model("serpent")
 	add_child(head)
@@ -86,6 +85,10 @@ func lay(p: PackedVector3Array, look: Vector3, thick := 1.0) -> void:
 		b[i] = Vector4(up.x, up.y, up.z, 0)
 		if i > 0:
 			L += p[i].distance_to(p[i - 1])
+	var box := AABB(p[0], Vector3.ZERO)
+	for i in range(0, N, 3):
+		box = box.expand(p[i])
+	m.custom_aabb = box.expand(p[N - 1]).grow(fat * thick * 2.0 + 2.0)
 	mt.set_shader_parameter("pts", a)
 	mt.set_shader_parameter("ups", b)
 	mt.set_shader_parameter("len", L / maxf(fat, .01))

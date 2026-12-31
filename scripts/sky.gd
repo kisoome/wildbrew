@@ -2,8 +2,8 @@ extends Node3D
 ## Clouds you can fly through, weather that belongs to each land, and spells that rearrange the heavens.
 const MOON := Vector3(-.35, .55, -.6)
 const AIR := {  # fog colour, fog thickness, what drifts in the air
-	"meadow": [Color(.70, .83, .96), .0009, "seeds"], "forest": [Color(.62, .80, .78), .0018, "seeds"], "peaks": [Color(.84, .91, 1.0), .0022, "snow"], "volcano": [Color(.50, .34, .33), .0036, "embers"], "canyon": [Color(.96, .80, .68), .0013, "sand"],
-	"lake": [Color(.70, .87, .98), .0010, "seeds"], "swamp": [Color(.50, .64, .54), .0056, "spores"], "autumn": [Color(.98, .84, .68), .0013, "leaves"], "desert": [Color(.98, .85, .66), .0020, "sand"], "jungle": [Color(.62, .84, .74), .0026, "spores"]}
+	"meadow": [Color(.70, .83, .96), .00022, "seeds"], "forest": [Color(.62, .80, .78), .00036, "seeds"], "peaks": [Color(.84, .91, 1.0), .00040, "snow"], "volcano": [Color(.50, .34, .33), .00075, "embers"], "canyon": [Color(.96, .80, .68), .00026, "sand"],
+	"lake": [Color(.70, .87, .98), .00022, "seeds"], "swamp": [Color(.50, .64, .54), .0016, "spores"], "autumn": [Color(.98, .84, .68), .00028, "leaves"], "desert": [Color(.98, .85, .66), .00038, "sand"], "jungle": [Color(.62, .84, .74), .00060, "spores"]}
 var mats := []
 var mms := []
 var fog_c := Color(.7, .83, .96)
@@ -40,14 +40,14 @@ func setup() -> void:
 		for i in mm.mesh.get_surface_count():
 			mm.mesh.surface_set_material(i, m)
 		mats.append(m)
-		var n := 15
+		var n := 24
 		mm.instance_count = n
 		var box: AABB = mm.mesh.get_aabb()
 		var unit := 1.0 / maxf(box.size.x, box.size.z)
 		for i in n:
 			var w := rng.randf_range(130, 330) * (1.3 if v == 0 else 1.0)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(w, w * rng.randf_range(.8, 1.15), w) * unit)
-			mm.set_instance_transform(i, Transform3D(b, Vector3(rng.randf_range(-1700, 1700), rng.randf_range(265, 400), rng.randf_range(-1700, 1700))))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(rng.randf_range(-2600, 2600), rng.randf_range(300, 470), rng.randf_range(-2600, 2600))))
 		var q := MultiMeshInstance3D.new()
 		q.multimesh = mm
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -140,7 +140,9 @@ func _process(dt: float) -> void:
 	_parting(d)
 	for q in mms:
 		q.visible = clear_k < .98
-		q.position.x = fmod(G.now * 1.6 + 700.0, 1400.0) - 700.0
+		q.position.x = fmod(G.now * 1.6, 5200.0)
+		var eye: Vector3 = G.player.cam.global_position
+		q.custom_aabb = AABB(Vector3(eye.x - q.position.x - 2800.0, 150, eye.z - 2800.0), Vector3(5600, 600, 5600))
 	_breaking(d)
 	var c: Vector3 = G.player.cam.global_position
 	var b: String = G.terrain.biome_at(c.x, c.z)

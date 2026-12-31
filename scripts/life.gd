@@ -13,7 +13,12 @@ const HERD := {
 	"desert": [["lizard", 1, 3, 4, 0], ["camel", 2, 5, 5, 0], ["bird", 2, 3, 1, 1]],
 	"jungle": [["monkey", 3, 6, 6, 0], ["elephant", 1, 3, 3, 0], ["bird", 3, 7, 5, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["butterfly", 4, 9, 6, 1], ["moth", 2, 5, 2, 2], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
 }
-const PLACES := {"home": "Your hut", "village": "Thistledown", "capital": "Highmere, the Capital", "harbour": "Highmere Harbour", "amberfield": "Amberfield", "mossbeck": "Mossbeck", "frosthollow": "Frosthollow", "oasis": "Palmwell", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door"}
+const PLACES := {"home": "Your hut", "village": "Thistledown", "capital": "Highmere, the Capital", "harbour": "Highmere Harbour", "amberfield": "Amberfield", "mossbeck": "Mossbeck", "frosthollow": "Frosthollow", "oasis": "Palmwell", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door", "nest": "The Weathercock's Nest", "kitchen": "The Boiled-Over Kitchen", "candles": "The Candle Wood", "theatre": "The Empty Stage", "wreck": "The Marigold's Berth", "stopped": "The Stopped Hour",
+	"inn_west": "The Hollow Drum Inn", "inn_south": "The Salted Boar Inn", "inn_north": "The Last Blanket Inn", "inn_east": "The Crooked Antler Inn", "inn_dune": "The Patch of Shade Inn", "saltmarrow": "Saltmarrow", "windwhistle": "Windwhistle", "snailhead": "The Snail's End",
+	"maze_snow": "The Cold Cellar", "maze_sand": "The Potters' Maze", "maze_isle": "The Hedge at Sea", "battlefield": "The Field of Rust", "springs": "The Quiet Spring", "springs2": "The Brave Spring", "springs3": "The Kind Spring", "bones1": "The Cold Table", "bones2": "The Table Nobody Cleared",
+	"sky1": "The Lark's Kettle", "sky2": "The Kestrel's Kettle", "sky3": "The Heron's Kettle", "sky4": "The Falcon's Kettle", "sky5": "The Gull's Kettle", "sky6": "The Owl's Kettle", "sky7": "The Raven's Kettle", "sky8": "The Eagle's Kettle", "sky9": "The Vulture's Kettle",
+	"outpost1": "Broken Shield Outpost", "outpost2": "Fernwall Outpost", "outpost3": "Mudgate Outpost", "castaway": "The Castaway's Camp", "frostisle": "The Cold Isle", "emberisle": "The Burning Isle", "cathedral": "The Roofless Cathedral",
+	"mine": "The Dry Mine", "icecave": "The Blue Cave", "lavatube": "The Old Fire Road", "crypt": "The Quiet Crypt", "serpents": "The Serpents' Den", "tomb": "The Nameless Tomb"}
 
 # id: [name, where, magic, look, chatter]
 const FOLK := {
@@ -232,7 +237,7 @@ func good_spot(p: Vector3, wide := 1.2) -> Vector3:
 	for fresh in [true, false]:      # first where nobody has been digging
 		for k in 220:
 			var q: Vector3 = p + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * sqrt(float(k)) * 2.6
-			if absf(q.x) > 980 or absf(q.z) > 980:
+			if absf(q.x) > 4060 or absf(q.z) > 4060:
 				continue
 			q.y = T.h(q.x, q.z)
 			if q.y < .7 or T.pond(q.x, q.z) > q.y - .1 or T.lava.level(q.x, q.z) > q.y - .5 or T.roofed(q):
@@ -345,6 +350,28 @@ func tick(dt: float) -> void:
 
 func _places() -> void:
 	var p: Vector3 = G.player.global_position
+	for q in G.world.wells:      # a warm spring
+		if Vector2(q.x - p.x, q.z - p.z).length() < 9.0 and absf(q.y - p.y) < 5.0 and G.player.hp < G.max_hp():
+			G.player.heal(G.max_hp() * .05)
+	for i in range(1, 10):       # from the top of a lookout you can see where everything is
+		var n := "sky%d" % i
+		var q: Vector3 = G.world.spots[n]
+		if not G.places.has("top" + n) and p.y > q.y + 42.0 and Vector2(q.x - p.x, q.z - p.z).length() < 9.0:
+			G.places["top" + n] = true
+			var k := 0
+			for m in PLACES:
+				if G.world.spots.has(m) and not G.places.has(m) and G.world.spots[m].distance_to(q) < 1500.0:
+					k += 1
+			G.ui.banner(PLACES[n], "%d new places marked on your map" % k, Color("ffd38a"))
+			Sfx.ui("discover", -2)
+			G.add_xp(80)
+			# the kettle boils over, and blows the fog off the map
+			var t_ := q + Vector3(0, 48.0, 0)
+			Sfx.at("kettle", t_, 4)
+			for j in 6:
+				get_tree().create_timer(j * .22).timeout.connect(func(): G.fx.puffs(t_ + Vector3(0, 1.0 + j * 1.5, 0), 1.2 + j * .7, "light", 9, 2.2, Color(1, 1, 1), 2.6, -1.0))
+			for j in 3:
+				get_tree().create_timer(.3 + j * .35).timeout.connect(func(): G.fx.ring(q + Vector3(0, 44.6, 0), 14.0 + j * 16.0, "light", 1.1))
 	for n in PLACES:
 		if not G.places.has(n) and G.world.spots.has(n):
 			var q: Vector3 = G.world.spots[n]
@@ -382,7 +409,9 @@ func _camps() -> void:
 			cp.day = G.day
 			camp_up[i] = []
 			for k in 5:
-				var c: Node3D = G.main.spawn(cp.k[k % cp.k.size()], G.terrain.at(cp.p + Vector3(sin(k * 1.26), 0, cos(k * 1.26)) * 6.5), {"elite": k == 0})
+				var q: Vector3 = cp.p + Vector3(sin(k * 1.26), 0, cos(k * 1.26)) * float(cp.get("r", 6.5))
+				q = Vector3(q.x, G.terrain.under(q.x, q.z, cp.p.y + 1.0), q.z) if cp.has("in") else G.terrain.at(q)
+				var c: Node3D = G.main.spawn(cp.k[k % cp.k.size()], q, {"elite": k == 0, "scale": cp.get("big", 1.0) if k == 0 else 1.0})
 				c.keep = true
 				camp_up[i].append(c)
 
@@ -390,7 +419,7 @@ func _camps() -> void:
 func camp_done(i: int, at: Vector3) -> void:
 	if G.player.global_position.distance_to(at) > 90:
 		return
-	G.ui.banner("Camp cleared", "They left their chest behind", Color("a8ffb0"))
+	G.ui.banner(G.world.camps[i].get("n", "Camp cleared"), "They left their chest behind", Color("a8ffb0"))
 	Sfx.ui("discover", -4)
 	G.add_xp(60)
 	G.quest_tick("camp", "camp%d" % (i + 1))
@@ -399,6 +428,9 @@ func camp_done(i: int, at: Vector3) -> void:
 func _cull() -> void:
 	for c in G.creatures.duplicate():
 		if c.team == 2 and c.d.has("wild") and G.net.gap(c.global_position) > 118:
+			if c.pen > 0:            # nobody killed it. It is there again when you come back
+				for q in G.world.pens:
+					q.get("on", []).erase(c)
 			G.creatures.erase(c)
 			c.queue_free()
 
@@ -455,7 +487,7 @@ func _herd(first: bool) -> void:
 		return
 	var a := randf() * TAU
 	var p := pl + Vector3(cos(a), 0, sin(a)) * randf_range(24 if first else 46, 82)
-	if absf(p.x) > 1005 or absf(p.z) > 1005:
+	if absf(p.x) > 4080 or absf(p.z) > 4080:
 		return
 	var h: float = G.terrain.h(p.x, p.z)
 	if h < -1.6:

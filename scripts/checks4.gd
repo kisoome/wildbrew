@@ -284,6 +284,9 @@ func story() -> void:
 		C.ok(G.ui.open == "ending", "a letter arrives (%s)" % G.ui.open)
 		C.ok(G.done.has("m7"), "the last quest is done")
 		G.ui.close()
+	for id in S.sellers:         # the fights above cleared everybody away
+		if not S.men.has(id) or not is_instance_valid(S.men[id]):
+			S.hire(id)
 	# the road
 	for id in ["joss", "quill"]:
 		var e: Dictionary = S.sellers[id]
@@ -305,10 +308,11 @@ func story() -> void:
 			if z[2] == z[3]:
 				var p := G.terrain.at(Vector3(z[2].x, 0, z[2].y)) as Vector3
 				C.ok(p.y > .4 and G.world.push_out(p, 1.6).distance_to(p) < .4, "%s has room to stop at %d, %d" % [id, int(p.x), int(p.z)])
-		var a: Vector2 = [e.tt[0][2], true][0]
-		G.day_t = fposmod((e.tt[0][0] + e.tt[0][1]) * .5 / 720.0, 1.0)
+		var rest: Array = e.tt.filter(func(q): return q[2] == q[3])[0]
+		var a: Vector2 = rest[2]
+		G.day_t = fposmod((rest[0] + rest[1]) * .5 / 720.0, 1.0)
 		G.day = 6
-		while fposmod(S.moment() * 720.0, e.loop) < e.tt[0][0] or fposmod(S.moment() * 720.0, e.loop) > e.tt[0][1]:
+		while fposmod(S.moment() * 720.0, e.loop) < rest[0] or fposmod(S.moment() * 720.0, e.loop) > rest[1]:
 			G.day += 1
 			if G.day > 40:
 				break
@@ -316,6 +320,8 @@ func story() -> void:
 		await G.wait(.6)
 		P.global_position = G.terrain.at(e.fig.global_position + Vector3(1.5, 0, 1.5))
 		await G.wait(.3)
+		print("stall gone ", G.life.gone, " men ", S.men.keys(), " all ", G.creatures.size())
+		print("stall ", id, " at ", e.fig.global_position, " me ", P.global_position, " here ", S.here(id), " shown ", e.fig.visible, " down ", e.down, " man ", S.men[id].global_position if S.men.has(id) and is_instance_valid(S.men[id]) else null, " t ", fposmod(S.moment() * 720.0, e.loop), " of ", e.loop, " stop ", e.tt[0])
 		C.ok(S.seller(P.global_position) == id, id + " is open for business")
 	G.day_t = .5
 	for i in S.PORTS.size():

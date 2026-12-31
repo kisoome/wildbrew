@@ -1,13 +1,16 @@
-global uniform sampler2D hmap : filter_linear, repeat_disable;
-global uniform sampler2D pmap : filter_linear, repeat_disable;
-global uniform sampler2D cmap : filter_linear, repeat_disable;
-global uniform sampler2D kmap : filter_linear, repeat_disable;
+global uniform sampler2D hmap : filter_linear, repeat_enable;
+global uniform sampler2D pmap : filter_linear, repeat_enable;
+global uniform sampler2D cmap : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D kmap : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-global uniform sampler2D bedmap : filter_linear, repeat_disable;
-global uniform sampler2D flowmap : filter_linear, repeat_disable;
-global uniform sampler2D lavamap : filter_linear, repeat_disable;
+global uniform sampler2D bedmap : filter_linear, repeat_enable;
+global uniform sampler2D flowmap : filter_linear, repeat_enable;
+global uniform sampler2D lavamap : filter_linear, repeat_enable;
 global uniform vec3 pool_at;
-global uniform sampler2D holes : filter_nearest, repeat_disable;
+global uniform sampler2D holes : filter_nearest, repeat_enable;
+global uniform sampler2D hfar : filter_linear, repeat_disable;
+global uniform sampler2D lvlmap : filter_nearest, repeat_disable;
+global uniform vec4 win;      // the part of the world that is known metre by metre: from, to
 global uniform sampler2D rock_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform vec3 player_pos;
 global uniform vec3 cam_pos;
@@ -17,9 +20,13 @@ global uniform vec3 sun_vec;
 global uniform float night;
 global uniform float wind_amt;
 
-const float WS = 2048.0;
-vec2 wuv(vec2 p) { return (p + WS * .5 + .5) / WS; }
-float land(vec2 p) { return textureLod(hmap, wuv(p), 0.0).r; }
+// The pictures of what is close hold 2 km and wrap round, so a place always has the same spot in them. Those of the whole world do not
+vec2 wuv(vec2 p) { return (p + .5) / 2048.; }
+vec2 cuv(vec2 p) { return (p + 4096.) / 8192.; }
+bool here(vec2 p) { return all(greaterThan(p, win.xy)) && all(lessThan(p, win.zw)); }
+float land(vec2 p) { return here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLod(hfar, (p + 4097.5) / 8192., 0.).r; }
+// how high the water stands here when nobody has touched it
+float level(vec2 p) { float l = textureLod(lvlmap, cuv(p), 0.).r; return l < -900. ? 0. : l; }
 vec3 land_n(vec2 p, float e) {
 	return normalize(vec3(land(p - vec2(e, 0.)) - land(p + vec2(e, 0.)), 2. * e, land(p - vec2(0., e)) - land(p + vec2(0., e))));
 }

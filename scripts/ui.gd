@@ -23,6 +23,7 @@ var goal: Label
 var quest_l: Label
 var clock: Label
 var cross: Control
+var hooks := []            # [is there something to hook on to, what the left one is doing, what the right one is doing]
 var name_l: Label
 var ban: VBoxContainer
 var bossb: VBoxContainer
@@ -218,7 +219,19 @@ func _hud() -> void:
 		var c := Color("ff6a6a") if hot else Color(1, 1, 1, .9)
 		cross.draw_arc(Vector2.ZERO, 9, 0, TAU, 24, Color(.05, .02, .1, .6), 5, true)
 		cross.draw_arc(Vector2.ZERO, 9, 0, TAU, 24, c, 2.2, true)
-		cross.draw_circle(Vector2.ZERO, 2.2, c))
+		cross.draw_circle(Vector2.ZERO, 2.2, c)
+		if hooks.size() == 3:      # one bracket for each wire
+			for i in 2:
+				var q := -1.0 if i == 0 else 1.0
+				var st: int = hooks[1 + i]
+				var hc := Color("8af0c0") if st == 2 else Color("ffe07a") if st == 1 else Color(1, 1, 1, .92) if hooks[0] else Color(1, 1, 1, .32)
+				var x := 17.0 if st == 2 else 22.0
+				var l := PackedVector2Array([Vector2(q * x, -9), Vector2(q * (x + 6), -9), Vector2(q * (x + 6), 9), Vector2(q * x, 9)])
+				cross.draw_polyline(l, Color(.05, .02, .1, .6 * hc.a), 5.5, true)
+				cross.draw_polyline(l, hc, 2.4, true)
+				var f := root.get_theme_default_font()
+				cross.draw_string_outline(f, Vector2(q * (x + 17) - 6, 6), "QE"[i], HORIZONTAL_ALIGNMENT_CENTER, 12, 15, 6, Color(.05, .02, .1, .7 * hc.a))
+				cross.draw_string(f, Vector2(q * (x + 17) - 6, 6), "QE"[i], HORIZONTAL_ALIGNMENT_CENTER, 12, 15, hc))
 	hud.add_child(place(cross, .5, .5, Vector2.ZERO))
 	use_l = ol(lab("", 22, Color("ffe9a0"), true), 9)
 	hud.add_child(place(use_l, .5, .5, Vector2(0, 90), Control.GROW_DIRECTION_BOTH))
@@ -401,6 +414,10 @@ func _process(dt: float) -> void:
 			loots.erase(id)
 	bossb.visible = boss_c != null and is_instance_valid(boss_c) and not boss_c.dead and boss_c.global_position.distance_to(p.global_position) < 130
 	if bossb.visible:
+		var low := 118.0 if G.duel.on else 82.0      # under the line that says which wave it is
+		if bossb.offset_top != low:
+			bossb.offset_bottom += low - bossb.offset_top
+			bossb.offset_top = low
 		bosspb.value = boss_c.hp / boss_c.maxhp
 	var hr := G.day_t * 24.0
 	clock.text = "Day %d   %02d:%02d   %s" % [G.day, int(hr), int(fmod(hr, 1) * 60), G.main.biome_name]
@@ -440,7 +457,7 @@ func show_panel(n: String) -> void:
 		panel.queue_free()
 	hide_tip()
 	var had := get_viewport().gui_get_focus_owner()
-	if had:
+	if had and not get("typing"):      # whatever opens, even over your dead body: you may finish your sentence
 		had.release_focus()
 	open = n
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

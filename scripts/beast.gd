@@ -173,32 +173,53 @@ func _choose(to: Vector3, dist: float) -> bool:
 		"vesper": l = (["three", "three", "spin"] if dist < 7 else ["dive", "dive"]) + ["dive"] + (["swords"] if stage > 0 else [])
 		"nocturne": l = ["fan", "stars", "blades", "blink"] + (["wheel", "volley"] if stage > 0 else []) + (["eclipse", "eclipse"] if stage > 1 else [])
 	if l.is_empty():
+		l = _picks(dist, near)
+	if l.is_empty():
 		return false
 	if l.size() > 2 and last_mv in l:
-		l = l.filter(func(q): return q != last_mv)
+		var other := l.filter(func(q): return q != last_mv)
+		if other.size() > 0:
+			l = other
 	last_mv = l.pick_random()
 	_start(last_mv, tgt.global_position)
 	return true
 
 
+## how long a move takes: [wind-up, recovery]
+func span(n: String) -> Array:
+	return MOVES.get(n, [])
+
+
+## what it might do now (fiends.gd)
+func _picks(_dist: float, _near: bool) -> Array:
+	return []
+
+
+## how it says so
+func _cry(v: float, pitch: float) -> void:
+	Sfx.at("roar", global_position, v, pitch)
+
+
 func _start(n: String, p: Vector3) -> void:
 	var sd := randi()
-	busy = MOVES[n][0] + MOVES[n][1]
-	cd = ([1.0, .7, .45][stage] if boss else float({"bat": .9, "grub": 1.0, "squire": 1.0, "sentry": 2.6, "snail": 2.2, "ram": 1.8}.get(kind, 1.5))) * randf_range(.8, 1.3)
+	busy = span(n)[0] + span(n)[1]
+	cd = ([1.0, .7, .45][stage] if boss else float({"bat": .9, "grub": 1.0, "squire": 1.0, "sentry": 2.6, "snail": 2.2, "ram": 1.8}.get(kind, 1.5))) * randf_range(.8, 1.3) / haste
 	G.net.act(self, "move", [n, p, sd])
 	move(n, p, sd)
 
 
 func move(n: String, p: Vector3, sd: int) -> void:
-	if not MOVES.has(n) or dead:
+	if span(n).is_empty() or dead:
 		return
 	mv = n
 	mt = 0.0
-	ml = MOVES[n][0]
-	mr = MOVES[n][1]
+	ml = span(n)[0]
+	mr = span(n)[1]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd
 	call("_m_" + n, p, rng)
+	if boss and G.main.legends.peek.size() > 0 and enemy(G.player):      # somebody is watching how it is done
+		G.main.legends.ape_beast(self)
 
 
 # ------------------------------------------------------------ building blocks
@@ -644,7 +665,7 @@ func _m_wake(_p: Vector3, _r) -> void:
 		G.ui.boss(self)
 		var nm_: PackedStringArray = str(d.n).split(", ")
 		G.ui.banner(nm_[0], nm_[1] if nm_.size() > 1 else "", Color("ff9a7a"))
-	Sfx.at("roar", global_position, 10, {"thornmother": .75, "hoar": .55, "wyrm": .6, "murk": .7, "vesper": 1.2, "nocturne": .9}.get(kind, .8))
+	_cry(10, {"thornmother": .75, "hoar": .55, "wyrm": .6, "murk": .7, "vesper": 1.2, "nocturne": .9}.get(kind, .8))
 	await G.wait(.7)
 	if dead: return
 	G.fx.shake(.6, global_position)
@@ -655,7 +676,7 @@ func _m_wake(_p: Vector3, _r) -> void:
 func _m_rage(_p: Vector3, r) -> void:
 	var e: String = d.el
 	stage = maxi(stage, 2 if hp < maxhp * .33 else 1)
-	Sfx.at("roar", global_position, 10, .7)
+	_cry(10, .7)
 	G.fx.decal(global_position, 11, 4, e, ml, 0, 1.6)
 	if kind == "nocturne":
 		G.fx.mood(Color(.16, .06, .34), .8, 40.0 if stage > 1 else 8.0)

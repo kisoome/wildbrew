@@ -1,6 +1,6 @@
 extends "res://scripts/storms.gd"
 ## Somebody else's eyes. One pair sees what you are about to do, and does it first. The other pair only has to be looked at.
-const NO_APE := ["mirroreye", "redmoon", "rewind", "k_gpunch", "k_gkick", "ridedragon", "ridewolf", "ridetoad", "ridecloud", "ridesnake", "rideslug", "golden", "gates", "drum", "k_beat"]
+const NO_APE := ["mirroreye"]      # two mirrors facing each other; everything else can be done by anybody who saw it
 var peek := {}      # while your eyes are open: when the button was last felt, and what they are busy with
 
 
@@ -89,7 +89,7 @@ func _mirroreye(_f: Vector3, _a: Vector3) -> void:
 		var now := ""
 		for i in G.net.pals:
 			var q: Dictionary = G.net.pals[i]
-			if q.node == null or not is_instance_valid(q.node) or not q.node.mg.beams.has(0) or not G.rules.ff or not _in_sight(q.node.mid()):
+			if q.node == null or not is_instance_valid(q.node) or not q.node.mg.beams.has(0) or not _in_sight(q.node.mid()):
 				continue
 			now = str(q.node.mg.beams[0].id)
 			if q.spells.has(now):
@@ -113,24 +113,23 @@ func _mirroreye(_f: Vector3, _a: Vector3) -> void:
 
 func _in_sight(p: Vector3) -> bool:
 	var to: Vector3 = p - own.mid()
-	return to.length() < 95.0 and to.normalized().dot((own.aim_pos() - own.mid()).normalized()) > .25
+	return to.length() < 140.0 and to.normalized().dot((own.aim_pos() - own.mid()).normalized()) > .05
 
 
 ## who has just cast s, if anybody was looking
 func ape(who, s: Dictionary) -> void:
 	if not peek.has("H") or ghost or own.dead or G.main.stopped() or s.leg in NO_APE or not _in_sight(who.mid()):
 		return
-	if own.t - peek.last < .12 or peek.id != "" and hold.get("id", "") == peek.id and own.t - peek.last < 1.0:
+	if own.t - peek.last < .03:
 		return
 	var q := s.duplicate()
-	q.mana = int(ceil(s.mana * .4))
+	q.mana = int(minf(ceil(s.mana * .4), maxf(0.0, own.mana - 4.0)))      # if there is not enough left, then all of it
 	q.erase("res")
-	if own.mana < q.mana and not G.rules.mana:
-		G.ui.shake_mana()
-		return
 	peek.last = own.t
 	if hold.get("id", "") == "mirroreye":
 		hold = {}
+	elif hold.has("id") and hold.id == peek.id:      # they are doing the next thing, so they have let go of the last: and so do you
+		_release()
 	own.cds.erase(q.id)
 	own.aim = who.mid()
 	own.quick_s = q
@@ -140,9 +139,15 @@ func ape(who, s: Dictionary) -> void:
 	peek.src = who if "lg" in who else null
 	peek.n += 1
 	_snd("eye", -2, 1.5)
-	if s.name != "":
+	if s.name != "" and s.leg != "k_beat":
 		_toast("Seen it: " + s.name, Color("ff8a7a"))
 	_glints(own, 1.4, 5, Color(2.0, .4, .3), .25, .014)
+
+
+## somebody swings what they are holding
+func ape_swing(who) -> void:
+	if peek.has("H") and not ghost and not own.dead and _in_sight(who.mid()):
+		own.melee()
 
 
 ## the same for what has never heard of spells: its own trick, from your hand
@@ -152,6 +157,8 @@ func ape_beast(c) -> void:
 	var el: String = c.el if c.kind == "wizard" else {"golem": "earth", "wraith": "shadow", "imp": "fire", "dragon": "fire", "shroom": "poison"}.get(c.kind, "")
 	if c.kind in ["wraith", "imp"] and c.d.has("el") and c.d.el != "":
 		el = c.d.el
+	if c.boss and G.main.saga.LAIR.has(c.kind):
+		el = G.main.saga.LAIR[c.kind][2]
 	if el == "":      # only teeth: nothing worth copying, but you did see them coming
 		own.ghost_t = maxf(own.ghost_t, .4)
 		var a: Vector3 = own.mid() - c.mid()
@@ -160,6 +167,8 @@ func ape_beast(c) -> void:
 		_snd("whoosh", -6, 1.5)
 		return
 	var form: String = {"golem": "wave", "dragon": "barrage", "wizard": "barrage"}.get(c.kind, "bolt")
+	if c.boss:
+		form = ["wave", "barrage", "bomb", "fangs"][absi(hash(c.get("mv"))) % 4]
 	ape(c, {"id": "M%s%s" % [el, form], "leg": "", "name": "", "el": el, "el2": "", "form": form, "tw": ["homing"] if form == "bolt" else [], "mana": 6, "cd": .1, "dmg": 55, "rar": 2, "desc": "", "rec": [], "seed": 3, "pot": false, "size": 1.0})
 
 
@@ -187,7 +196,9 @@ func _redmoon(_f: Vector3, _a: Vector3) -> void:
 			own.cast_t = .3
 		if ghost or t < .45:
 			continue
-		for c in foes(own.mid(), 60.0):
+		var near_ := foes(own.mid(), 60.0)
+		var folk := near_.filter(func(c): return c.kind == "player" and _open_way(c))
+		for c in (folk if folk.size() > 0 else near_):      # other wizards come first: nothing with six legs gets it while one of them is about
 			if got.size() < 4 and _meets(c):
 				got.append(c)
 	if _held(H):
@@ -216,12 +227,16 @@ func _redmoon(_f: Vector3, _a: Vector3) -> void:
 
 
 ## are they looking at you? People: where they point their eyes. Beasts: which way the head goes, and whether they care
-func _meets(c) -> bool:
+func _open_way(c) -> bool:
 	var to: Vector3 = own.mid() - c.mid()
 	var L := to.length()
-	if L < .1 or ter.clear_way(c.mid(), to / L, L - .6, .05) < L - 1.2:
+	return L > .1 and ter.clear_way(c.mid(), to / L, L - .6, .05) >= L - 1.2
+
+
+func _meets(c) -> bool:
+	if not _open_way(c):
 		return false
-	to /= L
+	var to: Vector3 = (own.mid() - c.mid()).normalized()
 	if "n" in c and c.n != null and c.kind == "player":
 		var a: Vector3 = c.n.aim - c.mid()
 		return a.normalized().dot(to) > .90

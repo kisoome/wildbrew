@@ -3,20 +3,20 @@ uniform float step_ = 1.0;
 varying vec3 wp;
 varying float bare;      // 1: no water anywhere near, so nothing to draw towards
 float top_(ivec2 c, out float d) {
-	c = clamp(c, ivec2(0), ivec2(2047));
+	c = c & ivec2(2047);
 	d = texelFetch(FLUID, c, 0).a;
 	return texelFetch(bedmap, c, 0).r + d;
 }
 // how deep it is here and how it runs. Next to the wall of a tunnel the ground leaps up to the mountain top: such a column has no say in it
 void wet_(vec3 w, inout vec4 fl, inout float d) {
 	if (d > -.4) return;
-	vec2 g = w.xz + WS * .5;
+	vec2 g = w.xz + 4096.;
 	ivec2 b = ivec2(floor(g));
 	vec2 f = fract(g);
 	float n = 0., bed = 0.;
 	vec4 q = vec4(0.);
 	for (int i = 0; i < 4; i++) {
-		ivec2 o = ivec2(i & 1, i >> 1), c = clamp(b + o, ivec2(0), ivec2(2047));
+		ivec2 o = ivec2(i & 1, i >> 1), c = (b + o) & ivec2(2047);
 		float h = texelFetch(bedmap, c, 0).r;
 		if (h > w.y + 3.) continue;
 		float k = mix(1. - f.x, f.x, float(o.x)) * mix(1. - f.y, f.y, float(o.y)) + 1e-4;
@@ -27,7 +27,7 @@ void wet_(vec3 w, inout vec4 fl, inout float d) {
 void vertex() {
 	bare = 0.;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
-	ivec2 c = ivec2(round(w.xz + WS * .5));
+	ivec2 c = ivec2(round(w.xz + 4096.));
 	int s = int(step_);
 	float d, y = top_(c, d);
 	float a, b, e, f;

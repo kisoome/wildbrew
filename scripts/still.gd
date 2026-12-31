@@ -12,6 +12,7 @@ class Land:
 	func walk(x: float, z: float, y := 1e9) -> float: return G.terrain.walk(x, z, y)
 	func under(x: float, z: float, y: float) -> float: return G.terrain.under(x, z, y)
 	func open(p: Vector3) -> float: return G.terrain.open(p)
+	func clear_way(p: Vector3, dir: Vector3, dist: float, room := .35) -> float: return G.terrain.clear_way(p, dir, dist, room)
 	func roofed(p: Vector3) -> bool: return G.terrain.roofed(p)
 	func pond(x: float, z: float, y := 1e9) -> float: return G.terrain.pond(x, z, y)
 	func pour(_p, _r, _a, _v := Vector3.ZERO, _o := 0.0, _h := false) -> void: pass
@@ -31,6 +32,7 @@ class Land:
 	func biome_at(x: float, z: float) -> String: return G.terrain.biome_at(x, z)
 	func crater(_p, _r, _d, _m := 0.0) -> void: pass
 	func dent(_p, _r, _d) -> void: pass
+	func stamp(_p, _h, _y, _d) -> void: pass
 	func raise(_p, _r, _a, _d := 0.0, _w := 0.0) -> void: pass
 	func trench(_a, _b, _w, _d) -> void: pass
 	func carve(_a, _w, _d) -> void: pass
@@ -49,6 +51,9 @@ class Embers:
 
 class Things:
 	var fire := Embers.new()
+	var TREE: Dictionary:
+		get:
+			return G.world.TREE
 	var builds := []
 	var items := []
 	var LAVA_P: Vector2:

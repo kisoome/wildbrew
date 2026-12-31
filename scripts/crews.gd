@@ -1127,61 +1127,6 @@ func _stuck_in(p: Vector3) -> void:
 		mag.strike(c, S("metal", 52), 1, (c.mid() - pp()).normalized() * 5 + Vector3(0, 2, 0), true)
 
 
-## two lines, a lot of gas, and no plan for the landing
-func _gear(_f: Vector3, aim: Vector3) -> void:
-	var e := aim
-	if own.mid().distance_to(e) > 62:
-		e = own.mid() + (e - own.mid()).normalized() * 62
-	_snd("metal", 0, 1.8)
-	_snd("whoosh", 3, 1.6)
-	own.set_meta("gear", int(own.get_meta("gear", 0)) + 1)
-	var me: int = own.get_meta("gear")
-	var mt := G.shader_mat("toon", {"tint": Color(.22, .22, .26), "spec_amt": 2.0})
-	var l := [_arm(mt), _arm(mt)]
-	var hook := []
-	for i in 2:
-		hook.append(e + _right((e - own.mid()).normalized()) * (.9 if i else -.9))
-	var t := 0.0
-	var hit := []
-	var gk := 0.0
-	own.air = true
-	own.vel.y = maxf(own.vel.y, 5.0)
-	while t < 1.7 and not own.dead and int(own.get_meta("gear")) == me:
-		await frame()
-		if not is_instance_valid(own):
-			break
-		var dt := mine()
-		t += dt; gk -= dt
-		var u := minf(1.0, t / .10)
-		var side := _right(own.facing())
-		for i in 2:
-			var a: Vector3 = own.global_position + (Vector3(0, .85, 0) + side * (.28 if i else -.28)) * own.size
-			_stretch(l[i], a, a.lerp(hook[i], u), .022)
-		if u < 1.0:
-			continue
-		var v: Vector3 = e + Vector3(0, 1.2, 0) - own.mid()
-		if v.length() < 3.4:
-			own.vel = own.vel * .8 + Vector3(0, 7.5, 0)
-			break
-		own.air = true
-		own.push_t = own.t + .1
-		own.vel = own.vel.lerp(v.normalized() * 40.0, minf(1.0, dt * 6.5))
-		if gk <= 0:
-			gk = .05
-			G.fx.puffs(own.global_position + Vector3(0, .8, 0) - own.vel.normalized() * .6, .45, "wind", 2, .6, Color(.92, .94, .96), .2, .0)
-			for c in foes(own.mid(), 2.6):   # anybody in the way gets both blades
-				if not hit.has(c):
-					hit.append(c)
-					_cut(c.mid(), (side + Vector3(0, .5, 0)).normalized(), 5, .10, .22, Color("e8f0ff"))
-					_cut(c.mid(), (side - Vector3(0, .5, 0)).normalized(), 5, .10, .22, Color("e8f0ff"))
-					Sfx.at("slash", c.mid(), 4, 1.3)
-					wor.edge = wor.halves.plane(c.mid(), Vector3.UP)
-					mag.strike(c, S("metal", 125), 1, own.vel.normalized() * 6 + Vector3(0, 4, 0))
-					wor.edge = null
-	for m in l:
-		m.queue_free()
-
-
 ## once a day. You will need a lie-down afterwards
 func _oneaday(_f: Vector3, _a: Vector3) -> void:
 	var b := Node3D.new()

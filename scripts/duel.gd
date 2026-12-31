@@ -150,7 +150,7 @@ func _middle(n: int) -> Array:
 
 
 func _good(p: Vector3) -> bool:
-	return p.y > 1.2 and absf(p.x) < 960 and absf(p.z) < 960 and G.terrain.normal(p.x, p.z).y > .82 and not G.world.in_lava(p) and p.distance_to(ring()) > 100.0 and G.world.push_out(p, .8).distance_to(p) < .1
+	return p.y > 1.2 and absf(p.x) < 4040 and absf(p.z) < 4040 and G.terrain.normal(p.x, p.z).y > .82 and not G.world.in_lava(p) and p.distance_to(ring()) > 100.0 and G.world.push_out(p, .8).distance_to(p) < .1
 
 
 func _place(c: Vector3, a: float, r: float) -> Vector3:
