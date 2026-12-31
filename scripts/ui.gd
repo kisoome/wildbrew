@@ -24,7 +24,7 @@ var quest_l: Label
 var clock: Label
 var cross: Control
 var gearkeys: Label
-var hooks := []            # [is there something to hook on to, what the left one is doing, what the right one is doing]
+var hooks := []            # [is there something to hook on to, what the left one is doing, what the right one is doing, is there a burst up left]
 var name_l: Label
 var ban: VBoxContainer
 var bossb: VBoxContainer
@@ -221,7 +221,11 @@ func _hud() -> void:
 		cross.draw_arc(Vector2.ZERO, 9, 0, TAU, 24, Color(.05, .02, .1, .6), 5, true)
 		cross.draw_arc(Vector2.ZERO, 9, 0, TAU, 24, c, 2.2, true)
 		cross.draw_circle(Vector2.ZERO, 2.2, c)
-		if hooks.size() == 3:      # one bracket for each wire
+		if hooks.size() == 4:      # one bracket for each wire
+			if hooks[3]:      # and a way up left
+				var up_ := PackedVector2Array([Vector2(-7, -17), Vector2(0, -24), Vector2(7, -17)])
+				cross.draw_polyline(up_, Color(.05, .02, .1, .55), 5.5, true)
+				cross.draw_polyline(up_, Color("8af0c0"), 2.4, true)
 			for i in 2:
 				var q := -1.0 if i == 0 else 1.0
 				var st: int = hooks[1 + i]

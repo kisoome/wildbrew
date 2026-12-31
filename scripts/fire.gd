@@ -9,6 +9,7 @@ var mm := MultiMesh.new()
 var tick := 0.0
 var hurt_t := 0.0
 var lamps := []
+var cooling := []       # [building, piece, how hot]: what was put out there
 var tongues := []       # [pos, size, phase, strength]
 var snd: AudioStreamPlayer3D
 
@@ -169,6 +170,7 @@ func douse_(p: Vector3, r: float) -> void:
 		for i in b.burn.keys():
 			if b.pc[i].x.origin.distance_to(p) < r:
 				b.burn.erase(i)
+				cooling.append([b, i, 1.0])
 				n += 1
 	if n > 0:
 		G.fx.puffs(p + Vector3(0, .5, 0), minf(r * .5, 2.5), "wind", 9, 1.2, Color(.86, .90, .96), 1.6, 0.0)
@@ -185,7 +187,15 @@ func clear() -> void:
 	cells.clear()
 	embers.clear()
 	hot.clear()
+	cooling.clear()
+	_dark()
+
+
+func _dark() -> void:
 	mm.visible_instance_count = 0
+	for l in lamps:
+		l.light_energy = 0
+	snd.stop()
 
 
 func _process(dt: float) -> void:
@@ -198,22 +208,26 @@ func _process(dt: float) -> void:
 	var d := .12 - tick
 	tick = .12
 	var W = G.world
-	if cells.is_empty() and W.burning.is_empty() and hot.is_empty() and embers.is_empty():
-		if mm.visible_instance_count > 0:
-			mm.visible_instance_count = 0
-			for l in lamps: l.light_energy = 0
-			snd.stop()
+	if cells.is_empty() and W.burning.is_empty() and hot.is_empty() and embers.is_empty() and cooling.is_empty():
+		_dark()
 		return
 	tongues.clear()
 	_grass(d)
 	_trees(d)
 	_houses(d)
 	for e in embers.duplicate():
-		e.em -= d * .022
+		e.em -= d * .2
 		if not e.on or e.em <= 0:
 			embers.erase(e)
 			e.em = 0.0
 		W.cust(e)
+	for c in cooling.duplicate():
+		c[2] -= d * .3
+		var q: Dictionary = c[0].pc[c[1]]
+		if c[2] <= 0 or not q.on or c[0].burn.has(c[1]):
+			cooling.erase(c)
+		if q.on and not c[0].burn.has(c[1]):
+			W.B.char_(c[0], q, maxf(0.0, c[2]))
 	hurt_t -= d
 	if hurt_t <= 0:
 		hurt_t = .4
@@ -232,15 +246,28 @@ func _process(dt: float) -> void:
 		if n == 0:
 			l.light_energy = lerpf(l.light_energy, 0, .3)
 			continue
+		var at_: Vector3 = l.global_position - Vector3(0, 1.2, 0)
+		var by := 0.0      # how much fire there still is where it stands
+		for k in n:
+			if tongues[k][3] > by and tongues[k][0].distance_squared_to(at_) < 5.0:
+				by = tongues[k][3]
+				if by > .95:
+					break
+		if by < .05 and l.light_energy > .1:      # none: it goes out with it
+			l.light_energy *= .35
+			continue
 		var pick: Array = tongues[randi() % n]
-		if l.light_energy < .1 or pick[0].distance_to(cam) < l.global_position.distance_to(cam) - 4 or randf() < .02:
+		if by < .05 or pick[3] > .3 and (pick[0].distance_to(cam) < l.global_position.distance_to(cam) - 4 or randf() < .02):
 			l.global_position = pick[0] + Vector3(0, 1.2, 0)
-		l.light_energy = 2.4 + randf() * .9
+			by = pick[3]
+		l.light_energy = (2.4 + randf() * .9) * clampf(by, 0.0, 1.0)
 	for i in mini(n, 24):
 		var q: Array = tongues[randi() % n]
 		if q[0].distance_to(cam) < best:
 			best = q[0].distance_to(cam)
 			snd.global_position = q[0]
+	if n == 0:
+		snd.stop()
 	if n > 0 and not snd.playing:
 		var s = Sfx.stream("fire_loop")
 		if s:
@@ -368,6 +395,7 @@ func _houses(d: float) -> void:
 						lit.append(m)
 			if not real and t > 11.0:
 				b.burn.erase(i)
+				cooling.append([b, i, 1.0])
 			elif real and t > 7.0 + fmod(i * .37, 2.0):
 				G.world.B.drop_piece(b, i)
 				fell_ += 1

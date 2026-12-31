@@ -3687,7 +3687,26 @@ func _hooks() -> void:
 	for z in [true, false, true, false]:
 		bot["jump"] = z
 		await G.wait(.07)
-	C.ok(P.vel.y > 15.0, "Space twice shoots you up at %.0f m/s" % P.vel.y)
+	C.ok(P.vel.y > 15.0, "Space twice from a jump shoots you up at %.0f m/s" % P.vel.y)
+	var twice := func() -> float:
+		await G.wait(.7)
+		var was: float = P.vel.y
+		for z in [true, false, true, false]:
+			bot["jump"] = z
+			await G.wait(.07)
+		return P.vel.y - was
+	var more: float = await twice.call()
+	C.ok(P.air and more < 0.0, "not a second time in the air (%.0f m/s)" % more)
+	L._caught(L.rig.R)
+	more = await twice.call()
+	C.ok(more > 8.0, "again after a hook (%.0f m/s)" % more)
+	more = await twice.call()
+	C.ok(P.air and more < 0.0, "and then no more (%.0f m/s)" % more)
+	bot.clear()
+	var tl: float = G.now
+	while P.air and G.now - tl < 12.0:
+		await M.get_tree().process_frame
+	C.ok(not P.air and L.rig.up, "and again once you have landed")
 	bot.clear()
 	await G.wait(3.5)
 	G.god = true

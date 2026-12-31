@@ -2,7 +2,8 @@ extends "res://scripts/drums.gd"
 ## Taught by somebody who told him never to use it. Both hands make a window; whatever is in it gets pushed, very hard,
 ## and the ground behind it keeps the shape of the window.
 const CRANE := [Color(2.0, 1.9, 1.5), Color("ffe070"), Color("ffb020")]
-const TOLL := .07        # of your own health, for every single one
+const TOLL := .16        # of your own health, for every one there is no mana for
+const AGAIN := 15.0      # and the mana for every one after the first
 
 
 func _tri_mesh() -> Mesh:
@@ -59,17 +60,22 @@ func _tribeam(_f: Vector3, _a: Vector3) -> void:
 	var z := clampf(t / .8, .5, 1.0)
 	var n := 0
 	while not own.dead and n < 40:
+		var owe := 0.0
+		if n > 0 and own == G.player and not ghost and actor == null:
+			own.pay_t = own.t + .7      # (nothing comes back while it goes on)
+			var fee: float = 0.0 if G.rules.mana else AGAIN * (.5 if own.has_buff("arcane") else 1.0) * (.9 if own.race == 0 else 1.0)
+			if own.mana >= fee:
+				own.mana -= fee
+			elif G.rules.hurt:      # no mana left: then it is you, to the end
+				owe = G.max_hp() * TOLL
+			else:
+				Sfx.ui("deny", -8)
+				G.ui.shake_mana()
+				break
 		_shot(z if n == 0 else .9, n)
 		n += 1
-		if own == G.player and not ghost and actor == null and G.rules.hurt:
-			var cost: float = G.max_hp() * TOLL
-			if G.player.hp - cost < G.max_hp() * .04:      # there is nothing left to pay with
-				G.player.hp = maxf(1.0, minf(G.player.hp, G.max_hp() * .04))
-				G.ui.toast("That was the last one you had in you", Color("ffd870"))
-				G.fx.hurt = maxf(G.fx.hurt, .8)
-				break
-			G.player.hp -= cost
-			G.fx.hurt = maxf(G.fx.hurt, .30)
+		if owe > 0:
+			own.give_life(owe)
 		var w := 0.0
 		var gap := maxf(.34, .62 - n * .04)      # and he gets faster, the angrier it makes him
 		while w < gap and not own.dead:

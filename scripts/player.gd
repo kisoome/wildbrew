@@ -570,6 +570,24 @@ func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
 		kin.after(n)
 
 
+## what you pay with yourself. Nothing shields you from that, and it can be the last thing you do
+func give_life(n: float) -> void:
+	if dead:
+		return
+	hp -= n
+	last_hurt = G.now
+	G.fx.hurt = maxf(G.fx.hurt, .35 if hp > G.max_hp() * .2 else .8)
+	if hp > 0:
+		return
+	if has_state("phoenix"):
+		states.erase("phoenix")
+		hp = G.max_hp()
+		states["phoenix_burst"] = G.now + 2.0
+		lg.phoenix_burst()
+	elif not kin.cheat():
+		die()
+
+
 func heal(n: float, show := true) -> void:
 	if dead or n <= 0:
 		return

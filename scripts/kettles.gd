@@ -99,6 +99,8 @@ func _process(dt: float) -> void:
 		_burn(q, q.left / BURN)
 		if look and G.player.global_position.distance_to(q.p) < 160.0:
 			var y: float = G.terrain.under(q.p.x, q.p.z, q.p.y + .6)
+			if q.p.y > y + .1:
+				y = maxf(y, G.terrain.built(q.p, .3, .5))
 			if absf(y - q.p.y) > .1:
 				q.p.y = y
 				q.e.p = q.p
@@ -140,6 +142,9 @@ func set_down() -> bool:
 	for a in [0.0, .6, -.6, 1.3, -1.3, 2.2, -2.2, PI]:
 		var p: Vector3 = P.global_position + f.normalized().rotated(Vector3.UP, a) * 1.9
 		p.y = G.terrain.under(p.x, p.z, P.global_position.y + 1.2)
+		p.y = maxf(p.y, G.terrain.built(Vector3(p.x, P.global_position.y, p.z), 1.2, 1.6))      # up on a tower, too
+		if G.terrain.deck_on:      # (not on anything that flies off with it)
+			continue
 		if absf(p.y - P.global_position.y) > 1.6 or G.terrain.pond(p.x, p.z, p.y) > p.y + .1 or p.y < .15 or W.in_lava(p) or W.push_out(p, .7).distance_to(p) > .05:
 			continue
 		G.kettles -= 1

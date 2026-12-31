@@ -41,7 +41,7 @@ With the hook gear on:
 | --- | --- |
 | Q / E | Left / right hook, for as long as you hold it |
 | Ctrl | Both hooks at once |
-| Space twice, quickly | A burst of gas straight up |
+| Space twice, quickly | A burst of gas straight up. Once, until you land or hook something again |
 | Shift | Gas. Tap a direction twice for a burst |
 | Wheel | Up: longer line. Down: shorter |
 | Left mouse / right mouse | Cut / spin |

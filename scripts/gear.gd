@@ -44,7 +44,7 @@ func _gear(_f: Vector3, _a: Vector3) -> void:
 		return
 	own.states["gear"] = INF
 	var dark := G.shader_mat("toon", {"tint": Color(.20, .20, .25), "spec_amt": 2.0})
-	rig = {"blade": {}, "box": {}, "t": 0.0, "gas": false, "jet": 0.0, "wheel": 0.0, "skid": false, "two": false, "off": 9.0, "vy": 0.0, "head": 0.0, "cd": 0.0, "slash": 9.0, "wound": false, "grip": 0, "frame": 0, "kind": 0, "way": 1.0, "dash": 0.0, "tap": ["", -9.0], "was": {}, "wall": 0.0, "flown": false, "hop": -9.0, "can": false, "look": 0.0, "air": {"L": null, "R": null}, "at": {"L": Vector3.DOWN, "R": Vector3.DOWN}}
+	rig = {"blade": {}, "box": {}, "t": 0.0, "gas": false, "jet": 0.0, "wheel": 0.0, "skid": false, "two": false, "off": 9.0, "vy": 0.0, "head": 0.0, "cd": 0.0, "slash": 9.0, "wound": false, "grip": 0, "frame": 0, "kind": 0, "way": 1.0, "dash": 0.0, "tap": ["", -9.0], "was": {}, "wall": 0.0, "flown": false, "hop": -9.0, "up": true, "can": false, "look": 0.0, "air": {"L": null, "R": null}, "at": {"L": Vector3.DOWN, "R": Vector3.DOWN}}
 	var K := rig
 	for s in ["L", "R"]:
 		var tip := Node3D.new()
@@ -125,12 +125,18 @@ func _keys(K: Dictionary, dt: float) -> void:
 	var held := func(k: int, n: String) -> bool: return on and (Input.is_physical_key_pressed(k) or bot.get(n, false))
 	K.gas = held.call(KEY_SHIFT, "gas") and (own.air or hanging())
 	K.two = held.call(KEY_CTRL, "both") and not own.has_state("fly")      # both of them at once, for as long as it is held (flying by magic it is the key for down)
+	if not own.air:
+		K.up = true
 	var sp: bool = held.call(KEY_SPACE, "jump")
 	if sp and not K.was.get("jump", false):      # twice, quickly: straight up
 		if K.t - K.hop < .30 and own.air and K.dash <= 0 and not own.has_state("fly"):
-			K.dash = .55
 			K.hop = -9.0
-			_tell_("gas", "k_gas", own.mid() + Vector3(0, 10, 0))
+			if K.up:      # one, until a hook bites again or you have been on the ground
+				K.up = false
+				K.dash = .55
+				_tell_("gas", "k_gas", own.mid() + Vector3(0, 10, 0))
+			else:
+				Sfx.at("reel", own.mid(), -12, 1.6)
 		else:
 			K.hop = K.t
 	K.was["jump"] = sp
@@ -166,7 +172,7 @@ func _keys(K: Dictionary, dt: float) -> void:
 	if K.look <= 0:      # is there anything to hold on to where you are looking?
 		K.look = .08
 		K.can = not _seek().is_empty()
-	G.ui.hooks = [K.can, K.L.state, K.R.state]
+	G.ui.hooks = [K.can, K.L.state, K.R.state, K.up]
 
 
 ## the first thing under the crosshair a hook would stay in
@@ -362,6 +368,7 @@ func _wire(h: Dictionary, s: String, dt: float) -> void:
 
 ## it bites, and off you go
 func _caught(h: Dictionary) -> void:
+	rig.up = true
 	var d: Vector3 = _end(h) - own.mid()
 	var n := d.normalized()
 	own.air = true

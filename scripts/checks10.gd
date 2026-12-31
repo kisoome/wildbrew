@@ -2004,3 +2004,237 @@ func _shadow() -> void:
 	var p: Vector3 = w.global_position + Vector3(0, 30, 0)
 	C.ok(s.kind == "whale" and G.body(s, p).distance_to(G.body(w, p)) < .5, "the stand-in is as big as the whale: %s and %s" % [G.body(s, p), G.body(w, p)])
 	print("rooms shadow done")
+
+
+## what is dropped on a tower or on a whale stays up there
+func _items() -> void:
+	var W = G.world
+	var P = G.player
+	M.clear_mobs()
+	G.rules.mobs = false
+	for n in ["sky1", "sky5"]:
+		var c: Vector3 = W.spots[n]
+		var top: float = G.terrain.at(c).y + 44.35
+		P.global_position = Vector3(c.x + 3.5, top + .2, c.z)
+		P.vel = Vector3.ZERO
+		await G.wait(1.5)
+		for it in W.items:
+			if it.n:
+				it.n.queue_free()
+		W.items.clear()
+		var l := []
+		for k in 12:
+			l.append(W.add_item(["embercap", "gold", "crystal", "scroll"][k % 4], Vector3(c.x + randf_range(1.5, 3.0), top + 1.2, c.z + randf_range(-1.5, 1.5)), Vector3(G.to(3), 6.0, G.to(3))))
+			l[-1]["amt"] = 1
+			l[-1].t = -99.0      # (nobody picks them up)
+		await G.wait(4.0)
+		var up_: int = l.filter(func(q): return absf(q.p.y - top) < 1.6 and q.v == Vector3.ZERO).size()
+		var low: Array = l.filter(func(q): return q.p.y < top - 1.6).map(func(q): return (q.p - Vector3(c.x, top, c.z)).round())
+		print("rooms items: %s, %d of 12 lie on top, below: %s" % [n, up_, low])
+		C.ok(up_ >= 9 and low.all(func(q): return Vector2(q.x, q.z).length() > 4.0), "%s: they land on it" % n)
+		C.ok(l.all(func(q): return q.p.y > G.terrain.h(q.p.x, q.p.z) - .1), "and none is in the ground")
+	# a cauldron up there
+	G.sandbox = false
+	G.kettles = 1
+	var y0: float = P.global_position.y
+	C.ok(W.kettles.set_down(), "a cauldron can be set down up there")
+	await G.wait(2.0)
+	C.ok(W.kettles.list.size() > 0 and absf(W.kettles.list[-1].p.y - y0) < .6, "and stays")
+	W.kettles.clear()
+	G.sandbox = true
+	# on a whale
+	var w = M.spawn("whale", G.terrain.at(Vector3(-60, 0, 230)) + Vector3(0, 60, 0), {"team": 0})
+	P.global_position = w.global_position + Vector3(0, 14, 0)
+	await G.wait(1.0)
+	P.global_position = w.global_position + Vector3(0, 14, 0)
+	P.vel = Vector3.ZERO
+	await G.wait(1.5)
+	print("rooms items: you are on the whale: ", P.deck == w.deck)
+	var ln: Dictionary = W.add_item("embercap", P.global_position + Vector3(0, 2, 0), Vector3(0, .1, 0))
+	ln.t = -99.0
+	await G.wait(3.0)
+	var a: Vector3 = w.global_transform.affine_inverse() * ln.p
+	print("rooms items: whale %s goes %s, item %s v %s go %s, floor under it %.1f, whale deck layer %s" % [w.global_position, w.vel, ln.p, ln.v, ln.has("deck"), G.terrain.built(ln.p, .3, 90.0), w.deck.collision_layer])
+	await G.wait(3.0)
+	var b: Vector3 = w.global_transform.affine_inverse() * ln.p
+	C.ok(G.world.items.has(ln) and a.distance_to(b) < 1.5 and ln.p.y > G.terrain.h(ln.p.x, ln.p.z) + 20.0, "on a whale it rides along: %s, then %s" % [a, b])
+	# and on plain ground, as ever
+	P.global_position = G.terrain.at(Vector3(-60, 0, 230))
+	var g: Dictionary = W.add_item("embercap", P.global_position + Vector3(9, 2, 0), Vector3(2, 6, 0))
+	g.t = -99.0
+	await G.wait(6.0)
+	print("rooms items: land %.2f, item %s v %s, built %.2f" % [G.terrain.h(g.p.x, g.p.z), g.p, g.v, G.terrain.built(g.p, .3, 5.0)])
+	C.ok(absf(g.p.y - G.terrain.h(g.p.x, g.p.z)) < .15, "on land it lies on the land")
+	print("rooms items done")
+
+
+## no fire, no light
+func _dark() -> void:
+	var F = G.world.fire
+	var P = G.player
+	M.clear_mobs()
+	G.rules.mobs = false
+	F.clear()
+	var o: Vector3 = G.terrain.at(Vector3(-60, 0, 230))
+	P.global_position = o + Vector3(8, 0, 0)
+	await G.wait(.6)
+	var glow := func() -> float: return F.lamps.map(func(l): return l.light_energy).max()
+	for how in ["burns out", "is put out", "elsewhere"]:
+		F.clear()
+		for k in 5:
+			var p: Vector3 = G.terrain.at(o + Vector3(k * 2.2 - 40.0 * float(how != "burns out") + 60.0 * float(how == "elsewhere"), 0, 0))
+			F.cells[F._key(p)] = {"p": p, "t": 0.0, "g": 99, "l": 3.0, "ph": randf(), "lit": true}
+		await G.wait(1.5)
+		C.ok(glow.call() > 1.0, "%s: it shines while it burns (%.1f)" % [how, glow.call()])
+		if how == "is put out":
+			F.douse(o - Vector3(36, 0, 0), 14.0)
+		elif how == "elsewhere":      # another one goes on far off
+			var p2: Vector3 = G.terrain.at(o + Vector3(-30, 0, 30))
+			F.cells[F._key(p2)] = {"p": p2, "t": 0.0, "g": 99, "l": 60.0, "ph": .5, "lit": true}
+		var t0: float = G.now
+		var gone := -1.0
+		while G.now - t0 < 6.0:
+			var left: Array = F.cells.values().filter(func(q): return q.l < 50.0)
+			var lit: Array = F.lamps.filter(func(l): return l.light_energy > .15 and not F.cells.values().any(func(q): return q.p.distance_to(l.global_position) < 5.0))
+			if left.is_empty() and gone < 0:
+				gone = G.now
+			if gone > 0 and lit.is_empty():
+				break
+			await M.get_tree().process_frame
+		print("rooms dark: %s, light gone %.2f s after the last flame" % [how, G.now - gone])
+		C.ok(gone > 0 and G.now - gone < .8, "%s: dark right after the last flame" % how)
+	# a tree and a house
+	F.clear()
+	var e: Dictionary = G.world.near(o, 90.0).filter(func(q): return F.woody(q.k) and G.prop_aabb(q.k).size.y * q.s > 3.0 and not q.has("solid"))[0]
+	P.global_position = G.terrain.at(e.p + Vector3(12, 0, 0))
+	F._light_up(e, 3.0, .3)
+	await G.wait(2.0)
+	F._out(e, 1.0)
+	await G.wait(6.0)
+	C.ok(e.get("em", 0.0) <= 0.0, "a tree stops glowing: %.2f" % e.get("em", 0.0))
+	var b: Dictionary = G.world.B.list.filter(func(q): return q.alive > 10 and q.pc.any(func(z): return z.k in G.world.B.WOODY))[0]
+	P.global_position = G.terrain.at(b.p + Vector3(b.r + 8.0, 0, 0))
+	await G.wait(.5)
+	F.ignite_build(b, b.p + Vector3(0, 2, 0), 9.0)
+	await G.wait(1.5)
+	var i: int = b.burn.keys()[0]
+	F.douse(b.p, 60.0)
+	await G.wait(4.5)
+	C.ok(F.cooling.is_empty() and b.burn.is_empty() and b.mm[b.pc[i].k].multimesh.get_instance_custom_data(b.pc[i].mi).g < .02, "a house that was put out stops glowing")
+	print("rooms dark done")
+
+
+## pictures: loot on a tower, the mark for the burst, and a fire that goes out at night
+func _new27() -> void:
+	var W = G.world
+	var P = G.player
+	var F = W.fire
+	M.clear_mobs()
+	G.rules.mobs = false
+	B._grid(3, 2, 746, 420)
+	var c: Vector3 = W.spots["sky1"]
+	P.global_position = Vector3(c.x + 5.2, G.terrain.at(c).y + 44.6, c.z)
+	P.vel = Vector3.ZERO
+	await G.wait(1.5)
+	for k in 9:
+		var it: Dictionary = W.add_item(["embercap", "gold", "crystal", "scroll", "sunpetal"][k % 5], Vector3(c.x + 2.9, P.global_position.y + 1.2, c.z + (k - 4) * .45), Vector3(G.to(1), 5.0, G.to(1)))
+		it["amt"] = 1
+		it.t = -99.0
+	P.yaw = PI * .5
+	P.pitch = -.35
+	await G.wait(3.0)
+	await B._put(3, 746, 420)
+	P.yaw = -PI * .5
+	await G.wait(.6)
+	await B._put(3, 746, 420)
+	W.items.map(func(it): it.t = -99.0)
+	var o: Vector3 = G.terrain.at(Vector3(-60, 0, 230))
+	P.global_position = o
+	G.bar[0] = D.leg_spell("gear")
+	P.sel = 0
+	await G.wait(1.0)
+	P.try_cast(true)
+	await G.wait(1.0)
+	await B._put(3, 746, 420)
+	M.legends.take_off()
+	G.day_t = .95
+	await G.wait(1.0)
+	P.yaw = 0.0
+	P.pitch = -.1
+	var f: Vector3 = P.facing()
+	for k in 7:
+		var p: Vector3 = G.terrain.at(P.global_position + f * 8.0 + Vector3((k - 3) * 2.1, 0, (k % 2) * 2.1))
+		F.cells[F._key(p)] = {"p": p, "t": 0.0, "g": 99, "l": 4.0, "ph": randf(), "lit": true}
+	await G.wait(2.0)
+	await B._put(3, 746, 420)
+	var t0: float = G.now
+	while not F.cells.is_empty() and G.now - t0 < 9.0:
+		await M.get_tree().process_frame
+	await G.wait(.4)
+	await B._put(3, 746, 420)
+	await G.wait(2.0)
+	await B._put(3, 746, 420)
+	B._save("new27")
+
+
+## the window: every blast costs, and without mana it stops
+func _window() -> void:
+	var P = G.player
+	var L = M.legends
+	M.clear_mobs()
+	G.rules.mobs = false
+	G.god = false
+	P.global_position = G.terrain.at(Vector3(-1532, 0, -990))
+	P.yaw = 0.0
+	P.pitch = .3
+	await G.wait(1.0)
+	G.bar[0] = D.leg_spell("tribeam")
+	P.sel = 0
+	for how in ["free", "unhurt", "paid"]:
+		G.rules.mana = how == "free"
+		G.rules.hurt = how != "unhurt"
+		P.cds.clear()
+		P.hp = G.max_hp()
+		P.mana = 80.0
+		var steps := []
+		var was := 80.0
+		var hp: float = P.hp
+		P.try_cast(true)
+		var t0: float = G.now
+		var ended := -1.0
+		var died := false
+		while G.now - t0 < 9.5 and ended < 0:
+			await M.get_tree().process_frame
+			if P.mana < was - 5.0:
+				steps.append("m%.1f" % (was - P.mana))
+			if P.hp < hp - 1.0:
+				steps.append("h%.1f" % (hp - P.hp))
+			was = P.mana
+			hp = P.hp
+			died = died or P.dead
+			if L.hold.get("id", "") == "tribeam":
+				L.hold["seen"] = Time.get_ticks_msec()
+			elif G.now - t0 > .3:
+				ended = G.now - t0
+		var m: Array = steps.filter(func(q): return q[0] == "m")
+		var h: Array = steps.filter(func(q): return q[0] == "h")
+		print("rooms window: %s, %s, health %.0f of %.0f, over after %.1f s" % [how, steps, P.hp, G.max_hp(), ended])
+		if how == "paid":
+			C.ok(m.size() >= 3 and h.size() >= 4 and h.size() <= 8 and steps.slice(0, m.size()) == m, "mana first, health after that")
+			C.ok(ended > 0 and died, "and the last one kills you")
+			var tt: float = G.now
+			while G.ui.open != "death" and G.now - tt < 8.0:
+				await M.get_tree().process_frame
+			C.ok(G.ui.open == "death", "as after any other death")
+			G.ui.close()
+			M.respawn()
+			C.ok(not P.dead and P.hp > 0, "and you get up again")
+			await G.wait(1.0)
+		elif how == "free":
+			C.ok(steps.is_empty(), "with free mana it costs nothing")
+		else:
+			C.ok(m.size() >= 3 and h.is_empty() and ended > 0 and ended < 5.0, "if nothing can hurt you it ends with the mana")
+		L.hold = {}
+		await G.wait(1.2)
+	G.rules.hurt = true
+	print("rooms window done")

@@ -1404,18 +1404,37 @@ func _items(dt: float) -> void:
 			it.n.scale = Vector3.ONE * (1.0 if it.id in ["gold", "scroll"] else .55 if it.id == "crystal" else 1.6)
 			it.n.rotation = Vector3(G.to(.3), randf() * TAU, G.to(.3))
 		it.t += dt
-		if it.v == Vector3.ZERO and not it.pull:   # still something under it?
+		if it.has("deck") and not it.pull:      # on something that flies: it goes where that goes
+			if is_instance_valid(it.deck) and it.deck.collision_layer == 1:
+				it.p = it.deck.global_transform * it.at
+			else:
+				it.erase("deck")
+		elif it.v == Vector3.ZERO and not it.pull:   # still something under it?
 			it["ck"] = it.get("ck", randf() * .2) - dt
 			if it.ck < 0:
 				it.ck = .2
 				var y: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y + .3), G.terrain.pond(it.p.x, it.p.z, it.p.y))
+				if it.p.y > y + .12:      # a tower, a roof, a bridge
+					y = maxf(y, G.terrain.built(it.p, .3, .5))
 				if it.p.y > y + .12:
 					it.v.y = -.01
 				elif it.p.y < y:
 					it.p.y = y
 		if it.v != Vector3.ZERO:
 			it.v.y -= 20.0 * dt
-			it.p += it.v * dt
+			var hit: Dictionary = G.terrain.struck(it.p, it.p + it.v * dt)
+			if hit.is_empty():
+				it.p += it.v * dt
+			elif hit.normal.y > .45:
+				it.p = hit.position + hit.normal * .02
+				it.v = Vector3.ZERO if it.v.y > -4 else Vector3(it.v.x * .5, -it.v.y * .4, it.v.z * .5)
+				if hit.collider != null and hit.collider.has_meta("deck"):
+					it.v = Vector3.ZERO
+					it["deck"] = hit.collider
+					it["at"] = hit.collider.global_transform.affine_inverse() * it.p
+			else:      # a wall, or a ceiling
+				it.p = hit.position + hit.normal * .06
+				it.v = it.v.bounce(hit.normal) * .35
 			it.n.rotate_y(dt * 5.0)
 			var g: float = maxf(G.terrain.under(it.p.x, it.p.z, it.p.y), G.terrain.pond(it.p.x, it.p.z, it.p.y))
 			if it.p.y < g and it.v.y < 0:

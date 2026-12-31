@@ -666,9 +666,11 @@ func surf(p: Vector3) -> Vector3:
 
 
 var deck_v := Vector3.ZERO      # and where the floor that was asked for last is going
+var deck_on := false            # and whether it is one that can go anywhere
 ## the nearest floor under p that is not land: something built, or something that flies. DRY_ if there is none
 func built(p: Vector3, up := 1.3, down := 3.0) -> float:
 	deck_v = Vector3.ZERO
+	deck_on = false
 	if not is_inside_tree():
 		return DRY_
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, up, 0), p - Vector3(0, down, 0), 1)
@@ -678,7 +680,17 @@ func built(p: Vector3, up := 1.3, down := 3.0) -> float:
 		return DRY_
 	if o.collider != null and o.collider.has_meta("go"):
 		deck_v = o.collider.get_meta("go")
+		deck_on = true
 	return o.position.y
+
+
+## what something small runs into on its way from a to b: walls, ceilings, floors that are not land. {} if nothing
+func struck(a: Vector3, b: Vector3) -> Dictionary:
+	if not is_inside_tree() or a.is_equal_approx(b):
+		return {}
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	q.hit_back_faces = false
+	return get_world_3d().direct_space_state.intersect_ray(q)
 
 
 ## walk() and built() in one: what somebody at p would stand on
