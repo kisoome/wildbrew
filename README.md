@@ -55,7 +55,7 @@ Highmere, the walled capital, stands on a lake well south of Thistledown, with i
 
 Fire and lightning set grass, trees and houses alight, and it spreads. Water and ice put it out. Long falls hurt unless you brew something to soften them.
 
-The land is about eight kilometres across, islands included. Nine lookouts made of stacked jars, each with a great kettle on top, stand around it: walk up, let the kettle whistle, and the places nearby are drawn on your map. Broken teapots pour springs that heal. There are three labyrinths, inns on the long roads, camps, wrecks and a lot of old crockery nobody cleared away.
+The land is about eight kilometres across, islands included. Nine lookouts made of stacked jars, each with a great kettle on top, stand around it: walk up, let the kettle whistle, and it blows the steam off the map for the land around it. Until then that part of the map stays covered, in the story and in duels. The sandbox shows everything. Broken teapots pour springs that heal. There are three labyrinths, inns on the long roads, camps, wrecks and a lot of old crockery nobody cleared away.
 
 Six cellars go deep underground. A cork plugs the way in two places in each, and it only comes out when you have worked out what is next to it: scales, bells, glasses that pass on a ray of light, colours to brew, lamps, or a path only a firefly knows. There is always a note. What is solved stays solved, and friends solve it together.
 

@@ -6,6 +6,7 @@ const LIFE := 480.0       # and every so many seconds
 const DRIFT := 5.5
 const SEE := 3300.0
 const DEEP := 330.0       # the least height of their undersides
+const EAR := 1600.0       # further away than this one sees the lightning and hears nothing
 const SIZE := 650.0       # half as wide as the shapes below are laid out
 const WET := ["drizzle", "rain", "storm", "snow", "blizzard", "ash", "ashstorm"]
 const LOOKS := {"drizzle": 0, "rain": 1, "storm": 2, "snow": 0, "blizzard": 1, "ash": 0, "ashstorm": 2}
@@ -194,6 +195,10 @@ func _born(i: Vector2i, gen: int, phase: float) -> Dictionary:
 		if dice < 0:
 			kind = k
 			break
+	if kind == "storm" and r.randf() > .32:      # most of them are only rain: thunder is something that happens now and then
+		kind = "rain"
+	if kind == "ashstorm" and r.randf() > .5:
+		kind = "ash"
 	if kind == "rain" and r.randf() < .55:
 		kind = "drizzle"
 	return {"kind": kind, "base": base, "t0": t0, "r": r.randf_range(520, 720) * (1.12 if kind in ["storm", "ashstorm", "blizzard"] else 1.0), "k": 0.0, "called": false, "seed": r.randi() % 1000}
@@ -482,8 +487,10 @@ func strike(c: Dictionary, cam: Vector3, r: RandomNumberGenerator) -> void:
 		if d < 500.0:
 			G.fx.burst(p + Vector3(0, .5, 0), "storm", 14, 12, .5, .5)
 	wx.flash = maxf(wx.flash, clampf(1.15 - d / 950.0, 0.0, 1.0) * wx.v_open)
-	var what := "thunder" if d < 330.0 else "thunder_mid" if d < 1250.0 else "thunder_far"
-	beats.append([G.now + d / 340.0, what, lerpf(3.0, -15.0, pow(clampf(d / 4600.0, 0, 1), .7)), r.randf_range(.92, 1.06)])
+	if d > EAR:
+		return
+	var what := "thunder" if d < 330.0 else "thunder_mid" if d < 900.0 else "thunder_far"
+	beats.append([G.now + d / 340.0, what, lerpf(3.0, -24.0, pow(d / EAR, .8)), r.randf_range(.92, 1.06)])
 
 
 func reset() -> void:

@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 15
+const VER := 16
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]

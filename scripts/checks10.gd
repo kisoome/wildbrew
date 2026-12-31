@@ -1926,3 +1926,81 @@ func _fluffpics() -> void:
 		await B._put(4, 640, 380)
 	M.photo = false
 	B._save("fluff")
+
+
+## the map: under steam until a kettle is lit
+func _chart() -> void:
+	var P = G.player
+	var U = G.ui
+	M.clear_mobs()
+	G.rules.mobs = false
+	G.god = true
+	var was: Dictionary = G.places
+	var pics: bool = DisplayServer.get_name() != "headless"
+	if pics:
+		B._grid(3, 2, 746, 420)
+	G.sandbox = false
+	G.places = {"home": true, "village": true}
+	U.blown = {}
+	var sp: Dictionary = G.world.spots
+	var own := {}
+	for n in G.life.PLACES:
+		if sp.has(n):
+			var k: int = G.life.kettle_of(sp[n])
+			own[k] = own.get(k, 0) + 1
+	print("rooms chart: places to each kettle ", own)
+	C.ok(own.size() == 9 and range(1, 10).all(func(i): return G.life.kettle_of(sp["sky%d" % i]) == i), "every kettle has a country, and stands in it")
+	C.ok(range(1, 10).all(func(i): return not G.life.lit(i)) and not U._marked("capital") and U._marked("village"), "nothing on it but where you have been")
+	U.show_panel("map")
+	await G.wait(.6)
+	await B._put(3, 746, 420)
+	C.ok(U._map_at(U._on_map(sp.capital)) == "" and U._map_at(U._on_map(sp.home)) != "", "what is under steam has no name")
+	U.close()
+	# up on the first one
+	P.global_position = sp.sky1 + Vector3(0, 44.6, 0)
+	P.vel = Vector3.ZERO
+	await G.wait(1.4)
+	C.ok(G.places.has("topsky1") and U.blown.has(1), "up there it is lit")
+	U.show_panel("map")
+	await G.wait(.75)
+	await B._put(3, 746, 420)
+	await G.wait(2.4)
+	await B._put(3, 746, 420)
+	C.ok(U.blown.is_empty(), "the steam is gone")
+	var seen: Array = G.life.PLACES.keys().filter(func(n): return sp.has(n) and U._marked(n))
+	C.ok(seen.size() >= own[1] and seen.all(func(n): return G.life.kettle_of(sp[n]) == 1 or G.places.has(n)), "its own country and no other: %d places" % seen.size())
+	U.close()
+	for i in [2, 3, 6, 8]:
+		G.places["topsky%d" % i] = true
+	U.show_panel("map")
+	await G.wait(.5)
+	await B._put(3, 746, 420)
+	U.map_z = 3.0
+	U.map_c = Vector2(-1300, -900)
+	U._map_fit()
+	await G.wait(.3)
+	await B._put(3, 746, 420)
+	U.map_z = 1.0
+	U._map_fit()
+	U.close()
+	G.sandbox = true
+	U.show_panel("map")
+	await G.wait(.5)
+	await B._put(3, 746, 420)
+	C.ok(U._marked("capital"), "the sandbox shows everything")
+	U.close()
+	G.places = was
+	if pics:
+		B._save("chart")
+	print("rooms chart done")
+
+
+## a friend's spell going off beside a whale: there it is a stand-in that is hit
+func _shadow() -> void:
+	var w = M.spawn("whale", G.terrain.at(Vector3(-60, 0, 230)) + Vector3(0, 90, 0), {"team": 0})
+	await G.wait(.6)
+	var s = load("res://scripts/shade.gd").new()
+	s.n = w
+	var p: Vector3 = w.global_position + Vector3(0, 30, 0)
+	C.ok(s.kind == "whale" and G.body(s, p).distance_to(G.body(w, p)) < .5, "the stand-in is as big as the whale: %s and %s" % [G.body(s, p), G.body(w, p)])
+	print("rooms shadow done")

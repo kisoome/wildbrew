@@ -80,6 +80,11 @@ func _ok() -> bool:
 	return n != null and is_instance_valid(n)
 
 
+## the nearest bit of something as big as a whale
+func near(p: Vector3) -> Vector3:
+	return n.near(p) if _ok() and n.has_method("near") else mid()
+
+
 func mid() -> Vector3:
 	return global_position + Vector3(0, hgt, 0)
 

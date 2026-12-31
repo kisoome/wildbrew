@@ -569,6 +569,8 @@ var map_t: TextureRect
 var map_o: Control
 var map_down := Vector2(-1, -1)
 var map_moved := false
+var blown := {}              # kettles that were lit since you last looked: how far the steam has cleared
+var map_ms := 0
 
 
 func _on_map(p: Vector3) -> Vector2:
@@ -601,12 +603,26 @@ func _been(n: String) -> bool:
 
 ## been there, seen it from a lookout, or everybody knows it
 func _marked(n: String) -> bool:
-	if _been(n) or n in TOWNS:
-		return true
+	return _been(n) or G.life.charted(G.world.spots[n])
+
+
+## the steam on it: gone where a kettle is lit, and blowing off where one has just been
+func _steam() -> void:
+	var m: ShaderMaterial = map_t.material
+	var dt := clampf((Time.get_ticks_msec() - map_ms) * .001, 0.0, .1)
+	map_ms = Time.get_ticks_msec()
+	var l := PackedFloat32Array()
 	for i in range(1, 10):
-		if G.places.has("topsky%d" % i) and G.world.spots[n].distance_to(G.world.spots["sky%d" % i]) < 1500.0:
-			return true
-	return false
+		var on: bool = G.life.lit(i)
+		if on and blown.has(i):
+			blown[i] += dt / 2.2
+			if blown[i] >= 1.0:
+				blown.erase(i)
+		l.append(0.0 if not on else smoothstep(0.0, 1.0, blown.get(i, 1.0)))
+	m.set_shader_parameter("lit", l)
+	m.set_shader_parameter("open_all", float(G.sandbox))
+	m.set_shader_parameter("metres", 8192.0 / MAP / map_z)
+	m.set_shader_parameter("now", time)
 
 
 func _map_in(ev: InputEvent) -> void:
@@ -656,8 +672,19 @@ func _map() -> void:
 	map_t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	map_t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	map_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_t.material = ShaderMaterial.new()
+	map_t.material.shader = load("res://shaders/chart.gdshader")
+	var ks := PackedVector2Array()
+	for i in range(1, 10):
+		var c: Vector3 = G.world.spots["sky%d" % i]
+		ks.append(Vector2(c.x, c.z))
+	map_t.material.set_shader_parameter("kettle", ks)
+	map_ms = Time.get_ticks_msec()
+	if not blown.is_empty():
+		Sfx.ui("kettle", -12)
 	holder.add_child(map_t)
 	_map_fit()
+	_steam()
 	var ov := Control.new()
 	ov.size = Vector2(MAP, MAP)
 	ov.draw.connect(_draw_map.bind(ov))
@@ -670,14 +697,19 @@ func _map() -> void:
 	h.add_child(rv)
 	if G.duel.on:
 		rv.add_child(lab("The duel", 24, Color("8af0ff"), true))
-		var l := lab("Gold marks are chests with a legendary scroll. The stronger a legendary, the more of them it takes. One is yours alone. The others are guarded, and go to whoever gets there first.\n\nShards show up on the compass when you are close, and glow blue.\n\nNo shortcuts: you walk." if G.duel.phase == "wilds" else "Nothing to find in here except each other.", 16, Color("cfc4e4"))
+		var l := lab("Gold marks are chests with a legendary scroll. The stronger a legendary, the more of them it takes. One is yours alone. The others are guarded, and go to whoever gets there first.\n\nShards show up on the compass when you are close, and glow blue.\n\nThe map is under steam. Climb a kettle tower to blow it off the land around.\n\nNo shortcuts: you walk." if G.duel.phase == "wilds" else "Nothing to find in here except each other.", 16, Color("cfc4e4"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(l)
 		return
 	rv.add_child(lab("Click a place you have found to travel there\nWheel: closer and further     Drag: look around", 15, Color("b8a8d8")))
+	if not G.sandbox:
+		var n_ := range(1, 10).filter(func(i): return G.life.lit(i)).size()
+		var kl := lab("Kettle towers lit: %d of 9%s" % [n_, "" if n_ == 9 else ". Climb one to blow the steam off the land around it"], 15, Color("ffd38a"))
+		kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rv.add_child(kl)
 	rv.add_child(lab("Journal", 24, Color("8af0ff"), true))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(420, 590)
+	sc.custom_minimum_size = Vector2(420, 545)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rv.add_child(sc)
 	var jl := VBoxContainer.new()
@@ -742,6 +774,7 @@ func _name_first(z: Array) -> int:
 
 
 func _draw_map(o: Control) -> void:
+	_steam()
 	var out := func(p: Vector2, s: String, sz: int, c: Color):
 		o.draw_string_outline(f_title, p + Vector2(-120, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 240, sz, 8, Color(.08, .03, .14))
 		o.draw_string(f_title, p + Vector2(-120, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 240, sz, c)
@@ -755,6 +788,11 @@ func _draw_map(o: Control) -> void:
 			continue
 		var been := _been(n)
 		var seen := _marked(n)
+		if not seen:
+			if n.begins_with("sky"):      # you can see those from anywhere: something to walk to
+				o.draw_circle(q, 13.0 * k, Color(.09, .05, .16, .75))
+				_sign(o, q, n, k * .95, Color("9a86c4"), true)
+			continue
 		_sign(o, q, n, k * (1.3 if map_pick == n else 1.0), Color("ffe07a") if been else (Color("d8d0e8") if seen else Color(.5, .46, .6)), seen)
 		if seen and n != map_pick and (n in TOWNS and n != "harbour" or map_z > 2.6):
 			names.append([q, n, been])
@@ -772,7 +810,7 @@ func _draw_map(o: Control) -> void:
 		taken.append(room)
 		out.call(at_, s, sz, Color("fff4dc") if z[2] else Color("cfc4e4"))
 	for h in G.world.hearts:
-		if h.visible:
+		if h.visible and G.life.charted(h.global_position):
 			var q := _on_map(h.global_position)
 			o.draw_circle(q, 8 + sin(time * 4) * 1.5, Color("ff5ac8", .5))
 			o.draw_circle(q, 4.5, Color("ff8ae0"))

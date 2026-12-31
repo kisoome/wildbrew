@@ -366,21 +366,46 @@ func tick(dt: float) -> void:
 			_farms()
 
 
+## the country belongs to nine kettles. Whose is this? (chart.gdshader, bent, has to say the same)
+func kettle_of(p: Vector3) -> int:
+	var x := p.x + 120.0 * (sin(p.z / 310.0 + 1.0) + .5 * sin(p.z / 137.0 + p.x / 190.0))
+	var z := p.z + 120.0 * (sin(p.x / 290.0 + 2.0) + .5 * sin(p.x / 121.0 - p.z / 170.0))
+	var best := 1
+	var d := 1e12
+	for i in range(1, 10):
+		var q: Vector3 = G.world.spots["sky%d" % i]
+		var e := (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z)
+		if e < d:
+			d = e
+			best = i
+	return best
+
+
+func lit(i: int) -> bool:
+	return G.sandbox or G.places.has("topsky%d" % i)
+
+
+## is this part of the map clear of steam?
+func charted(p: Vector3) -> bool:
+	return lit(kettle_of(p))
+
+
 func _places() -> void:
 	var p: Vector3 = G.player.global_position
 	for q in G.world.wells:      # a warm spring
 		if Vector2(q.x - p.x, q.z - p.z).length() < 9.0 and absf(q.y - p.y) < 5.0 and G.player.hp < G.max_hp():
 			G.player.heal(G.max_hp() * .05)
-	for i in range(1, 10):       # from the top of a lookout you can see where everything is
+	for i in range(1, 10):       # from the top of a lookout you can see the land around it: that goes on the map
 		var n := "sky%d" % i
 		var q: Vector3 = G.world.spots[n]
 		if not G.places.has("top" + n) and p.y > q.y + 42.0 and Vector2(q.x - p.x, q.z - p.z).length() < 9.0:
 			G.places["top" + n] = true
+			G.ui.blown[i] = 0.0
 			var k := 0
 			for m in PLACES:
-				if G.world.spots.has(m) and not G.places.has(m) and G.world.spots[m].distance_to(q) < 1500.0:
+				if G.world.spots.has(m) and not G.places.has(m) and kettle_of(G.world.spots[m]) == i:
 					k += 1
-			G.ui.banner(PLACES[n], "%d new places marked on your map" % k, Color("ffd38a"))
+			G.ui.banner(PLACES[n], "The land around it is on your map now, and %d new places" % k if not G.sandbox else "You can see everything from here", Color("ffd38a"))
 			Sfx.ui("discover", -2)
 			G.add_xp(80)
 			# the kettle boils over, and blows the fog off the map

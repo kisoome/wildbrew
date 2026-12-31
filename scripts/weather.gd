@@ -9,13 +9,13 @@ const KIND := {
 	"mist": {"cover": .30, "dark": .10, "mist": 1.1, "wind": .6, "add": .0007, "haze": 2.6},
 	"drizzle": {"cover": .62, "dark": .26, "rain": .20, "mist": .14, "wind": 1.15, "add": .0004, "veil": .05, "haze": 2.2},
 	"rain": {"cover": .90, "dark": .48, "rain": .62, "mist": .24, "wind": 1.7, "add": .0010, "veil": .14, "haze": 3.2},
-	"storm": {"cover": 1.0, "dark": .74, "rain": 1.0, "mist": .30, "wind": 2.7, "add": .0020, "veil": .26, "bolt": .17, "haze": 4.0},
+	"storm": {"cover": 1.0, "dark": .74, "rain": 1.0, "mist": .30, "wind": 2.7, "add": .0020, "veil": .26, "bolt": .12, "haze": 4.0},
 	"snow": {"cover": .55, "dark": .16, "snow": .50, "mist": .10, "wind": 1.1, "add": .0010, "veil": .16, "haze": 2.2},
 	"blizzard": {"cover": .95, "dark": .30, "snow": 1.0, "mist": .3, "wind": 3.4, "add": .0060, "veil": .80, "bank": .55, "haze": 4.0},
 	"dust": {"sand": .30, "wind": 1.9, "add": .0009, "veil": .14, "mist": .03, "haze": 2.0},
 	"sandstorm": {"cover": .35, "dark": .34, "sand": 1.0, "wind": 3.6, "add": .0085, "veil": .90, "mist": .05, "haze": 4.0},
 	"ash": {"cover": .55, "dark": .25, "ash": .55, "wind": 1.2, "add": .0010, "veil": .14, "haze": 2.4},
-	"ashstorm": {"cover": 1.0, "dark": .55, "ash": 1.0, "wind": 2.5, "add": .0034, "veil": .5, "bank": .25, "bolt": .20, "haze": 4.0}}
+	"ashstorm": {"cover": 1.0, "dark": .55, "ash": 1.0, "wind": 2.5, "add": .0034, "veil": .5, "bank": .25, "bolt": .14, "haze": 4.0}}
 const HABIT := {
 	"meadow": {"clear": 48, "cloud": 24, "rain": 16, "storm": 7, "mist": 5},
 	"forest": {"clear": 39, "cloud": 20, "rain": 22, "storm": 8, "mist": 11},
