@@ -348,7 +348,7 @@ func _breaking(d: float) -> void:
 		G.fx.flash(Color(.85, .9, 1), .25)
 		return
 	wreck.global_position = G.player.cam.global_position + moon_pos() * FAR
-	wreck.visible = (mt < BURST + 12.0 or shine > .02) and not G.luna.on
+	wreck.visible = mt < BURST + 27.0 and not G.luna.on
 	wreck.scale = Vector3.ONE * SIZE * _larger()
 	_pose()
 	if moon_dead:

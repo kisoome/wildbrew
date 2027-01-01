@@ -511,6 +511,33 @@ func frame(t: String, sz: Vector2, ax := .5, dim := true) -> VBoxContainer:
 	return v
 
 
+## words in a box that always keeps its size, however many there are: if they do not fit they get smaller
+func told_(t: String, px: int, sz: Vector2, c := Color.WHITE) -> Label:
+	var hold := Control.new()
+	hold.custom_minimum_size = sz
+	hold.clip_contents = true
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := lab("", px, c)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.add_child(l)
+	hold.resized.connect(func(): _fit(l, l.text, px))
+	_fit(l, t, px)
+	return l
+
+
+func _fit(l: Label, t: String, px: int) -> void:
+	var hold: Control = l.get_parent()
+	var w := maxf(hold.size.x, hold.custom_minimum_size.x)
+	l.text = t
+	l.custom_minimum_size.x = w
+	for q in range(px, 8, -1):
+		l.add_theme_font_size_override("font_size", q)
+		l.size = Vector2(w, 0)
+		if l.get_theme_font("font").get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0, q).y + (l.get_theme_constant("line_spacing") + 1.0) * maxf(1.0, l.get_line_count()) <= hold.custom_minimum_size.y + 2.0:
+			break
+
+
 func show_tip(c: Control, lines: Array) -> void:
 	hide_tip()
 	tip = PanelContainer.new()
@@ -759,7 +786,7 @@ func _card(cv: VBoxContainer, s: Dictionary) -> void:
 	v.add_child(lab(D.RAR[s.rar] + ("  mastery %d" % s.rank if s.get("rank", 0) > 0 else ""), 15, Color("b8a8d8")))
 	h.add_child(v)
 	cv.add_child(h)
-	var d := lab(s.desc, 17)
+	var d := lab(s.desc, 17 if s.desc.length() < 220 else 13)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(d)
 	if s.pot:
@@ -1217,11 +1244,9 @@ func _sandbox() -> void:
 		h.add_child(ICON.new(cur, 58))
 		var vv := VBoxContainer.new()
 		vv.add_child(lab(cur.name, 19, D.RCOL[cur.rar], true))
-		var d := lab(cur.desc, 13, Color("d0c4e8"))
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size.x = 510
-		vv.add_child(d)
+		vv.add_child(told_(cur.desc, 13, Vector2(540, 94), Color("d0c4e8")).get_parent())      # always as much room, whatever it says: nothing below it moves
 		h.add_child(vv)
+		h.get_child(0).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		v.add_child(h)
 		var on: bool = G.is_fave(cur)
 		v.add_child(btn("No longer a favorite" if on else "Make it a favorite", func(): G.fave(cur); show_panel("sandbox"), 14))
@@ -1274,14 +1299,12 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 		b.toggle_mode = true
 		b.button_pressed = sb.by == q[0]
 		h.add_child(b)
-	var told := lab(cur.desc if cur.size() > 0 else "Point at a spell to read about it. Right mouse makes it a favorite.", 13, Color("d0c4e8"))
-	told.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	told.custom_minimum_size = Vector2(610, 56)
+	var told := told_(cur.desc if cur.size() > 0 else "Point at a spell to read about it. Right mouse makes it a favorite.", 13, Vector2(610, 84), Color("d0c4e8"))
 	var name_ := lab("On key %d:  %s" % [G.player.sel + 1, cur.name if cur.size() > 0 else "nothing yet"], 17, Color("ffcf6a"), true)
 	v.add_child(name_)
-	v.add_child(told)
+	v.add_child(told.get_parent())
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(620, 625)
+	sc.custom_minimum_size = Vector2(620, 578)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	var l := VBoxContainer.new()
@@ -1332,7 +1355,7 @@ func _sb_legends(v: VBoxContainer, cur: Dictionary) -> void:
 		b.toggle_mode = true
 		b.button_pressed = id != "" and cur.get("leg", "") == id
 		b.add_theme_color_override("font_color", Color("ffe6b8"))
-		b.mouse_entered.connect(func(): told.text = L[5])
+		b.mouse_entered.connect(func(): _fit(told, L[5], 13))
 		var it: Dictionary = mine if mine.size() > 0 else D.leg_spell(id)
 		_can_fave(b, it)
 		if G.is_fave(it):
@@ -1377,10 +1400,10 @@ func _sb_world(v: VBoxContainer) -> void:
 		if k in ["woken", "wizard", "trader", "whale"]:
 			continue
 		var tame: bool = KK[k].has("wild") and k != "ram" or k == "chicken"
-		var n: int = 1 if k in big or k == "tortoise" else 2 if k in ["golem", "troll", "sentry", "snail"] else 4
+		var n: int = 1 if k in big or k == "tortoise" or KK[k].has("tall") else 2 if k in ["golem", "troll", "sentry", "snail"] else 4
 		var bb := btn(("+ " if n == 1 else "+ %d " % n) + str(KK[k].n).split(",")[0], func():
 			for i in n:
-				G.main.spawn(k, G.terrain.at(G.player.global_position + G.player.facing() * (26 if k in big else 13) + G.disc(1.0 if n == 1 else 5.0)), {"boss": k in big, "team": 2 if tame else 0})
+				G.main.spawn(k, G.terrain.at(G.player.global_position + G.player.facing() * (26 if k in big or KK[k].has("tall") else 13) + G.disc(1.0 if n == 1 else 5.0)), {"boss": k in big, "team": 2 if tame else 0})
 			if k in big and KK[k].has("big"):
 				G.creatures[-1]._start("wake", G.player.global_position), 13)
 		bb.add_theme_color_override("font_color", Color("ff9a8a") if k in big else Color("bff0c0") if tame else Color("fff0d8"))
@@ -1395,6 +1418,8 @@ func _sb_world(v: VBoxContainer) -> void:
 	if not G.net.client:
 		fw.add_child(btn("Day / night", func(): G.day_t = fposmod(G.day_t + .5, 1.0), 13))
 		fw.add_child(btn("Next weather", func(): G.ui.toast("Weather: " + G.main.sky.wx.next()), 13))
+	fw.add_child(btn("Go to the walled island", func(): G.main.travel("ward_n1"), 13))
+	fw.add_child(btn("Go to the broken town", func(): G.main.travel("ward_s1"), 13))
 	for b in G.terrain.BIO:
 		fw.add_child(btn("Go to " + b, func():
 			var p: Vector2 = G.terrain.BIO[b]

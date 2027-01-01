@@ -18,7 +18,7 @@ const LINES := [
 	"Best golf course there is. I hit one in my first week. It came past again this morning.",
 	"Somebody keeps pulling the moon about. If you meet them, tell them I had soup on.",
 	"See that down there? That's everybody. I can cover them all with my thumb. I try not to.",
-	"No, you can't drive the buggy. I can't either. I lost the key. You'd think it would be easy to find, up here.",
+	"Take the buggy for a spin, if you like. I found the key. It was in the buggy. Mind the craters, they have no sides to hold on to.",
 	"I talk to the flag, mostly. Good listener. Never waves back, though.",
 ]
 const HURT := ["HEY! That was government property!", "Home, we have a wizard.", "One giant leap. Not mine. Not on purpose.", "Do you MIND? I just raked that!", "My visor! I've only the one head!"]
@@ -152,7 +152,7 @@ func _stand(e: Dictionary) -> void:
 ## the solid part of it: on the flat map, next to you
 func _place(e: Dictionary) -> void:
 	e.body.global_transform = Transform3D(e.B, L._near(e.p))
-	e.body.collision_layer = 1 if visible and not e.fly and e.back <= 0 else 0
+	e.body.collision_layer = 1 if visible and not e.fly and e.back <= 0 and not e.get("out", false) else 0
 
 
 ## as the ground is drawn: bent round a ball, seen from the eye. The same sums as in ball.gdshaderinc
@@ -206,7 +206,7 @@ func tick(dt: float, c: Vector3, lev: float) -> void:
 
 ## is there still something under it?
 func _check(e: Dictionary) -> void:
-	if e.fly or e.back > 0:
+	if e.fly or e.back > 0 or e.get("out", false):
 		return
 	var y := _g(Vector2(e.p.x, e.p.z))
 	if e.lie:
@@ -293,6 +293,49 @@ func blast(p: Vector3, r: float) -> void:
 	man.up = true
 	man.vy = clampf(4.0 + r * .5, 5.0, 11.0)
 	man.push = (d.normalized() if d.length() > .2 else Vector3.RIGHT) * clampf(r * .5, 2.0, 6.0)
+
+
+## the buggy, as long as it stands on its wheels and nobody is in it
+func _car() -> Dictionary:
+	for e in bits:
+		if e.k == "moonbuggy":
+			return e
+	return {}
+
+
+func at_buggy(p: Vector3) -> bool:
+	var e := _car()
+	return visible and not e.fly and not e.lie and e.back <= 0 and not e.get("out", false) and L._near(e.p).distance_to(p) < 3.2
+
+
+func drive() -> void:
+	var e := _car()
+	var P = G.player
+	P.global_position = L._near(e.p) + Vector3(0, .1, 0)
+	P.yaw = float(e.yaw) - PI
+	P.vel = Vector3.ZERO
+	P.steed.call_up("buggy", 90000)
+	gone([1])
+	G.net.tell("saga", ["buggy", 1])
+
+
+## left here
+func park(p: Vector3, yaw: float) -> void:
+	gone([0, p, yaw])
+	G.net.tell("saga", ["buggy", 0, p, yaw])
+
+
+func gone(a: Array) -> void:
+	var e := _car()
+	e["out"] = int(a[0]) == 1
+	if not e.out and a.size() > 2 and a[1] is Vector3 and a[1].is_finite():
+		e.home = Vector2(a[1].x, a[1].z)
+		e.yaw = float(a[2])
+		e.y0 = _g(e.home)
+		e["on"] = e.y0
+		_stand(e)
+	e.n.visible = not e.out
+	_place(e)
 
 
 func near(p: Vector3) -> bool:

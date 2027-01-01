@@ -36,14 +36,27 @@ var folk_on := false         # a test that wants people in the streets
 var shot := false
 var mats := {}
 const NPC := ["wizard", "trader", "local"]
+const TALL := ["whale", "gawker", "bolter", "leaper", "pitcher", "creeper"]      # so big that it matters where
+
+
+## the giant somebody has turned into, if they have. A friend is only the shape of one here: see rival.gd
+func tall_one(c):
+	var w = c if c is Node else c.get("n")
+	if w == null or not is_instance_valid(w) or w.get("steed") == null or w.steed.k != "colossus":
+		return null
+	return w.steed
+
+
+## the part of c that is closest to p. For everybody of a sensible size that is simply their middle
+func body(c, p: Vector3) -> Vector3:
+	if c.kind == "player":
+		var w = tall_one(c)
+		if w != null:
+			return w.near(p)
+	return c.near(p) if c.kind in TALL else c.mid()
 
 
 ## can a spell of yours touch this one? Everybody but you and yours, and that includes people who only wanted to sell you a frog
-## the part of c that is closest to p. For everybody of a sensible size that is simply their middle
-func body(c, p: Vector3) -> Vector3:
-	return c.near(p) if c.kind == "whale" else c.mid()
-
-
 func prey(c) -> bool:
 	return c.team != 1 or c.kind in NPC
 
@@ -541,6 +554,7 @@ func _prop_mat(kind: String, lod: float) -> Material:
 		"glow": m = shader_mat("prop", {"lod": lod, "emit": 1.7, "rim": 0.0})
 		"far": m = shader_mat("prop", {"lod": lod, "rim": 0.0})
 		"rock_far": m = shader_mat("prop", {"lod": lod, "rim": 0.0, "rocky": 1.0})
+		"ward": m = shader_mat("prop", {"lod": lod, "rim": 0.0, "rocky": 3.0})
 		"mesa_far": m = shader_mat("prop", {"lod": lod, "rim": 0.0, "rocky": 2.0})
 		"rock", "mesa":
 			m = shader_mat("prop", {"lod": lod, "rim": .12, "rocky": 1.0 if kind == "rock" else 2.0})

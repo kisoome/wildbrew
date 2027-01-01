@@ -561,6 +561,8 @@ func _talk() -> void:
 			h.add_child(t)
 	else:
 		h.add_child(btn("Goodbye", close, 20))
+		if FERRY.has(talk_id):
+			h.add_child(btn(FERRY[talk_id][1], func(): G.main.travel(FERRY[talk_id][0]), 20))
 		if not G.sandbox and w == null:
 			h.add_child(btn("Heard anything lately?", func():
 				talk_line = G.life.FOLK[talk_id][4].pick_random()
@@ -569,9 +571,11 @@ func _talk() -> void:
 
 # ------------------------------------------------------------ map and journal
 const MAP := 700.0
-const TOWNS := ["capital", "harbour", "village", "amberfield", "mossbeck", "frosthollow", "oasis", "saltmarrow", "windwhistle"]
+const TALL := 12288.0      # metres from its top to its bottom
+const TOWNS := ["capital", "harbour", "village", "amberfield", "mossbeck", "frosthollow", "oasis", "saltmarrow", "windwhistle", "highward", "ward_n1", "ward_e1", "ward_s1", "ward_w1"]
+const FERRY := {"piet": ["ward_pier", "Sail to Wardholm"], "jonna": ["harbour", "Sail to Highmere"]}
 const CAVES := ["mine", "icecave", "lavatube", "crypt", "serpents", "tomb"]
-var map_z := 1.0             # how close, and which spot is in the middle
+var map_z := 1.5             # how close, and which spot is in the middle
 var map_c := Vector2.ZERO
 var map_t: TextureRect
 var map_o: Control
@@ -582,13 +586,14 @@ var map_ms := 0
 
 
 func _on_map(p: Vector3) -> Vector2:
-	return (Vector2(p.x, p.z) - map_c) * map_z * MAP / 8192.0 + Vector2(MAP, MAP) * .5
+	return (Vector2(p.x, p.z) - map_c) * map_z * MAP / TALL + Vector2(MAP, MAP) * .5
 
 
 func _map_fit() -> void:
-	var r := 4096.0 * (1.0 - 1.0 / map_z)
-	map_c = map_c.clamp(Vector2(-r, -r), Vector2(r, r))
-	map_t.size = Vector2(MAP, MAP) * map_z
+	var see := TALL * .5 / map_z
+	map_c.x = clampf(map_c.x, minf(0.0, see - 4096.0), maxf(0.0, 4096.0 - see))
+	map_c.y = clampf(map_c.y, see - 4096.0, 8192.0 - see)
+	map_t.size = Vector2(MAP * 8192.0 / TALL, MAP) * map_z
 	map_t.position = _on_map(Vector3(-4096, 0, -4096))
 
 
@@ -620,7 +625,7 @@ func _steam() -> void:
 	var dt := clampf((Time.get_ticks_msec() - map_ms) * .001, 0.0, .1)
 	map_ms = Time.get_ticks_msec()
 	var l := PackedFloat32Array()
-	for i in range(1, 10):
+	for i in range(1, 11):
 		var on: bool = G.life.lit(i)
 		if on and blown.has(i):
 			blown[i] += dt / 2.2
@@ -629,16 +634,16 @@ func _steam() -> void:
 		l.append(0.0 if not on else smoothstep(0.0, 1.0, blown.get(i, 1.0)))
 	m.set_shader_parameter("lit", l)
 	m.set_shader_parameter("open_all", float(G.sandbox))
-	m.set_shader_parameter("metres", 8192.0 / MAP / map_z)
+	m.set_shader_parameter("metres", TALL / MAP / map_z)
 	m.set_shader_parameter("now", time)
 
 
 func _map_in(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
 		if ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var was: Vector2 = (ev.position - Vector2(MAP, MAP) * .5) * 8192.0 / MAP / map_z + map_c
-			map_z = clampf(map_z * (1.25 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else .8), 1.0, 9.0)
-			map_c = was - (ev.position - Vector2(MAP, MAP) * .5) * 8192.0 / MAP / map_z
+			var was: Vector2 = (ev.position - Vector2(MAP, MAP) * .5) * TALL / MAP / map_z + map_c
+			map_z = clampf(map_z * (1.25 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else .8), 1.0, 13.0)
+			map_c = was - (ev.position - Vector2(MAP, MAP) * .5) * TALL / MAP / map_z
 			_map_fit()
 		elif ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
@@ -656,7 +661,7 @@ func _map_in(ev: InputEvent) -> void:
 		if map_down.x >= 0 and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if map_moved or ev.position.distance_to(map_down) > 5.0:
 				map_moved = true
-				map_c -= ev.relative * 8192.0 / MAP / map_z
+				map_c -= ev.relative * TALL / MAP / map_z
 				_map_fit()
 			return
 		var n := _map_at(ev.position)
@@ -675,6 +680,7 @@ func _map() -> void:
 	holder.clip_contents = true
 	h.add_child(holder)
 	map_pick = ""
+	map_c = Vector2(0, 2048 if map_z < 1.2 else 0) if G.player.global_position.z < 4096.0 or G.player.global_position.y > 5000.0 else Vector2(0, 6144)      # the land you are on
 	map_t = TextureRect.new()
 	map_t.texture = load("res://data/map.png")
 	map_t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -683,7 +689,7 @@ func _map() -> void:
 	map_t.material = ShaderMaterial.new()
 	map_t.material.shader = load("res://shaders/chart.gdshader")
 	var ks := PackedVector2Array()
-	for i in range(1, 10):
+	for i in range(1, 11):
 		var c: Vector3 = G.world.spots["sky%d" % i]
 		ks.append(Vector2(c.x, c.z))
 	map_t.material.set_shader_parameter("kettle", ks)
@@ -709,10 +715,10 @@ func _map() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(l)
 		return
-	rv.add_child(lab("Click a place you have found to travel there\nWheel: closer and further     Drag: look around", 15, Color("b8a8d8")))
+	rv.add_child(lab("Click a place you have found to travel there\nWheel: closer and further     Drag: look around\nThe walled island lies to the south", 15, Color("b8a8d8")))
 	if not G.sandbox:
-		var n_ := range(1, 10).filter(func(i): return G.life.lit(i)).size()
-		var kl := lab("Kettle towers lit: %d of 9%s" % [n_, "" if n_ == 9 else ". Climb one to blow the steam off the land around it"], 15, Color("ffd38a"))
+		var n_ := range(1, 11).filter(func(i): return G.life.lit(i)).size()
+		var kl := lab("Kettle towers lit: %d of 10%s" % [n_, "" if n_ == 10 else ". Climb one to blow the steam off the land around it"], 15, Color("ffd38a"))
 		kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(kl)
 	rv.add_child(lab("Journal", 24, Color("8af0ff"), true))

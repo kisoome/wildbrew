@@ -67,7 +67,7 @@ func setup(t) -> void:
 		blank = a.to_byte_array()
 	else:
 		bed = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "bedmap")
-		lvl = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, T.lv.to_byte_array(), "lvlmap")
+		lvl = T._tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, T.lv.to_byte_array(), "lvlmap", 3072)
 	deep = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, U)
 	pipes = _tex(WN, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
 	flow = _tex(WN, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, U)
@@ -141,7 +141,7 @@ func level(x: float, z: float) -> float:
 	if o >= 0:
 		var d := got.decode_half(o + 6)
 		return T.caves.floor_(x, z) + d if d > .05 else DRY
-	var i: int = clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)
+	var i: int = clampi(roundi(z + H), 0, T.NZ - 1) * N + clampi(roundi(x + H), 0, N - 1)
 	if hot:
 		return rest[i] if rest.has(i) and T.hs[i] < rest[i] - .05 else DRY
 	var l := stands(x, z)
@@ -150,7 +150,7 @@ func level(x: float, z: float) -> float:
 
 ## how high it stands in this lake, this stream or the sea when nobody has touched it
 func stands(x: float, z: float) -> float:
-	var l: float = T.lv[clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)]
+	var l: float = T.lv[clampi(int((z + H) * .25), 0, 3071) * 2048 + clampi(int((x + H) * .25), 0, 2047)]
 	return l if l > -900.0 else 0.0
 
 

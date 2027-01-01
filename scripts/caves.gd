@@ -58,19 +58,19 @@ func tile(x: int, z: int) -> int:
 
 
 func _key(bx: int, by: int, bz: int) -> int:
-	return (by + 8) << 18 | bz << 9 | bx
+	return (by + 8) << 20 | bz << 9 | bx
 
 
 ## the lowest ground here, under every roof
 func floor_(x: float, z: float) -> float:
 	var i := clampi(roundi(x + T.H), 0, T.N - 1)
-	var j := clampi(roundi(z + T.H), 0, T.N - 1)
+	var j := clampi(roundi(z + T.H), 0, T.NZ - 1)
 	var b = bot.get(tile(i, j)) if bot.size() > 0 else null
 	return T.hs[j * T.N + i] if b == null else b[(j & 15) << 4 | (i & 15)]
 
 
 func hollow(x: float, z: float) -> bool:
-	return top.has(tile(clampi(int(x + T.H), 0, T.N - 1), clampi(int(z + T.H), 0, T.N - 1)))
+	return top.has(tile(clampi(int(x + T.H), 0, T.N - 1), clampi(int(z + T.H), 0, T.NZ - 1)))
 
 
 # ------------------------------------------------------------ what is where
@@ -88,7 +88,7 @@ func rock(x: int, z: int) -> float:
 ## below zero inside rock, above zero in the open. Roughly metres
 func dens(p: Vector3) -> float:
 	var fx := clampf(p.x + T.H, 0.0, T.N - 1.001)
-	var fz := clampf(p.z + T.H, 0.0, T.N - 1.001)
+	var fz := clampf(p.z + T.H, 0.0, T.NZ - 1.001)
 	var ix := int(fx)
 	var iz := int(fz)
 	fx -= ix; fz -= iz
@@ -139,8 +139,8 @@ func under(x: float, z: float, y: float) -> float:
 func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough: float) -> void:
 	var rm := maxf(r0, r1) * (1.0 + rough) + 3.0
 	var H: float = T.H
-	var lo := Vector3i(clampi(int(minf(a.x, b.x) + H - rm), 2, T.N - 4), floori(maxf(minf(a.y, b.y) - rm, LOW - 2)), clampi(int(minf(a.z, b.z) + H - rm), 2, T.N - 4))
-	var hi := Vector3i(clampi(int(maxf(a.x, b.x) + H + rm) + 1, 2, T.N - 4), ceili(minf(maxf(a.y, b.y) + rm, 440)), clampi(int(maxf(a.z, b.z) + H + rm) + 1, 2, T.N - 4))
+	var lo := Vector3i(clampi(int(minf(a.x, b.x) + H - rm), 2, T.N - 4), floori(maxf(minf(a.y, b.y) - rm, LOW - 2)), clampi(int(minf(a.z, b.z) + H - rm), 2, T.NZ - 4))
+	var hi := Vector3i(clampi(int(maxf(a.x, b.x) + H + rm) + 1, 2, T.N - 4), ceili(minf(maxf(a.y, b.y) + rm, 440)), clampi(int(maxf(a.z, b.z) + H + rm) + 1, 2, T.NZ - 4))
 	if lo.x >= hi.x or lo.z >= hi.z or lo.y >= hi.y:
 		return
 	var ab := b - a
@@ -151,7 +151,7 @@ func bore(a: Vector3, b: Vector3, r0: float, r1: float, rough: float) -> void:
 			var peak := -99.0   # nothing to dig above the ground
 			for z in range(0, 17, 4):
 				for x in range(0, 17, 4):
-					peak = maxf(peak, rock(mini(bx * 16 + x, T.N - 1), mini(bz * 16 + z, T.N - 1)))
+					peak = maxf(peak, rock(mini(bx * 16 + x, T.N - 1), mini(bz * 16 + z, T.NZ - 1)))
 			for by in range(lo.y >> 4, (hi.y >> 4) + 1):
 				if by * 16 > peak + 6.0:
 					break
@@ -300,7 +300,7 @@ func follow(rc: Rect2i) -> void:
 	if top.is_empty():
 		return
 	var tiles := {}
-	for tz in range(maxi(0, rc.position.y - 1) >> 4, (mini(T.N - 1, rc.end.y + 1) >> 4) + 1):
+	for tz in range(maxi(0, rc.position.y - 1) >> 4, (mini(T.NZ - 1, rc.end.y + 1) >> 4) + 1):
 		for tx in range(maxi(0, rc.position.x - 1) >> 4, (mini(T.N - 1, rc.end.x + 1) >> 4) + 1):
 			var t := tz << 9 | tx
 			if not top.has(t):
@@ -559,7 +559,7 @@ func _process(_dt: float) -> void:
 				continue
 			for z in [-1, 16]:
 				for x in [-1, 16]:
-					var a: int = clampi((t >> 9) * S + z, 0, T.N - 1) / 64
+					var a: int = clampi((t >> 9) * S + z, 0, T.NZ - 1) / 64
 					var b: int = clampi((t & 511) * S + x, 0, T.N - 1) / 64
 					for l in 8:
 						near[l << 20 | a >> l << 10 | b >> l] = true
@@ -632,7 +632,7 @@ func _gather(t: int) -> Array:
 	var hi := -1e9
 	for z in 19:
 		for x in 19:
-			var y := rock(clampi(tx * S + x - 1, 0, T.N - 1), clampi(tz * S + z - 1, 0, T.N - 1))
+			var y := rock(clampi(tx * S + x - 1, 0, T.N - 1), clampi(tz * S + z - 1, 0, T.NZ - 1))
 			tops[z * 19 + x] = y
 			lo = minf(lo, y)
 			hi = maxf(hi, y)

@@ -165,6 +165,8 @@ func house(p: Vector3, ry: float, how: String, w: float, d: float, floors: int, 
 				hi = maxf(hi, y)
 		p.y = maxf(p.y, hi - .25)
 	var b: Dictionary = B._new(p, "house", 3)
+	if o.has("first"):
+		b["first"] = {"k": o.first, "x": Transform3D(Basis(Vector3.UP, ry), p), "w": w, "d": d, "top": floors * 3.0, "out": h.lean * (floors - 1), "rise": (d * .5 + h.lean * (floors - 1)) * 3.6 / 3.4 * o.get("steep", 1.0), "ruin": o.has("cut")}
 	var up: float = o.get("up", 0.0)
 	var R := Transform3D(Basis(Vector3.UP, ry), p + Vector3(0, up, 0))
 	var wt: Color = o.get("wt", WHITE)
@@ -178,7 +180,7 @@ func house(p: Vector3, ry: float, how: String, w: float, d: float, floors: int, 
 			_beam(b, R, Vector3((i + .5) - int(w + 2.4) * .5, -.10, .9), false, d + 3.6, .12, Color(1.1, 1.0, .85), PI / 2)
 			b.pc[-1].half.z = .5
 			b.pc[-1].x.basis.z *= 4.0
-	for r in int(ceil((p.y - lo - .15) / 1.5)):
+	for r in maxi(o.get("foot", 0), int(ceil((p.y - lo - .15) / 1.5))):
 		for s in 4:
 			var Q := Basis(Vector3.UP, s * PI / 2)
 			var L: float = w if s % 2 == 0 else d
@@ -217,6 +219,11 @@ func house(p: Vector3, ry: float, how: String, w: float, d: float, floors: int, 
 		var c: Color = o.awn
 		for i in int(w / 2.0):
 			B._pc(b, "t_awning", R * Transform3D(Basis(), Vector3((i + .5) * 2.0 - int(w / 2.0), 2.55, d * .5 + .62)), Vector3(.98, .2, .55), c)
+	if o.has("cut"):      # this one has been sat on
+		var inv := R.affine_inverse()
+		b.pc = b.pc.filter(func(q):
+			var v: Vector3 = inv * q.x.origin
+			return v.y < (o.cut as Callable).call(v.x / w, v.z / d))
 	B._finish(b, 900.0)
 	return b
 

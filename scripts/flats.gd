@@ -295,7 +295,14 @@ func _sheet(l: Array, px: int, nx: int) -> void:
 
 ## from now on they are what one sees out there
 func _hang(l: Array) -> void:
-	homes = _many(l.size())
+	var more: Array = G.world.B.row.pictures(l)
+	homes = _many(l.size() + more.size())
+	for i in more.size():
+		var z: Array = more[i]
+		z[0]["pic"] = l.size() + i
+		z[0]["px"] = z[1]
+		homes.multimesh.set_instance_transform(l.size() + i, z[1] if B_up(z[0]) else Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(0, -900, 0)))
+		homes.multimesh.set_instance_custom_data(l.size() + i, Color(0, 0, z[2], z[3]))
 	for i in l.size():
 		var b: Dictionary = l[i].b
 		b["pic"] = i
@@ -341,7 +348,7 @@ func _many(n: int) -> MultiMeshInstance3D:
 	var o := MultiMeshInstance3D.new()
 	o.multimesh = mm
 	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	o.custom_aabb = AABB(Vector3(-4400, -200, -4400), Vector3(8800, 1400, 8800))
+	o.custom_aabb = AABB(Vector3(-4400, -200, -4400), Vector3(8800, 1400, 12900))
 	add_child(o)
 	return o
 
@@ -353,10 +360,16 @@ func thing(e: Dictionary) -> void:
 	things.multimesh.set_instance_custom_data(e.pic, Color(e.get("ch", 0.0), e.get("em", 0.0), ids[e.k], 0))
 
 
+func B_up(b: Dictionary) -> bool:
+	return G.world.B.row.up(b) and (b.has("nap") or b.alive == b.pc.size())
+
+
 ## it is no longer the house in the picture
 func worn(b: Dictionary) -> void:
 	if not b.has("pic"):
 		return
+	if not b.has("far"):
+		b["far"] = 900.0
 	homes.multimesh.set_instance_transform(b.pic, Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(b.p.x, -900, b.p.z)))
 	for n in _whole(b):
 		n.visibility_range_end = b.far

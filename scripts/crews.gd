@@ -1363,6 +1363,29 @@ func _ridewolf(_f: Vector3, _a: Vector3) -> void:
 	own.steed.call_up("wolf", 150)
 
 
+func _colossus(_f: Vector3, _a: Vector3) -> void:
+	var p: Vector3 = own.global_position
+	var g: Vector3 = ter.surf(p)
+	for i in 3:
+		G.fx.bolt(g + Vector3(G.to(9), 70, G.to(9)), g + Vector3(0, 1, 0), "storm", .5 - i * .12, .35 + i * .08)
+	G.fx.light(p + Vector3(0, 6, 0), Color(1, .86, .45), 60, 7, .5)
+	_flash(Color(1, .93, .70), .55)
+	_mood(Color(.42, .24, .06), .4, 1.6)
+	_shake(.9, p)
+	Sfx.at("nuke", p, 0, 1.3)
+	Sfx.at("roar", p, 7, .45)
+	G.fx.ring(g, 18, "storm", .5, .6)
+	G.fx.dust(g, 9.0)
+	ter.crater(g, 6.0, 1.6)
+	wor.hurt(g, 9.0, 160, "", Vector3.ZERO)
+	for c in foes(p, 12.0):
+		mag.strike(c, S("storm", 130), 1, (c.mid() - p).normalized() * 24 + Vector3(0, 12, 0))
+	for i in 9:
+		var a := i * TAU / 9
+		G.fx.puffs(g + Vector3(cos(a), .3, sin(a)) * 5.0, 2.6, "wind", 5, 1.5, Color.WHITE, 1.0, -1.0)
+	own.steed.call_up("colossus", 75)
+
+
 func _ridecloud(_f: Vector3, _a: Vector3) -> void:
 	_snd("chime", 2, 1.2)
 	own.steed.call_up("cloud", 150)

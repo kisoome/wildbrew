@@ -9,7 +9,24 @@ static var KIND: Dictionary = PALS.KIND.merged({
 	"wolf": ["wolf", 2.35, 2.05, 13.0, 24.0, 15.0, 150.0, 4.0],
 	"toad": ["frog", 13.0, 2.75, 8.0, 12.0, 23.0, 260.0, 8.0],
 	"cloud": ["", 1.0, .30, 20.0, 34.0, 10.0, 70.0, 2.5],
-	"balloon": ["", 1.0, .19, 9.0, 14.0, 0.0, 240.0, 8.0]})
+	"balloon": ["", 1.0, .19, 9.0, 14.0, 0.0, 240.0, 8.0],
+	"horse": ["horse", 1.3, 1.93, 11.0, 21.0, 11.5, 180.0, 3.5],
+	"buggy": ["moonbuggy_b", 1.0, .86, 14.0, 27.0, 7.0, 320.0, 4.5],
+	"colossus": ["giant_hero", 1.5, 9.6, 11.0, 25.0, 19.0, 1500.0, 14.0]})
+const BULK := preload("res://scripts/bulk.gd")
+var bk                       # the body of a giant, while you are one
+var mv_ := ""
+var mv_t := 0.0
+var mv_s := "R"
+var mv_at := Vector3.ZERO
+var mv_n := [.2, .5]
+var hit_cd := 0.0
+var tread_ := 0.0
+var tread_t := 0.0
+## the colours horses come in. Which one is under you goes to your friends as a number
+const COATS := [Color(1, 1, 1, 0), Color(.40, .30, .34, .75), Color(1.38, 1.32, 1.28, .85), Color(1.5, 1.05, .55, .6), Color(.95, .95, 1.1, .7)]
+var wheels := []
+var roll := 0.0
 const LOON := preload("res://scripts/balloon.gd")
 var own
 var k := ""
@@ -63,8 +80,68 @@ func call_up(kind: String, secs: float) -> void:
 
 func _forget_hue() -> void:
 	for q in own.states.keys():
-		if q.begins_with("hue_"):
+		if q.begins_with("hue_") or q.begins_with("coat_"):
 			own.states.erase(q)
+
+
+## onto a horse that was standing there
+func mount(c) -> void:
+	if c.dead or not mine():
+		return
+	var i := 0
+	for j in COATS.size():
+		if COATS[j].is_equal_approx(c.mk[1]):
+			i = j
+	own.global_position = G.terrain.at(c.global_position)
+	own.yaw = c.rotation.y - PI
+	own.vel = Vector3.ZERO
+	call_up("horse", 90000)
+	_forget_hue()
+	own.states["coat_%d" % i] = G.now + 90000
+	var id: int = c.nid
+	G.net._on_caught([id])
+	if G.net.live:
+		G.net.tell("caught", [id])
+
+
+## and it stays where you leave it
+func _tether(p: Vector3) -> void:
+	var i := 0
+	for q in own.states:
+		if q.begins_with("coat_"):
+			i = int(q.trim_prefix("coat_"))
+	if G.net.client:
+		G.net.tell_to(1, "tether", [p, i, dy])
+	else:
+		tie(p, i, dy)
+
+
+static func tie(p: Vector3, coat: int, ry: float) -> void:
+	var l: Array = G.creatures.filter(func(q): return q.kind == "horse" and q.keep)
+	if l.size() > 5:      # the one left longest finds its own way home
+		l[0].keep = false
+	var c = G.main.spawn("horse", G.terrain.at(p), {"team": 2, "tint": COATS[clampi(coat, 0, COATS.size() - 1)]})
+	c.rotation.y = ry
+	c.pen = 9.0
+	c.keep = true
+	c.pop = 1.0
+
+
+func _coat() -> void:
+	var w := ""
+	for q in own.states:
+		if q.begins_with("coat_") and own.has_state(q):
+			w = q
+	if w == hue or w == "" or not is_instance_valid(n):
+		return
+	hue = w
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var a = m.get_active_material(i)
+			if a is ShaderMaterial:
+				a = a.duplicate()
+				m.set_surface_override_material(i, a)
+				a.set_shader_parameter("tint", COATS[int(w.trim_prefix("coat_")) % COATS.size()])
 
 
 ## the dragon's scales in that colour; its belly, horns and eyes stay as they are
@@ -92,6 +169,12 @@ func _hue() -> void:
 
 
 func off() -> void:
+	if mine() and k == "colossus":
+		own.states["feather"] = G.now + 5
+	if mine() and k == "horse" and died != t:
+		_tether(own.global_position)
+	elif mine() and k == "buggy" and died != t and G.luna.on:
+		G.luna.post.park(own.global_position, dy)
 	_forget_hue()
 	for q in KIND:
 		own.states.erase("ride_" + q)
@@ -114,7 +197,7 @@ func perish() -> void:
 		G.main.saga.loon_pop(own.global_position)
 		if mine():
 			G.main.saga.popped = true
-	elif k != "cloud" and is_instance_valid(n):      # it stays where it is; you do not
+	elif not k in ["cloud", "colossus", "buggy"] and is_instance_valid(n):      # it stays where it is; you do not
 		var F: Node3D = load("res://scripts/fallen.gd").new()
 		G.fx.add_child(F)
 		F.start(n, k, KIND[k], pal, own.vel, dy)
@@ -158,7 +241,7 @@ func height() -> float:
 
 
 func _in() -> float:   # arriving
-	return clampf((t - born) / (1.0 if k == "dragon" else .45), 0, 1)
+	return clampf((t - born) / (1.0 if k == "dragon" else 1.1 if k == "colossus" else .45), 0, 1)
 
 
 func settled() -> bool:
@@ -308,6 +391,10 @@ func _process(dt: float) -> void:
 			own.vel.y = move_toward(own.vel.y, 8.5, d * 130)
 	if k == "dragon":
 		_hue()
+	elif k == "horse":
+		_coat()
+	elif k == "buggy" and mine() and not G.luna.on:      # it does not leave the moon
+		off()
 	if d > 0:
 		_move(d)
 	_sit()
@@ -377,6 +464,19 @@ func _arrive(w: String) -> void:
 			G.ui.toast(PALS.SAY[k] + "   E: get off", Color("ffe9b0"))
 		return
 	match k:
+		"colossus":
+			bk = BULK.new(m.find_children("*", "Skeleton3D", true, false)[0])
+			mv_ = ""
+			_wig(m)
+		"buggy":
+			wheels.clear()
+			for q in [[1, 1], [-1, 1], [1, -1], [-1, -1]]:
+				var wh: Node3D = G.model("moonwheel")
+				m.add_child(wh)
+				wh.position = Vector3(.92 * q[0], .42, 1.05 * q[1])
+				wheels.append(wh)
+			born = t - 9.0
+			Sfx.at("metal", own.global_position, 0, .7)
 		"dragon":
 			pose_ = DRAKE.new(m)
 			Sfx.at("roar", own.global_position, 6, .7)
@@ -412,13 +512,16 @@ func _arrive(w: String) -> void:
 			pose_.sc = 1.0
 			if k == "wolf":
 				Sfx.at("howl", own.global_position, 0, 1.1)
+			elif k == "horse":
+				Sfx.at("neigh", own.global_position, 0, 1.0)
+				born = t - .25
 			else:
 				Sfx.at("croak", own.global_position, 8, .4)
-	if not k in ["dragon", "balloon"]:
+	if not k in ["dragon", "balloon", "horse", "buggy", "colossus"]:
 		G.fx.puffs(own.global_position + Vector3(0, 1.2, 0), 2.4, "wind", 18, .8, Color.WHITE)
 		G.fx.ring(own.global_position, 4, "wind", .4)
 	if mine():
-		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off", "balloon": "Space: up   Ctrl: down   Shift: faster   E: get out"}[k], Color("ffe9b0"))
+		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "horse": "Shift: gallop   Space: jump   E: get off", "colossus": "Left mouse: fists   Right mouse: slam   Look down and hit: stamp   Shift: run   E: climb out", "buggy": "Shift: full speed   Space: hop   E: get out", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off", "balloon": "Space: up   Ctrl: down   Shift: faster   E: get out"}[k], Color("ffe9b0"))
 
 
 ## it goes, and you are still up where you were sitting. From there it is down, like for anybody else
@@ -442,8 +545,19 @@ func _leave() -> void:
 		pose_.mdl.free()
 		pose_.free()
 	pose_ = null
+	own.mdl.visible = true
 	if is_instance_valid(n):
 		var p := n.global_position
+		if k == "colossus":
+			var H: Node3D = load("res://scripts/husk.gd").new()
+			G.fx.add_child(H)
+			H.start(n, bk, KIND[k][1])
+			bk = null
+			n = null
+			k = ""
+			own.mdl.position = Vector3.ZERO
+			own.mdl.rotation = Vector3(0, own.mdl.rotation.y, 0)
+			return
 		if pal:
 			var q: float = pal.sz * (1.0 if not k in PALS.SNAKES else .8)
 			for i in (4 if q > 3 else 1):
@@ -469,6 +583,8 @@ func _leave() -> void:
 			tw.tween_property(n, "global_position", p + Vector3(sin(dy), .9, cos(dy)) * 60, 1.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 			tw.parallel().tween_property(n, "scale", Vector3.ONE * .3, 1.8).set_ease(Tween.EASE_IN)
 			tw.tween_callback(n.queue_free)
+		elif k in ["horse", "buggy"]:
+			n.queue_free()
 		else:
 			G.fx.puffs(p + Vector3(0, 1.2, 0), 2.2, "wind", 16, .8, Color.WHITE)
 			n.queue_free()
@@ -534,7 +650,7 @@ func _move(dt: float) -> void:
 		want = own.yaw + PI
 	if breath_on():
 		want = own.yaw + PI
-	var rate: float = {"dragon": 2.4, "wolf": 7.0, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "balloon": 1.1, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
+	var rate: float = {"dragon": 2.4, "wolf": 7.0, "horse": 4.5, "buggy": 3.4, "colossus": 3.2, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "balloon": 1.1, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
 	var dd := wrapf(want - dy, -PI, PI)
 	var turn := clampf(dd * rate, -2.6, 2.6)
 	dy += turn * dt
@@ -572,6 +688,22 @@ func _move(dt: float) -> void:
 				G.fx.shake(.25, own.global_position)
 				Sfx.at("boom_s", own.global_position, 2, .7)
 			_breathe(dt, a > 0)
+		"colossus": _stride_(dt, sp, arr)
+		"buggy":
+			roll += dt * v.dot(Vector3(sin(dy), 0, cos(dy))) / .42
+			for i in 4:
+				wheels[i].rotation = Vector3(roll, clampf(dd * 1.4, -.5, .5) if i < 2 else 0.0, 0)
+				wheels[i].position.y = .42 + sin(t * 9.0 + i * 1.9) * .035 * clampf(sp / 10.0, 0, 1)
+			if not own.air:
+				var g: Vector3 = G.terrain.normal(own.global_position.x, own.global_position.z, own.global_position.y)
+				var f := Vector3(sin(dy), 0, cos(dy))
+				var r := Vector3(cos(dy), 0, -sin(dy))
+				tilt = lerpf(tilt, atan2(g.dot(f), g.y), fast)
+				bank = lerpf(bank, -atan2(g.dot(r), g.y), fast)
+				if sp > 4.0 and fmod(t, .09) < dt:
+					G.fx.dust(own.global_position - f * 1.4, .45 + sp * .03)
+				if sp > 1.0 and fmod(t, .34) < dt:
+					Sfx.at("rubble", own.global_position, -22 + sp * .3, 1.7)
 		"balloon":      # it hangs from the envelope: it swings, it does not bank
 			var away: float = float(own.air)
 			n.rotation = Vector3(tilt * .12 + sin(t * .8) * .018 * away, dy, bank * .25 + cos(t * .67) * .018 * away)
@@ -592,7 +724,12 @@ func _move(dt: float) -> void:
 			pose_.vel = v
 			if k != "toad" or own.air:
 				squat = lerpf(squat, 1.0, minf(1, dt * 8))
-			step += dt * (2.2 + sp * (.62 if k == "wolf" else .4))
+			var was_ := floorf(step * .75 / PI)
+			step += dt * (2.2 * (1.0 if k != "horse" else .2) + sp * (.62 if k == "wolf" else .55 if k == "horse" else .4))
+			if k == "horse" and not own.air and sp > 1.0 and floorf(step * .75 / PI) != was_:
+				Sfx.at("hoof", own.global_position, -6 + sp * .25, randf_range(.9, 1.1))
+				if sp > 14.0:
+					G.fx.dust(own.global_position - Vector3(sin(dy), 0, cos(dy)) * .8, .7)
 			pose_._pose(step, clampf(sp / 9.0, 0, 1.3), 0.0, sp)
 			if k == "toad" and not own.air:
 				_toad(dt, sp)
@@ -602,7 +739,7 @@ func _move(dt: float) -> void:
 			var z: float = KIND[k][1]
 			s *= squat
 			n.get_child(0).scale = Vector3(z * (2.0 - s) * (1.0 - st_ * .5), z * s * (1.0 + st_), z * (2.0 - s) * (1.0 - st_ * .5))
-	if not k in ["dragon", "balloon"] and arr > 0:
+	if not k in ["dragon", "balloon", "horse", "buggy"] and arr > 0:
 		n.scale = Vector3.ONE * (.2 + .8 * smoothstep(0, 1, 1.0 - arr))
 	was_air = own.air
 
@@ -647,12 +784,13 @@ func _sit() -> void:
 			var turn := wrapf(M.rotation.y - dy, -PI, PI) if own.cast_t > 0 and pal.up_.y > .8 else 0.0
 			M.rotation = (n.global_basis.orthonormalized() * Basis(Vector3.UP, turn)).get_euler()
 		return
+	M.visible = k != "colossus" or _in() < .35
 	if k == "dragon" and settled():
 		M.global_position = pose_.seat() - Vector3(0, .42, 0)
 	else:
 		M.position = Vector3(0, h, 0).rotated(Vector3(cos(dy), 0, -sin(dy)), 0.0)
 		if n and h > 0:
-			M.global_position = n.global_transform.orthonormalized() * Vector3(0, h - (.42 if not k in ["cloud", "balloon"] else 0.0), {"wolf": -.15, "toad": -.1}.get(k, 0.0))
+			M.global_position = n.global_transform.orthonormalized() * Vector3(.28 if k == "buggy" else 0.0, h - (.42 if not k in ["cloud", "balloon"] else 0.0), {"wolf": -.15, "toad": -.1, "horse": .02, "buggy": -.24}.get(k, 0.0))
 	if h > 0:
 		M.rotation = Vector3(tilt, M.rotation.y if own.cast_t > 0 and k == "cloud" else own.yaw + PI if k == "balloon" else dy, bank if k != "balloon" else 0.0) * (Vector3.ONE if k != "balloon" else Vector3(0, 1, 0))
 
@@ -679,6 +817,11 @@ func legs(dt: float) -> bool:
 		own.b("legL", -.55, 0, .22, q); own.b("legR", .25, 0, -.22, q); own.b("shinL", .75, 0, 0, q); own.b("shinR", .55, 0, 0, q)
 		own.b("armL", -.35, 0, .95 + sin(t * 3) * .08, q); own.b("foreL", -.35, 0, 0, q)
 		return true
+	if k == "buggy":
+		own.b("hips", 0, 0, 0, q); own.b("chest", .02 + sin(t * 9) * .01, 0, 0, q); own.b("head", 0, 0, 0, q)
+		own.b("legL", -1.25, 0, .10, q); own.b("legR", -1.25, 0, -.10, q); own.b("shinL", .75, 0, 0, q); own.b("shinR", .75, 0, 0, q)
+		own.b("armL", -1.05, 0, .05, q); own.b("foreL", -.35, 0, 0, q)
+		return true
 	var lean := clampf(own.vel.length() * .014, 0, .42)
 	own.b("hips", .08 + lean * .5, 0, 0, q); own.b("chest", lean * .7 + sin(t * 2.2) * .02, 0, 0, q); own.b("head", -lean * .9 - tilt * .6, 0, 0, q)
 	own.b("legL", -1.25, 0, .62, q); own.b("legR", -1.25, 0, -.62, q); own.b("shinL", 1.30, 0, 0, q); own.b("shinR", 1.30, 0, 0, q)
@@ -686,8 +829,137 @@ func legs(dt: float) -> bool:
 	return true
 
 
+## the hair is yours, the trousers as well, and so are the eyes. Those go on glowing, whatever colour they are
+func _wig(m: Node3D) -> void:
+	var l: Dictionary = own.LOOK.full(own.my_look())
+	var legs: String = l.get("pantsc", "")
+	if legs == "":
+		legs = own.LOOK.INK.get("pants%d" % own.LOOK.worn(l, "pants"), own.LOOK.colour(l, "pantsc"))
+	var eye := Color(own.LOOK.colour(l, "eye"))
+	eye = Color.from_hsv(eye.h, eye.s, maxf(eye.v, .9))
+	var dyes := {"hair": [Color(own.LOOK.colour(l, "hairc")), .055], "cloth": [Color(legs), .085], "iris": [eye, .80]}
+	for q in m.find_children("*", "MeshInstance3D", true, false):
+		for s in q.mesh.get_surface_count():
+			var a = q.get_active_material(s)
+			var w: String = q.mesh.surface_get_material(s).resource_name.get_slice(".", 1) if q.mesh.surface_get_material(s) != null else ""
+			if not dyes.has(w) or not a is ShaderMaterial:
+				continue
+			a = a.duplicate()
+			q.set_surface_override_material(s, a)
+			var col: Color = dyes[w][0].srgb_to_linear()
+			a.set_shader_parameter("dye", Vector4(col.r, col.g, col.b, 1.0))
+			a.set_shader_parameter("dye_ref", dyes[w][1])
+
+
+func hand_at(s: String) -> Vector3:
+	return bk.sk.global_transform * bk.spot("grip" + s) if bk else own.mid()
+
+
+func foot_at(s: String) -> Vector3:
+	return bk.sk.global_transform * bk.spot("foot" + s, Vector3(0, -.3, .3)) if bk else own.global_position
+
+
+## which part of fifteen metres is closest to p
+func near(p: Vector3) -> Vector3:
+	var o: Vector3 = own.global_position
+	var q := Geometry3D.get_closest_point_to_segment(p, o + Vector3(0, 1.5, 0), o + Vector3(0, 13.0, 0))
+	return p.move_toward(q, maxf(0.0, p.distance_to(q) - 1.9))
+
+
+## one of its moves. Returns the hand or foot it uses
+func play(m: String, aim: Vector3) -> String:
+	mv_ = m
+	mv_t = 0.0
+	mv_s = "L" if mv_s == "R" else "R"
+	mv_at = aim
+	mv_n = {"gcombo": [.10, .40], "gstomp": [.36, .45], "gsmash": [.46, .75]}[m]
+	return mv_s
+
+
+func _stride_(dt: float, sp: float, arr: float) -> void:
+	var z: float = KIND[k][1]
+	hit_cd -= dt
+	bk.fly = false
+	bk.quick = 20.0 if mv_ != "" else 10.0
+	bk.walk(dt, sp / z if not own.air else 0.0, 2 if sp > 13.0 else 0)
+	if own.air:
+		for s in [["L", 1.0], ["R", -1.0]]:
+			bk.mix("leg" + s[0], .8, -.5 - .3 * s[1]); bk.mix("shin" + s[0], .8, 1.0); bk.mix("arm" + s[0], .8, -.3, 0, s[1] * .8)
+	else:
+		bk.b("gripL", -1.1); bk.b("gripR", -1.1)
+	if mv_ != "":
+		mv_t += dt
+		var l: Vector3 = bk.sk.global_transform.affine_inverse() * mv_at
+		var o := Vector3(0, 7.2, .3)
+		if mv_ == "gcombo":
+			l = o + (l - o).limit_length(4.6)
+			l.z = maxf(l.z, 1.2)
+			# one punch at a time: the first third of three
+			bk.play(mv_, clampf(mv_t / mv_n[0], 0, 1), clampf((mv_t - mv_n[0]) / mv_n[1], 0, .999) / 3.0, mv_s, l)
+		else:
+			bk.play(mv_, clampf(mv_t / mv_n[0], 0, 1), clampf((mv_t - mv_n[0]) / mv_n[1], 0, 1), mv_s, Vector3(0, .6, 3.4))
+		if mv_t > mv_n[0] + mv_n[1]:
+			mv_ = ""
+	elif arr <= 0:
+		bk.look(bk.sk.global_transform.affine_inverse() * own.aim, .7)
+	else:      # it gets up as it grows
+		bk.mix("hips", arr, 1.1); bk.mix("chest", arr, .7); bk.mix("jaw", 1.0, .9 * sin(arr * PI))
+		G.fx.puffs(n.global_position + G.rv(4.0) + Vector3(0, 4, 0), 2.2, "wind", 2, 1.0, Color.WHITE, 1.0, -1.0)
+	bk.settle(dt)
+	var ph := signf(sin(bk.gait))
+	if ph != tread_ and sp > 1.0 and not own.air:
+		tread_ = ph
+		var f := foot_at("L" if ph > 0 else "R")
+		Sfx.at("step", f, 11, .30)
+		G.fx.shake(.10 + sp * .005, f)
+		G.fx.dust(G.terrain.surf(f), 1.5)
+		if mine():
+			_tread(f)
+	if own.air == false and was_air:
+		G.fx.dust(own.global_position, 6.0)
+		G.fx.ring(own.global_position, 12, "earth", .5)
+		G.fx.shake(.6, own.global_position)
+		Sfx.at("boom_m", own.global_position, 4, .8)
+		if mine():
+			_tread(own.global_position)
+	tread_t -= dt
+	if mine() and sp > 2.0 and tread_t <= 0:      # houses are in the way until they are not
+		tread_t = .16
+		var d := Vector3(sin(dy), 0, cos(dy))
+		for y in [2.0, 6.0, 10.0]:
+			var a: Vector3 = own.global_position + Vector3(0, y, 0)
+			var h = own.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + d * 4.2, 1))
+			if h:
+				_tread(h.position + d * .5)
+
+
+## what it treads on, here and for everybody else
+func _tread(p: Vector3) -> void:
+	G.world.hurt(p, 1.95, 130, "", Vector3(0, 4, 0))
+	for c in own.mg.foes(p, 1.6):
+		if c.kind != "player":
+			own.mg.strike(c, own.lg.S("earth", 40), 1, Vector3(0, 7, 0))
+
+
+## the left button
+func fist() -> void:
+	if k != "colossus" or not settled() or hit_cd > 0 or own.stuck():
+		return
+	if (own.aim - own.cam.global_position).normalized().y < -.62:
+		hit_cd = .85
+		own.art("gstamp", "earth")
+	else:
+		hit_cd = .42
+		own.art("gfist", "earth")
+
+
 func bite() -> void:
 	if not settled():
+		return
+	if k == "colossus":
+		if hit_cd <= 0 and not own.stuck():
+			hit_cd = 1.25
+			own.art("gslam", "earth")
 		return
 	if pal:
 		own.kin.do_(PALS.MOVE[k])

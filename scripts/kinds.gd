@@ -714,3 +714,68 @@ func _flame(o: Vector3, d: Vector3, L: float, k: float) -> void:
 		var x := v.dot(d)
 		if x > 0 and x < L + 2.5 and (v - d * x).length() < .8 + x * .13 + c.rad:
 			mag.strike(c, S("fire", 13 * k), 1, d * 2.0, true)
+
+
+# ------------------------------------------------------------------ fifteen metres of you (see steed.gd)
+func _k_gfist(_f: Vector3, aim: Vector3) -> void:
+	var st = own.steed
+	if st.k != "colossus":
+		return
+	var h: String = st.play("gcombo", aim)
+	Sfx.at("slash", st.hand_at(h), 4, .4)
+	await G.wait(.23)      # when the arm is out, and not before
+	if st.k != "colossus":
+		return
+	var p: Vector3 = st.hand_at(h)
+	_shake(.22, p)
+	var d: Vector3 = (aim - p).normalized()
+	G.fx.ring(p, 4.5, "wind", .25)
+	G.fx.streaks(p, "wind", 14, 22, .5, .25, d)
+	Sfx.at("boom_s", p, 4, .8)
+	for c in foes(p + d * 1.0, 3.4):
+		mag.strike(c, S("earth", 150), 1, d * 34 + Vector3(0, 12, 0))
+		_shake(.3, p)
+	wor.hurt(p, 3.2, 190, "", d * 16)
+	if ter.h(p.x, p.z) > p.y - 1.6:
+		ter.crater(ter.surf(p), 2.4, 1.0)
+		G.fx.dust(ter.surf(p), 2.5)
+
+
+func _k_gstamp(_f: Vector3, aim: Vector3) -> void:
+	var st = own.steed
+	if st.k != "colossus":
+		return
+	var h: String = st.play("gstomp", aim)
+	await G.wait(.42)
+	if st.k != "colossus":
+		return
+	_stamp_at(st.foot_at(h), 5.0, 210, 1.2)
+
+
+func _k_gslam(_f: Vector3, aim: Vector3) -> void:
+	var st = own.steed
+	if st.k != "colossus":
+		return
+	st.play("gsmash", aim)
+	Sfx.at("roar", own.mid(), 3, .6)
+	await G.wait(.58)
+	if st.k != "colossus":
+		return
+	var p: Vector3 = (st.hand_at("L") + st.hand_at("R")) * .5
+	_stamp_at(p, 9.0, 360, 3.0)
+	for i in 8:
+		var a := i * TAU / 8
+		G.fx.puffs(ter.surf(p + Vector3(cos(a), 0, sin(a)) * 6.0), 1.8, "earth", 4, .8)
+
+
+func _stamp_at(p: Vector3, r: float, dmg: float, dig: float) -> void:
+	var g: Vector3 = ter.surf(p)
+	G.fx.ring(g, r * 1.6, "earth", .45, .5)
+	G.fx.dust(g, r * .8)
+	_shake(minf(.8, r * .09), g)
+	Sfx.at("boom_m" if r > 6 else "boom_s", g, 5, .8)
+	ter.crater(g, r * .55, dig)
+	wor.hurt(g, r * .8, 200, "", Vector3(0, 9, 0))
+	for c in foes(g, r):
+		mag.strike(c, S("earth", dmg), 1, (c.mid() - g).normalized() * 18 + Vector3(0, 14, 0))
+

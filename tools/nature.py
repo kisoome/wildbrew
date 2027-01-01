@@ -107,6 +107,55 @@ def great_pine(name="great_pine", cols=("#17503f", "#2a7f52", "#7cc070"), seed=5
     build(name, [t, core], extra=[leaves(name + "L", blobs, 2300, 1.15, cols, seed, droop=1.1)])
 
 
+def titanwood(i=0):
+    """the giants' wood: seventy metres, and boughs as broad as a road, high enough that nothing on the ground can reach you. The hull_ of it is what one stands on"""
+    name = "titanwood_%d" % i
+    rng = random.Random(50 + i * 7)
+    bend_ = [(0, 0, -1.5), (.5, -.3, 14), (-.4, .5, 30), (.3, .2, 46), (0, 0, 63)]
+    line = spline(bend_, 65)
+    def wood(h, tris, hull=False):
+        t = Group("#8a6446", "#4e3630", h=h, tris=tris)
+        t.tube(bend_, [3.5, 2.75, 2.25, 1.6, .5], n=30)
+        for a in range(7):      # roots one can hide behind
+            q = a * 360 / 7 + i * 20
+            L = 6.0 + rng.uniform(-.8, 1.4)
+            t.tube([(C(q) * 1.6, S(q) * 1.6, 6.5), (C(q) * 3.4, S(q) * 3.4, 2.4), (C(q) * L, S(q) * L, -.9)], [.9, 1.15, .45], n=7, k=1.1)
+        if not hull:
+            for a in range(11):      # the bark hangs in ropes
+                q = a * 360 / 11
+                t.tube([(line[min(64, z)][0] + C(q + z * .8) * (3.05 - z * .026), line[min(64, z)][1] + S(q + z * .8) * (3.05 - z * .026), z) for z in (1, 10, 20, 30, 40, 50)], [.62, .5, .46, .40, .30, .15], n=24, k=.5)
+        return t
+    boughs = []
+    for b in range(11):
+        z = 17.5 + b * 3.9 + rng.uniform(-.6, .6)
+        q = b * 137.5 + i * 60
+        L = (13.5 - b * .55) * rng.uniform(.88, 1.1)
+        c = line[int(z) + 1]
+        up = 1.0 + b * .18
+        boughs.append((c, q, L, z, up))
+    t, hull = wood(.30, 3000), wood(.5, 420, True)
+    tips = []
+    for c, q, L, z, up in boughs:
+        pts = [(c[0], c[1], z - .8), (c[0] + C(q) * L * .45, c[1] + S(q) * L * .45, z + up * .2), (c[0] + C(q + 7) * L, c[1] + S(q + 7) * L, z + up)]
+        for g in (t, hull):
+            g.tube(pts, [1.5, .95, .42], n=9, k=.8)
+        f = (c[0] + C(q + 34) * L * .86, c[1] + S(q + 34) * L * .86, z + up + 1.2)
+        t.tube([pts[1], f], [.55, .22], n=5, k=.4)
+        tips += [pts[2], f, tuple((A(*pts[1]) * .35 + A(*pts[2]) * .65).tolist())]
+    blobs = []
+    for j, (x, y, z) in enumerate(tips):
+        s = rng.uniform(.85, 1.15) * (1 if j % 3 < 2 else .8)
+        blobs.append(((x, y, z + 2.0 + (j % 3 == 2) * .9), (4.0 * s, 4.0 * s, 1.5 * s)))
+    blobs += [((0, 0, 62), (6.4, 6.4, 3.2)), ((3.6, 1, 58.5), (4.8, 4.8, 2.3)), ((-3, -2.4, 57), (4.8, 4.8, 2.3)), ((-.5, 3.6, 59.5), (4.2, 4.2, 2.2))]
+    m = Group("#7fa04a", "#4e7038", h=.2, tris=200)
+    for j in range(9):
+        a, z = j * 51 + 20, 1.5 + (j * 5 % 11) * 1.0
+        m.ell((C(a) * 3.0, S(a) * 3.0, z), (1.1, 1.1, .35), k=.15)
+    crown(name, t, blobs, (("#1a4f34", "#37803a", "#8ec252"), ("#22543a", "#4a8a3c", "#a8cc58"))[i], 1250, 2.35, 21 + i, k=1.2, h=.8, core_t=900, more=[m], droop=.5)
+    reset()
+    build("hull_" + name, [hull])
+
+
 def willow():
     t = Group("#7c6a4e", "#4a3c34", h=.08, tris=2200)
     tips = branchy(t, 0, 2.7, .36, 41, n=8, twist=.6, spread=1.5, lean=.3)
@@ -598,15 +647,15 @@ def far(name, tris=170):
     raw_export("far_" + name, bpy.context.view_layer.objects.active)
 
 
-TREES = ["great_oak", "great_gold", "great_pine", "great_snow", "tree_oak", "tree_oak2", "birch", "birch_gold", "maple", "tree_tall", "tree_pine", "tree_snow", "tree_autumn", "tree_blossom", "tree_dead", "tree_ash", "palm", "mushtree", "willow", "mangrove", "kapok", "fernpalm", "acacia", "cactus", "redrock_0", "redrock_1", "redrock_arch", "tree_ancient"]
-FUN = dict(great_oak=great_oak, great_gold=lambda: great_oak("great_gold", ("#8a2a1c", "#e07a26", "#ffd05a"), ("#6e4a40", "#3e2a2c"), 31), great_pine=great_pine, great_snow=lambda: great_pine("great_snow", ("#336470", "#a2d2de", "#ffffff"), 8), tree_oak2=tree_oak2, birch=birch, birch_gold=lambda: birch("birch_gold", ("#b8781e", "#f0b832", "#fff08a"), 4), maple=maple, tree_tall=tree_tall, willow=willow, mangrove=mangrove, kapok=kapok, fernpalm=fernpalm, acacia=acacia,
+TREES = ["titanwood_0", "titanwood_1", "great_oak", "great_gold", "great_pine", "great_snow", "tree_oak", "tree_oak2", "birch", "birch_gold", "maple", "tree_tall", "tree_pine", "tree_snow", "tree_autumn", "tree_blossom", "tree_dead", "tree_ash", "palm", "mushtree", "willow", "mangrove", "kapok", "fernpalm", "acacia", "cactus", "redrock_0", "redrock_1", "redrock_arch", "tree_ancient"]
+FUN = dict(titanwood_0=titanwood, titanwood_1=lambda: titanwood(1), great_oak=great_oak, great_gold=lambda: great_oak("great_gold", ("#8a2a1c", "#e07a26", "#ffd05a"), ("#6e4a40", "#3e2a2c"), 31), great_pine=great_pine, great_snow=lambda: great_pine("great_snow", ("#336470", "#a2d2de", "#ffffff"), 8), tree_oak2=tree_oak2, birch=birch, birch_gold=lambda: birch("birch_gold", ("#b8781e", "#f0b832", "#fff08a"), 4), maple=maple, tree_tall=tree_tall, willow=willow, mangrove=mangrove, kapok=kapok, fernpalm=fernpalm, acacia=acacia,
            cactus=cactus, cactus_b=cactus_b, tree_ash=tree_ash, basalt=basalt, icerock=icerock, manastone=manastone, mushrock=mushrock, log=log_, stump=stump, bush_red=bush_red, bush_dry=bush_dry, reeds=reeds, bones=bones, camp=camp, ruins=ruins, clouds=clouds)
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     for n in args[1:]:
         if n == "far":
             for t in TREES:
-                far(t, 300 if t.startswith("great") else 260 if t.startswith("redrock") or t in ("kapok", "tree_ancient") else 170)
+                far(t, 300 if t.startswith(("great", "titan")) else 260 if t.startswith("redrock") or t in ("kapok", "tree_ancient") else 170)
         elif n.startswith("far="):
             for t in n[4:].split(","):
                 far(t, 300)

@@ -4,10 +4,10 @@ const DCAP := 800
 const WOODY := ["p_beam", "p_door", "p_window", "p_shingle", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
 	"t_panel", "t_win", "t_gable", "w_gable", "t_thatch", "l_log", "l_win", "b_wall", "b_roof", "w_plank", "w_win", "t_awning", "m_hedge", "m_rack"]
 const KINDS := ["p_stone0", "p_stone1", "p_stone2", "p_beam", "p_shingle", "p_plaster", "p_door", "p_window", "p_tband", "p_twall", "p_troof", "p_ttop", "p_thead", "p_thorn",
-	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "s_roofb", "s_roofp", "s_rooft", "s_roofr", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top", "m_hedge", "m_rack", "m_jar"]
+	"t_panel", "t_win", "t_gable", "t_stone", "t_roof", "s_roof", "s_roofb", "s_roofp", "s_rooft", "s_roofr", "t_thatch", "t_awning", "a_wall", "a_win", "a_top", "a_flat", "q_dome", "q_onion", "q_cone", "l_log", "l_win", "w_gable", "b_wall", "b_roof", "w_plank", "w_win", "r_wall", "r_top", "m_hedge", "m_rack", "m_jar", "wd_block", "wd_top", "wd_arch", "wd_crest"]
 ## from further off a house is one set of painted boxes: [what is painted on, colour underneath or "" for that of the real thing]
 const PAINT := {"t_panel": [1, "f4e3c4"], "t_win": [2, "f4e3c4"], "p_window": [8, ""], "t_stone": [3, ""], "r_wall": [3, ""], "t_roof": [4, ""], "l_log": [5, ""], "l_win": [8, ""], "w_plank": [6, ""], "w_win": [8, ""], "b_wall": [6, ""], "a_win": [7, "e6b27e"], "t_gable": [9, "f4e3c4"], "w_gable": [10, ""], "m_hedge": [0, "5c9142"], "m_rack": [0, "6e4c3c"], "m_jar": [0, "c08a62"]}
-const WHOLE := ["q_dome", "q_onion", "q_cone", "p_thead", "p_thorn", "p_troof", "p_ttop", "p_twall", "p_tband"]      # never boxes: too round
+const WHOLE := ["q_dome", "q_onion", "q_cone", "p_thead", "p_thorn", "p_troof", "p_ttop", "p_twall", "p_tband", "wd_block", "wd_top", "wd_arch", "wd_crest"]      # never boxes: too round
 const CLOSE := 46.0      # how near you have to be for the real pieces
 var list := []
 var debris := []
@@ -16,9 +16,13 @@ var shapes := {}
 var spin: Node3D
 var thinking := 0
 var tones := {}
+var row                  # streets of houses that are only there when you look closely (rows.gd)
 
 
 func setup() -> void:
+	row = load("res://scripts/rows.gd").new()
+	add_child(row)
+	row.B = self
 	for k in KINDS:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -150,6 +154,10 @@ func _finish(b: Dictionary, see := 0.0) -> void:
 		q["ly"] = y
 		lay[y] = lay.get(y, 0) + 1
 	b["lay"] = lay
+	if b.kind in ["ward", "rubble"]:
+		box = box.grow(7.0)
+	if b.has("first"):      # the first of its kind in a street: the others are copies of it
+		row.learn(b, by)
 	for k in by:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -173,6 +181,26 @@ func _finish(b: Dictionary, see := 0.0) -> void:
 		b.mm[k] = n
 	_paint(b, box.grow(2.5), see)
 	b.alive = b.pc.size()
+
+
+## as long as nobody has broken anything off it, a wall is drawn as columns from top to bottom: a fifth of the work
+func whole(b: Dictionary, l: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = G.prop_mesh("wd_block", 0.0)
+	mm.instance_count = l.size()
+	for i in l.size():
+		mm.set_instance_transform(i, l[i][0])
+		mm.set_instance_color(i, l[i][1])
+		mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.custom_aabb = b.mm["wd_block"].custom_aabb
+	add_child(n)
+	b.mm["wd_block"].visible = false
+	b["tall"] = n
 
 
 # ------------------------------------------------------------ architects
@@ -616,6 +644,8 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		return
 	var rr := r * clampf(dmg / 42.0, .25, 1.0)
 	for b in list:
+		if b.has("nap") and b.p.distance_to(p) < b.r + r:
+			row.open(b)
 		if b.alive <= 0 or b.p.distance_to(p) > b.r + r or G.now - b.get("cut_at", -9.0) < .7:
 			continue
 		if el == "fire" or el == "storm":
@@ -625,7 +655,12 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		var out := []
 		for i in b.pc.size():
 			var q: Dictionary = b.pc[i]
-			if q.on and q.x.origin.distance_to(p) < rr + (q.half.x * .8 if b.kind == "tent" else (.6 if q.k[0] != "p" else 0.0)):
+			if b.kind == "ward":      # it takes more than a spark to get through this
+				if q.on and rr > 2.0 and not G.world.soft:
+					var v: Vector3 = (q.x.basis.orthonormalized().inverse() * (p - q.x.origin)).abs() - q.half
+					if v.max(Vector3.ZERO).length() < rr * .5 - .6:
+						out.append(i)
+			elif q.on and q.x.origin.distance_to(p) < rr + (q.half.x * .8 if b.kind == "tent" else (.6 if q.k[0] != "p" else 0.0)):
 				out.append(i)
 		if out.is_empty():
 			continue
@@ -642,6 +677,7 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 
 ## something so large that nobody counts the bricks. Part of a bigger thing that everybody runs for themselves
 func raze(p: Vector3, r: float) -> void:
+	row.raze(p, r)
 	var l := list.filter(func(b): return b.alive > 0 and b.p.distance_to(p) < r)
 	l.sort_custom(func(a, b): return a.p.distance_to(p) < b.p.distance_to(p))
 	await get_tree().process_frame
@@ -695,6 +731,10 @@ func _hide(b: Dictionary, i: int) -> void:
 	var q: Dictionary = b.pc[i]
 	q.on = false
 	b.alive -= 1
+	if b.has("tall"):
+		b.tall.queue_free()
+		b.erase("tall")
+		b.mm["wd_block"].visible = true
 	if b.has("pic"):
 		G.world.flats.worn(b)
 	G.net.broke(b.n, i)
@@ -711,14 +751,29 @@ func break_piece(b: Dictionary, i: int, p: Vector3, r: float, push: Vector3) -> 
 	_hide(b, i)
 	var d: Vector3 = q.x.origin - p
 	var f := clampf(1.3 - d.length() / maxf(r, .5), .2, 1.2)
+	if q.k.begins_with("wd_"):
+		_chunks(q, d.normalized() * f * (5.0 + r * .8) + push * .4)
+		return
 	add_debris(q.k, q.x, d.normalized() * f * (5.0 + r * 1.3) + push * .5 + Vector3(0, 3.0 * f + randf() * 2, 0), q.col.lerp(Color(.09, .07, .08), q.ch))
 	_mill(b, q)
+
+
+## a block of the great wall does not fly away in one piece
+func _chunks(q: Dictionary, v: Vector3) -> void:
+	var big: bool = q.half.x > 2.0
+	for i in (7 if big else 2):
+		var s := randf_range(.12, .42) if big else randf_range(.08, .16)
+		var o: Vector3 = q.x * (Vector3(randf_range(-.8, .8), randf_range(-.8, .8), randf_range(-.8, .8)) * (q.half / q.x.basis.get_scale()))
+		add_debris("wd_block", Transform3D(Basis.from_euler(G.rv(3.0)).scaled(Vector3(s, s * randf_range(.6, 1.1), s)), o), v + G.rv(3.0) + Vector3(0, randf() * 3.0, 0), q.col.lerp(Color(.09, .07, .08), q.ch))
 
 
 ## no longer held up: comes straight down
 func drop_piece(b: Dictionary, i: int) -> void:
 	var q: Dictionary = b.pc[i]
 	_hide(b, i)
+	if q.k.begins_with("wd_"):
+		_chunks(q, Vector3(0, -2, 0))
+		return
 	add_debris(q.k, q.x, Vector3(G.to(.9), -1.5 - randf(), G.to(.9)), q.col.lerp(Color(.09, .07, .08), q.ch))
 	_mill(b, q)
 
@@ -742,6 +797,7 @@ func neighbours(b: Dictionary) -> Array:
 	if b.has("nb"):
 		return b.nb
 	var cells := {}
+	var cs := 7.0 if b.kind in ["ward", "rubble"] else 1.0      # how fine the net is
 	var nb := []
 	for i in b.pc.size():
 		var q: Dictionary = b.pc[i]
@@ -749,9 +805,9 @@ func neighbours(b: Dictionary) -> Array:
 		var hi: Vector3 = q.x.origin + q.e + Vector3.ONE * .08
 		var seen := {}
 		var out := []
-		for y in range(int(floor(lo.y)), int(floor(hi.y)) + 1):
-			for z in range(int(floor(lo.z)), int(floor(hi.z)) + 1):
-				for x in range(int(floor(lo.x)), int(floor(hi.x)) + 1):
+		for y in range(int(floor(lo.y / cs)), int(floor(hi.y / cs)) + 1):
+			for z in range(int(floor(lo.z / cs)), int(floor(hi.z / cs)) + 1):
+				for x in range(int(floor(lo.x / cs)), int(floor(hi.x / cs)) + 1):
 					var c := Vector3i(x, y, z)
 					if not cells.has(c):
 						cells[c] = []
@@ -871,6 +927,7 @@ func _collapse(b: Dictionary) -> void:
 
 
 func rebuild(p: Vector3, r: float) -> void:
+	row.rebuild(p, r)
 	for b in list:
 		if b.p.distance_to(p) > r + b.r:
 			continue
@@ -900,7 +957,13 @@ func rebuild(p: Vector3, r: float) -> void:
 
 ## a friend who joins: this house as it stands now
 func catch_up(n: int, on: PackedByteArray) -> void:
-	if n < 0 or n >= list.size() or on.size() != list[n].pc.size():
+	if n < 0 or n >= list.size():
+		return
+	if on.is_empty():      # flattened, and nobody counted
+		row.flat(list[n])
+		return
+	row.open(list[n])
+	if on.size() != list[n].pc.size():
 		return
 	var b: Dictionary = list[n]
 	for i in on.size():

@@ -87,7 +87,7 @@ func _fire(p: Vector3, c := Color("ff9a4a"), r := 10.0) -> void:
 
 # ------------------------------------------------------------ to look out from
 func _towers() -> void:
-	for i in range(1, 10):
+	for i in range(1, 11):
 		var c: Vector3 = S.pad("sky%d" % i)
 		var ry := i * 1.7
 		W.add_prop("skytower", c - Vector3(0, .1, 0), 1.0, ry)

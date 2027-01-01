@@ -260,7 +260,7 @@ func tick(now: float) -> void:
 		else:
 			np.y = g
 	np.x = clampf(np.x, -G.EDGE, G.EDGE)
-	np.z = clampf(np.z, -G.EDGE, G.EDGE)
+	np.z = clampf(np.z, -G.EDGE, G.EDGE + 4096.0)
 	vel = Vector3(hv.x, vy, hv.z)
 	put_v = vel
 	var y := rotation.y

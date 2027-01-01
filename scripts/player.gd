@@ -169,6 +169,7 @@ var keep := true
 var guard = null
 var d := {"m": 1.0, "weak": [], "res": [], "n": "Wizard", "snd": ""}
 var st := {}             # what is wrong with you -> until when (your own time)
+var grip = null          # [the giant whose hand you are in, which hand, how far you have wriggled out]
 var free_t := -9.0       # nobody can be held still over and over
 var held_from := 0.0
 var push_t := -9.0
@@ -282,6 +283,36 @@ func restyle() -> void:
 			continue
 		for i in mi.mesh.get_surface_count():
 			mats.append(mi.get_surface_override_material(i))
+
+
+## in somebody's fist. You can still cast and cut; and whoever wriggles hard enough drops out
+var wrig_ := false
+func _gripped(dt: float, p: Vector3) -> Vector3:
+	var g = grip[0]
+	if not is_instance_valid(g) or g.dead or dead or has_state("mist") or has_state("wisp"):
+		grip = null
+		return p
+	var on = Input.is_physical_key_pressed(KEY_SPACE) and G.ui.walks()
+	if on and not wrig_:
+		grip[2] += .125
+		Sfx.at("slash", mid(), -12, 1.5)
+		G.fx.text(mid() + Vector3(0, 1.2, 0), "%d%%" % int(minf(1.0, grip[2]) * 100), Color("fff0d8"), .8)
+	wrig_ = on
+	if grip[2] <= 0 and fmod(t, .7) < dt:
+		G.fx.text(mid() + Vector3(0, 1.3, 0), "Space! Space! Space!", Color("ffd76a"), 1.0)
+	vel = Vector3.ZERO
+	air = true
+	if steed.on():
+		steed.off()
+	if grip[2] >= 1.0:
+		if G.net.client:
+			G.net.tell_to(1, "wriggle", [g.nid])
+		else:
+			g.free_(self)
+		grip = null
+		vel = facing() * 9.0 + Vector3(0, 11, 0)
+		return p
+	return g._w("grip" + str(grip[1]), Vector3(0, -.1, .2)) - Vector3(0, .85 * size, 0)
 
 
 func mid() -> Vector3:
@@ -618,6 +649,7 @@ func mend() -> void:
 
 func die() -> void:
 	dead = true
+	grip = null
 	die_t = 0.0
 	hp = 0.0
 	streak_n = 0
@@ -826,6 +858,9 @@ func unmake() -> void:
 
 
 func try_cast(first: bool, tick := false) -> void:
+	if steed.k == "colossus":      # those hands are too big for a wand
+		steed.fist()
+		return
 	if stuck() or gulp_t > 0 or not G.duel.casting() or kin.idle_hands() or G.main.clash.busy():
 		return
 	var s = spell()
@@ -1374,11 +1409,11 @@ func _physics_process(dt: float) -> void:
 	elif not swim:
 		air = true
 		coyote -= dt
-	if G.luna.space <= 0:
+	if G.luna.space <= 0 or np.y < G.luna.LID + 60.0 and not G.luna.on:
 		np.x = clampf(np.x, -G.EDGE, G.EDGE)
-		np.z = clampf(np.z, -G.EDGE, G.EDGE)
-	if steed.on() and np.y > 850.0 and not G.luna.on:      # the air is too thin for wings
-		np.y = 850.0
+		np.z = clampf(np.z, -G.EDGE, G.EDGE + 4096.0)
+	if steed.on() and np.y > G.luna.LID + 50.0 and not G.luna.on:      # the air is too thin for wings
+		np.y = G.luna.LID + 50.0
 	elif steed.on() and G.luna.on:
 		np.y = minf(np.y, G.luna.UP + G.luna.LID_UP)
 	if np.y < G.terrain.caves.LOW - 2 or is_nan(np.x):
@@ -1387,6 +1422,8 @@ func _physics_process(dt: float) -> void:
 	if more != null and more.h != null and more.h.state < 2:      # you are not going anywhere with that on your hands
 		np = more.pin(np)
 	np = G.world.mazes.hold(np, 1.75 * size)
+	if grip != null:
+		np = _gripped(dt, np)
 	var lv = G.world.lava_at(np)
 	if lv:   # hot feet: a yelp, a scorch and a big hop out
 		np.y = lv[3]

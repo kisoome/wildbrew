@@ -123,7 +123,7 @@ def lander():
     build("lander", [f, l, k, w, b, r])
 
 
-def moonbuggy():
+def moonbuggy(part=""):
     l = Group(HULL, HULL2, h=.018, tris=3600)
     l.box((0, 0, .58), (.52, 1.25, .045), .02)
     for s in (1, -1):
@@ -155,7 +155,26 @@ def moonbuggy():
     dish(f, (-.30, -1.22, 1.56), .48, (28, 0, 0), .024)
     f.cap((-.30, -1.22, 1.56), (-.30, -1.34, 1.78), .016, k=.01).ell((-.30, -1.34, 1.78), .035, k=.01)
     f.box((0, 1.0, .76), (.40, .24, .15), .04).box((.22, -.92, .72), (.20, .17, .10), .03)
-    build("moonbuggy", [l, k, o, f])
+    build("moonbuggy" + part, [l, o, f] if part else [l, k, o, f])
+
+
+def moonbuggy_b():
+    """the same without its wheels, to drive"""
+    moonbuggy("_b")
+
+
+def moonwheel():
+    k = Group("#70708a", DARK, h=.016, tris=1600)
+    for t in (-.085, .085):
+        k.torus((t, 0, 0), .36, .032, (0, 90, 0), k=.01)
+    k.cap((-.08, 0, 0), (.08, 0, 0), .11, k=.01)
+    for i in range(12):
+        a = i * TAU / 12
+        c, z = math.cos(a), math.sin(a)
+        k.cap((-.085, c * .37, z * .37), (.085, math.cos(a + .26) * .37, math.sin(a + .26) * .37), .020, k=.006)
+        if i % 2 == 0:
+            k.cap((0, c * .08, z * .08), (0, c * .36, z * .36), .016, k=.006)
+    build("moonwheel", [k])
 
 
 def moonflag():
@@ -278,7 +297,7 @@ def spaceman():
     build("spaceman", [w, p, v, r, b, y], B)
 
 
-FUN = dict(lander=lander, moonbuggy=moonbuggy, moonflag=moonflag, moonkit=moonkit, moonbox=moonbox, moonmirror=moonmirror, moonplate=moonplate, spaceman=spaceman)
+FUN = dict(lander=lander, moonbuggy_b=moonbuggy_b, moonwheel=moonwheel, moonbuggy=moonbuggy, moonflag=moonflag, moonkit=moonkit, moonbox=moonbox, moonmirror=moonmirror, moonplate=moonplate, spaceman=spaceman)
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     for n in args[1:]:

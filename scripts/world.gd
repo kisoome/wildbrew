@@ -3,6 +3,7 @@ extends Node3D
 ## kind: [toughness, scale, trunk radius, detail distance, has a light far version]
 const TREE := {
 	"great_oak": [900, 1.0, 1.7, 170, 1], "great_gold": [900, 1.0, 1.7, 170, 1], "great_pine": [900, 1.0, 1.35, 170, 1], "great_snow": [900, 1.0, 1.35, 170, 1],
+	"titanwood_0": [2600, 1.0, 2.9, 250, 1], "titanwood_1": [2600, 1.0, 2.9, 250, 1],
 	"tree_oak": [70, 1.0, .5, 85, 1], "tree_oak2": [80, 1.0, .55, 85, 1], "birch": [50, 1.0, .3, 85, 1], "birch_gold": [50, 1.0, .3, 85, 1], "maple": [70, 1.0, .5, 85, 1], "tree_tall": [110, 1.15, .6, 95, 1], "tree_blossom": [60, .95, .5, 85, 1], "tree_autumn": [70, 1.0, .5, 85, 1],
 	"tree_pine": [80, 1.15, .45, 85, 1], "tree_snow": [80, 1.15, .45, 85, 1], "tree_dead": [60, 1.0, .5, 85, 1], "tree_ash": [50, 1.0, .45, 85, 1], "palm": [50, 1.0, .4, 85, 1], "mushtree": [55, 1.1, .5, 85, 1], "willow": [80, 1.1, .6, 85, 1], "mangrove": [70, 1.0, .8, 85, 1],
 	"kapok": [200, 1.1, 1.0, 120, 1], "fernpalm": [40, 1.0, .3, 85, 1], "acacia": [60, 1.15, .45, 85, 1], "cactus": [50, .85, .45, 85, 1], "cactus_b": [40, .9, .7, 110, 0],
@@ -83,6 +84,7 @@ var spots := {}          # named places for people, quests and camps
 var B                    # buildings
 var fire
 var halves                # whatever a blade went through
+var soft := false        # whoever is hitting things now does not get through the great walls
 var edge = null           # the plane of the blade that is hurting things right now
 var blunt := false        # iron, but a fist
 var loose := []           # where the ground has changed
@@ -301,14 +303,14 @@ func _flush() -> void:
 
 # ---- the forests: 160 000 things, of which only those around somebody exist one by one
 func _cell64(p: Vector3) -> int:
-	return clampi(int(p.z + 4096.0) >> 6, 0, 127) * 128 + clampi(int(p.x + 4096.0) >> 6, 0, 127)
+	return clampi(int(p.z + 4096.0) >> 6, 0, 191) * 128 + clampi(int(p.x + 4096.0) >> 6, 0, 127)
 
 
 ## everything within r of p can be touched
 func need(p: Vector3, r: float) -> void:
 	var x0 := clampi(int(p.x - r + 4096.0) >> 6, 0, 127)
 	var x1 := clampi(int(p.x + r + 4096.0) >> 6, 0, 127)
-	for z in range(clampi(int(p.z - r + 4096.0) >> 6, 0, 127), clampi(int(p.z + r + 4096.0) >> 6, 0, 127) + 1):
+	for z in range(clampi(int(p.z - r + 4096.0) >> 6, 0, 191), clampi(int(p.z + r + 4096.0) >> 6, 0, 191) + 1):
 		for x in range(x0, x1 + 1):
 			if not full.has(z * 128 + x):
 				_fill(z * 128 + x)
@@ -329,6 +331,8 @@ func _fill(c: int) -> void:
 		if not grid.has(g):
 			grid[g] = []
 		grid[g].append(e)
+		if k.begins_with("titanwood"):
+			_frame(e)
 	full[c] = l
 
 
@@ -338,6 +342,9 @@ func _drop_cell(c: int) -> bool:
 		if marked.has(e.id) or e.has("burn") or e.hp < float(TREE[e.k][0]) * e.s - .01:
 			return false
 	for e in full[c]:
+		if e.has("body"):
+			e.body.queue_free()
+			e.erase("body")
 		var g := _cell(e.p)
 		if grid.has(g):
 			grid[g] = grid[g].filter(func(q): return q.get("id", raw_n) >= raw_n)
@@ -482,13 +489,13 @@ func _follow(dt: float) -> void:
 		line_.clear()
 		var x0 := (int(p.x + 4096.0) >> 6)
 		var z0 := (int(p.z + 4096.0) >> 6)
-		for z in range(maxi(0, z0 - 6), mini(127, z0 + 6) + 1):
+		for z in range(maxi(0, z0 - 6), mini(191, z0 + 6) + 1):
 			for x in range(maxi(0, x0 - 6), mini(127, x0 + 6) + 1):
 				var c := z * 128 + x
 				var d := _off(p, x, z, 64.0)
 				if d < 290.0 and not vis.has(c) and first[c + 1] > first[c]:
 					line_.append([d, 0, c])
-		for z in range(maxi(0, z0 / 4 - 4), mini(31, z0 / 4 + 4) + 1):
+		for z in range(maxi(0, z0 / 4 - 4), mini(47, z0 / 4 + 4) + 1):
 			for x in range(maxi(0, x0 / 4 - 4), mini(31, x0 / 4 + 4) + 1):
 				var b := z * 32 + x
 				var d := _off(p, x, z, 256.0)
@@ -557,7 +564,7 @@ func near(p: Vector3, r: float) -> Array:
 ## solid push-out for walkers
 func push_out(p: Vector3, r: float) -> Vector3:
 	for e in near(p, r):
-		if e.r > 0 and e.k not in HULL and p.y < e.p.y + 3.0 * e.s + e.r and p.y > e.p.y - 3.0:
+		if e.r > 0 and e.k not in HULL and p.y < e.p.y + (17.0 if e.r > 2.2 and e.k.begins_with("titan") else 3.0) * e.s + e.r and p.y > e.p.y - 3.0:
 			var d := Vector2(p.x - e.p.x, p.z - e.p.z)
 			var l := d.length()
 			var m: float = e.r + r
@@ -616,6 +623,7 @@ func pieces(l: PackedInt32Array) -> void:
 		if l[k * 2] < 0 or l[k * 2] >= B.list.size():
 			continue
 		var b: Dictionary = B.list[l[k * 2]]
+		B.row.open(b)
 		var i := l[k * 2 + 1]
 		if i < 0 or i >= b.pc.size() or not b.pc[i].on:
 			continue
@@ -652,7 +660,7 @@ func swipe(cut: Vector4, p: Vector3, r: float, dmg: float, push := Vector3.ZERO,
 	edge = cut
 	if big:
 		for b in B.list:
-			if b.alive > 0 and b.p.distance_to(p) < b.r + r and absf(Vector3(cut.x, cut.y, cut.z).dot(b.p + Vector3(0, 2, 0)) - cut.w) < b.r:
+			if B.row.up(b) and b.p.distance_to(p) < b.r + r and absf(Vector3(cut.x, cut.y, cut.z).dot(b.p + Vector3(0, 2, 0)) - cut.w) < b.r:
 				storey(b, cut)
 	hurt(p, r, dmg, el, push)
 	edge = null
@@ -673,7 +681,7 @@ func rake(a: Vector3, b: Vector3, r: float, cut, dmg: float, push := Vector3.ZER
 		if e.on and Geometry3D.get_closest_point_to_segment(e.p + Vector3(0, 4, 0), a, b).distance_to(e.p) < 12.0 * e.s:
 			_raked(e, a, b, minf(G.prop_aabb(e.k).size.x, G.prop_aabb(e.k).size.z) * .5 * e.s + r, cut, dmg, push)
 	for h in B.list:
-		if h.alive > 0 and cut is Vector4 and Geometry3D.get_closest_point_to_segment(h.p + Vector3(0, 2, 0), a, b).distance_to(h.p + Vector3(0, 2, 0)) < h.r + r:
+		if B.row.up(h) and cut is Vector4 and Geometry3D.get_closest_point_to_segment(h.p + Vector3(0, 2, 0), a, b).distance_to(h.p + Vector3(0, 2, 0)) < h.r + r:
 			storey(h, cut)
 
 
@@ -689,6 +697,7 @@ func _raked(e: Dictionary, a: Vector3, b: Vector3, r: float, cut, dmg: float, pu
 
 ## a house in two, once per stroke
 func storey(b: Dictionary, cut: Vector4) -> void:
+	B.row.open(b)
 	if b.alive > 0 and G.now - b.get("cut_at", -9.0) > .7:
 		b["cut_at"] = G.now
 		var was: int = b.alive
@@ -700,6 +709,7 @@ func storey(b: Dictionary, cut: Vector4) -> void:
 func storey_(i: int, cut: Vector4) -> void:
 	if i < 0 or i >= B.list.size():
 		return
+	B.row.open(B.list[i])
 	var was: bool = G.net.applying   # both computers take the same pieces off; nobody has to list them
 	G.net.applying = true
 	halves.storey(B.list[i], cut)
@@ -843,10 +853,15 @@ func _frame(e: Dictionary) -> void:
 	if e.on and not e.has("body"):
 		var key = "frame_" + e.k
 		if not G.mats.has(key):
-			G.mats[key] = G.mesh(e.k).get_faces()
-		var f: PackedVector3Array = Transform3D(Basis.from_scale(Vector3.ONE * e.s), Vector3.ZERO) * G.mats[key]
-		var sh := ConcavePolygonShape3D.new()
-		sh.set_faces(f)
+			G.mats[key] = G.mesh(("hull_" if e.k.begins_with("titanwood") else "") + e.k).get_faces()
+		var ks := "%s_%.2f" % [key, e.s]
+		var sh: ConcavePolygonShape3D = G.mats.get(ks)
+		if sh == null:
+			var f: PackedVector3Array = Transform3D(Basis.from_scale(Vector3.ONE * e.s), Vector3.ZERO) * G.mats[key]
+			sh = ConcavePolygonShape3D.new()
+			sh.set_faces(f)
+			if e.k.begins_with("titanwood"):
+				G.mats[ks] = sh
 		var b := StaticBody3D.new()
 		var c := CollisionShape3D.new()
 		c.shape = sh
@@ -1159,7 +1174,8 @@ func _unfloat() -> void:
 		halves.stir(inside)
 		if not G.net.client:   # trees and rocks as well
 			for b in B.list:   # a house whose hill has left
-				if b.alive > 0 and inside.call(b.p) and B.sunk(b):
+				if B.row.up(b) and inside.call(b.p) and B.sunk(b):
+					B.row.open(b)
 					B.settle(b)
 			var n := 0
 			for rc in l:
@@ -1295,7 +1311,7 @@ func _wild_tick() -> void:
 	for q in [Vector2(0, 0), Vector2(100, 0), Vector2(-100, 0), Vector2(0, 100), Vector2(0, -100), Vector2(80, 80), Vector2(-80, 80), Vector2(80, -80), Vector2(-80, -80)]:
 		var sx := int(p.x + q.x + 4096.0) >> 7
 		var sz := int(p.z + q.y + 4096.0) >> 7
-		if sx >= 0 and sz >= 0 and sx < 64 and sz < 64 and not sown.has(sz * 64 + sx):
+		if sx >= 0 and sz >= 0 and sx < 64 and sz < 96 and not sown.has(sz * 64 + sx):
 			_sow_square(sx, sz)
 			break
 	for z in range(-3, 4):

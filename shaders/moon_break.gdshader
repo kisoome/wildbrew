@@ -38,10 +38,10 @@ void vertex() {
 		kind = COLOR.r;
 		open_ = smoothstep(away * 1.7, away * 1.7 + .5, mt);
 		float strain = smoothstep(1.3, BURST, mt);
-		float stays = step(r3, .34) * step(.35, COLOR.g);     // a few big pieces never leave
+		float stays = step(r3, .34) * step(.35, COLOR.g);     // a few big pieces take their time
 		float far = (1. - exp(-b * 1.15)) * mix(1.3 + 3.4 * r2 * r2, .55 + 1.25 * r2, stays);
 		vec3 way = normalize(c - hit * .30 + (vec3(r2, r3, fract(rnd * 29.)) - .5) * .5);
-		float size = mix(1. - smoothstep(3.5, 9. + 6. * r2, b), 1. - .25 * chill, stays) * (1. - open_ * (.035 + .05 * rnd) - strain * .05);
+		float size = mix(1. - smoothstep(3.5, 9. + 6. * r2, b), (1. - .25 * chill) * (1. - smoothstep(9., 19. + 7. * r2, b)), stays) * (1. - open_ * (.035 + .05 * rnd) - strain * .05);
 		vec3 a = normalize(cross(c, vec3(r3, .6, r2 - .5)) + .001);
 		float w = open_ * (rnd - .5) * .10 + strain * (r2 - .5) * .14 + (1. - exp(-b * .35)) * (r3 - .5) * 9. + b * .04 * (r2 - .5);
 		vec3 q = turn(VERTEX - c * .82, a, w) * size;

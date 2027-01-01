@@ -8,6 +8,7 @@ var rng := RandomNumberGenerator.new()
 
 
 var town               # who builds the houses
+var ward               # who builds on the island behind the walls
 var lands              # and everything out in the wide country
 
 
@@ -67,7 +68,8 @@ func build(w) -> void:
 		W.spots[n] = pad(n)
 	town = load("res://scripts/town.gd").new(self)
 	lands = load("res://scripts/lands.gd").new(self)
-	for q in [_home, _village, _castle, _wilds, _camps, _roads, _far_places, town.villages, town.capital, _dens, lands.build, _magic, _lava, _falls, _lanes]:
+	ward = load("res://scripts/ward.gd").new(self)
+	for q in [_home, _village, _castle, _wilds, _camps, _roads, _far_places, town.villages, town.capital, ward.build, _dens, lands.build, _magic, _lava, _falls, _lanes]:
 		var t := Time.get_ticks_msec()
 		q.call()
 		if (G.test or G.shot) and Time.get_ticks_msec() - t > 60:

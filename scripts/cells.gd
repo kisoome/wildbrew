@@ -160,7 +160,7 @@ func _suits(kind: String, p: Vector2) -> float:
 	var n := 0.0
 	for q in [Vector2.ZERO, Vector2(320, 0), Vector2(-320, 0), Vector2(0, 320), Vector2(0, -320)]:
 		var a: Vector2 = p + q
-		if absf(a.x) < 4090 and absf(a.y) < 4090 and lands(kind, G.terrain.biome_at(a.x, a.y)):
+		if absf(a.x) < 4090 and a.y > -4090 and a.y < 8180 and lands(kind, G.terrain.biome_at(a.x, a.y)):
 			n += .2
 	return smoothstep(.25, .65, n)
 

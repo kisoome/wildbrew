@@ -70,6 +70,12 @@ const K := {
 	"mothqueen": {"n": "Lady Tallow, Moth of the Last Candle", "mdl": "moth_queen", "hp": 3000, "sp": 6.5, "dmg": 22, "rad": 1.3, "h": 2.6, "m": 18.0, "xp": 800, "g": 200, "drop": {"moonflower": 1.0, "wraithsilk": 1.0, "impwing": 1.0}, "weak": ["wind", "storm"], "res": ["light", "arcane"], "s": 1.1, "fly": 1.0, "rng": 44.0, "el": "light", "snd": "flutter", "big": 1, "x": 2},
 	"puppet": {"n": "Pantalette, Nobody's Puppet", "hp": 3300, "sp": 6.0, "dmg": 23, "rad": 1.0, "h": 2.7, "m": 18.0, "xp": 800, "g": 200, "drop": {"jestercap": 1.0, "heartwood": 1.0, "wanderingeye": 1.0}, "weak": ["fire", "metal"], "res": ["arcane", "shadow"], "s": 1.1, "fly": .35, "rng": 40.0, "el": "arcane", "snd": "rattle", "big": 1, "x": 2},
 	"captain": {"n": "Admiral Barnabas, Captain of His Own Wreck", "hp": 4600, "sp": 4.6, "dmg": 25, "rad": 2.7, "h": 2.4, "m": 80.0, "xp": 900, "g": 260, "drop": {"tidecoral": 1.0, "goldleaf": 1.0, "ironroot": 1.0}, "weak": ["storm", "nature"], "res": ["water", "ice", "earth"], "s": 1.0, "rng": 44.0, "el": "water", "snd": "cannon", "big": 1, "x": 2},
+	# ---- ten metres and more (giant.gd)
+	"gawker": {"n": "Gawker", "hp": 900, "sp": 5.6, "dmg": 34, "rad": 1.3, "h": 5.0, "m": 40.0, "xp": 120, "g": 30, "drop": {"oldbone": .8, "bloodberry": .6, "goldleaf": .25}, "weak": ["metal"], "res": ["nature", "water", "wind"], "s": 1.0, "snd": "growl", "x": 3, "tall": 1},
+	"bolter": {"n": "Bolter", "hp": 820, "sp": 14.5, "dmg": 36, "rad": 1.3, "h": 5.0, "m": 38.0, "xp": 160, "g": 40, "drop": {"oldbone": .8, "bloodberry": .6, "goldleaf": .3}, "weak": ["metal"], "res": ["nature", "water", "wind"], "s": 1.0, "snd": "growl", "x": 3, "tall": 1},
+	"leaper": {"n": "Leaper", "hp": 820, "sp": 13.0, "dmg": 38, "rad": 1.3, "h": 5.0, "m": 38.0, "xp": 180, "g": 45, "drop": {"oldbone": .8, "wolffang": .6, "goldleaf": .3}, "weak": ["metal"], "res": ["nature", "water", "wind"], "s": 1.0, "snd": "growl", "x": 3, "tall": 1},
+	"pitcher": {"n": "Pitcher", "hp": 1150, "sp": 10.5, "dmg": 40, "rad": 1.3, "h": 5.0, "m": 46.0, "xp": 220, "g": 60, "drop": {"oldbone": .8, "rumblestone": 1.0, "goldleaf": .5}, "weak": ["metal"], "res": ["nature", "earth", "wind"], "s": 1.0, "snd": "growl", "x": 3, "tall": 1},
+	"creeper": {"n": "Creeper", "hp": 760, "sp": 17.0, "dmg": 34, "rad": 1.3, "h": 3.0, "m": 36.0, "xp": 170, "g": 40, "drop": {"oldbone": .8, "bloodberry": .8, "goldleaf": .3}, "weak": ["metal"], "res": ["nature", "water", "wind"], "s": 1.0, "snd": "growl", "x": 3, "tall": 1},
 	"clock": {"n": "Grandmother Tock, the Hour That Stayed", "hp": 3900, "sp": 4.0, "dmg": 24, "rad": 1.4, "h": 3.4, "m": 50.0, "xp": 900, "g": 220, "drop": {"clocksnail": 1.0, "oldamber": 1.0, "goldleaf": 1.0}, "weak": ["earth", "void"], "res": ["time", "metal"], "s": 1.0, "rng": 42.0, "el": "time", "snd": "toll", "big": 1, "x": 2},
 }
 var kind := ""
@@ -160,10 +166,13 @@ var air_was := false
 var hit_k := 0.0
 var might := 1.0         # later waves hit harder
 var haste := 1.0         # and some of them cannot wait
+var wade := .4           # how deep it can stand before it has to swim
+var turn_k := 8.0        # how quickly it turns round
+var cut_ok := true       # may a blade take it apart?
 
 
 static func make(k: String):
-	return load("res://scripts/%s.gd" % (k if k in ["trader", "whale", "local"] else "double" if k == "clone" else ["beast", "fiends"][int(K[k].x) - 1] if K.has(k) and K[k].has("x") else "creature")).new()
+	return load("res://scripts/%s.gd" % (k if k in ["trader", "whale", "local"] else "double" if k == "clone" else ["beast", "fiends", "giant"][int(K[k].x) - 1] if K.has(k) and K[k].has("x") else "creature")).new()
 
 
 func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> void:
@@ -186,7 +195,7 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 		var g: GPUParticles3D = G.fx.stream(mdl, "light", 9, .12, 1.8, .6, .55, 0)
 		g.position.y = .3
 	else:
-		mdl = G.model("folk" if k == "wizard" else d.get("mdl", k))
+		mdl = G.model("folk" if k == "wizard" else shape(k, scale_))
 		hold.add_child(mdl)
 		mdl.scale = Vector3.ONE * sc
 	hp = maxhp
@@ -203,6 +212,10 @@ func setup(k: String, scale_ := 1.0, tint := Color(1, 1, 1, 0), lvl := 1) -> voi
 	G.net.born(self)
 	if team == 2:
 		cd = 9e9
+
+
+func shape(k: String, _s: float) -> String:
+	return d.get("mdl", k)
 
 
 func dress_up(look: Dictionary) -> void:
@@ -578,13 +591,17 @@ func die(n: float, el: String) -> void:
 		G.world.scatter("p_beam" if wood else "p_stone0", mid(), 10, 7, vel * .4, .9)
 		G.fx.burst(mid(), "nature", 30, 6, .35, 1.2, 2)
 	if d.snd != "": Sfx.at(d.snd, global_position, 2, .8)
-	if cut is Vector4 and G.world.halves.body(self, cut, vel):
+	if cut is Vector4 and cut_ok and G.world.halves.body(self, cut, vel):
 		G.fx.streaks(mid(), "light", 12, 9, .4, .3, Vector3.UP)
 		for c in get_children():
 			if c is GPUParticles3D:
 				c.emitting = false
 		create_tween().tween_callback(queue_free).set_delay(.6)
 		return
+	_fade(el)
+
+
+func _fade(el: String) -> void:
 	G.fx.burst(mid(), el if el != "" else "arcane", 30, 7, .3, .9)
 	G.fx.puffs(mid(), .8 * sc, el if el != "" else "shadow", 8, .7, D.EL[el].edge if el != "" else Color(.3, .2, .4))
 	if kind in ["golem"]:
@@ -738,8 +755,8 @@ func _process(dt: float) -> void:
 		np += deck_v * dt
 	gnd = floor_(np, 14.0 if fly > 0 else 1.6)
 	var wat: float = G.terrain.pond(np.x, np.z, np.y)
-	if gnd < wat - .4 and fly == 0:   # they float, and go where it goes
-		gnd = wat - .4
+	if gnd < wat - wade and fly == 0:   # they float, and go where it goes
+		gnd = wat - wade
 		if not ghost and not boss:
 			vel += G.terrain.water.current(np.x, np.z).limit_length(12) * dt * 6.0
 	if np.y <= gnd + .02 and (fly == 0 or air):
@@ -763,7 +780,7 @@ func _process(dt: float) -> void:
 	elif fly > 0 and air and vel.y < 3 and np.y > gnd + 1:
 		air = false
 	np.x = clampf(np.x, -G.EDGE, G.EDGE)
-	np.z = clampf(np.z, -G.EDGE, G.EDGE)
+	np.z = clampf(np.z, -G.EDGE, G.EDGE + 4096.0)
 	global_position = np
 	if not boss and fly == 0 and G.world.in_lava(np):
 		vel.y = 12.0
@@ -777,7 +794,7 @@ func _process(dt: float) -> void:
 		if tgt and wind > 0 and is_instance_valid(tgt):
 			look = tgt.global_position - global_position
 		if Vector2(look.x, look.z).length() > .2:
-			rotation.y = lerp_angle(rotation.y, atan2(look.x, look.z), minf(1, dt * 8))
+			rotation.y = lerp_angle(rotation.y, atan2(look.x, look.z), minf(1, dt * 8)) if turn_k >= 8.0 else rotate_toward(rotation.y, atan2(look.x, look.z), dt * turn_k)
 	if not has("frozen") and not has("gold") and not has("shock") or has("dance"):
 		_anim(dt, hv.length())
 	_looks(dt)
@@ -918,7 +935,7 @@ func say(s: String, sec := 3.5) -> void:
 
 
 ## somebody's animal: it only runs from you if you have hurt it
-const KEPT := ["cow", "pig", "sheep", "packcamel", "chicken"]
+const KEPT := ["cow", "pig", "sheep", "packcamel", "chicken", "horse"]
 func kept() -> bool:
 	return pen > 0 or kind in KEPT
 
@@ -992,6 +1009,16 @@ func _wag(pace: float) -> float:
 	return wag_p
 
 
+## on its side, bending double, until it has nothing left
+func _thrash(dt: float) -> void:
+	var k := clampf(1.0 - (gasp - 6.0) / 3.5, 0.0, 1.0) * (.55 + .45 * signf(sin(t * 2.3 + phase)))
+	mdl.rotation.z = lerpf(mdl.rotation.z, 1.45 if sin(phase * 7.0) > 0 else -1.45, minf(1, dt * 7))
+	mdl.rotation.x = lerpf(mdl.rotation.x, 0.0, minf(1, dt * 7))
+	var s := sin(_wag(26.0)) * k
+	b("tail", 0, s * 1.15, 0)
+	b("body", 0, -s * .55, 0)
+
+
 func _swim(dt: float) -> void:
 	var pl: Vector3 = G.net.near_folk(global_position).global_position
 	var away := global_position - pl
@@ -1006,17 +1033,29 @@ func _swim(dt: float) -> void:
 	var wat: float = G.terrain.pond(global_position.x, global_position.z, global_position.y)
 	var gnd: float = G.terrain.under(global_position.x, global_position.z, global_position.y)
 	if wat < gnd + .25:      # left high and dry: it flops about until water comes, or it does not
+		if gasp <= 0:
+			gasp = randf() * 1.5      # not all of them in step
 		gasp += dt
 		vel.x = lerpf(vel.x, 0.0, minf(1, dt * 3))
 		vel.z = lerpf(vel.z, 0.0, minf(1, dt * 3))
 		vel.y -= 18 * dt
+		global_position += vel * dt
 		if global_position.y <= gnd + .12 and vel.y < 0:
+			if vel.y < -6.0:
+				G.fx.dust(global_position, .5)
+				Sfx.at("splash", global_position, -14, 1.9)
 			global_position.y = gnd + .12
-			vel = Vector3(randf_range(-1.2, 1.2), randf_range(1.6, 3.2), randf_range(-1.2, 1.2))
-		if gasp > 9.0 and hp > 0 and not ghost:
+			vel = Vector3.ZERO
+			if gasp < 9.0 and randf() < .75 - gasp * .05:      # less and less of it
+				vel = Vector3(randf_range(-1.4, 1.4), randf_range(1.6, 3.6) * (1.0 - gasp * .07), randf_range(-1.4, 1.4))
+				rotation.y += randf_range(-1.6, 1.6)
+		_thrash(dt)
+		if hp < maxhp: _bar()
+		if gasp > 12.0 and hp > 0 and not ghost:
 			die(1.0, "")
 		return
 	gasp = 0.0
+	mdl.rotation.z = lerpf(mdl.rotation.z, 0.0, minf(1, dt * 6))
 	if G.terrain.pond(q.x, q.z) < G.terrain.h(q.x, q.z) + 1.1:
 		phase += 1.3
 		v = Vector3.ZERO
@@ -1579,7 +1618,12 @@ func _puppet(dt: float) -> void:
 		perch = maxf(0, global_position.y - G.terrain.walk(global_position.x, global_position.z))
 	var sp := Vector2(vel.x, vel.z).length()
 	pose_v = lerpf(pose_v, sp, minf(1, dt * 8))
-	if kind == "fish":
+	if kind == "fish" and G.terrain.pond(global_position.x, global_position.z, global_position.y) < G.terrain.under(global_position.x, global_position.z, global_position.y) + .25:
+		gasp += dt
+		_thrash(dt)
+	elif kind == "fish":
+		gasp = 0.0
+		mdl.rotation.z = 0.0
 		mdl.rotation.x = -clampf(vel.y * .2, -.9, .9) if air else 0.0
 		b("tail", 0, sin(_wag(8 + sp * 3)) * .6, 0)
 		b("body", 0, sin(wag_p + 1.5) * .14, 0)

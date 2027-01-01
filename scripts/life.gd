@@ -13,10 +13,10 @@ const HERD := {
 	"desert": [["lizard", 1, 3, 4, 0], ["camel", 2, 5, 5, 0], ["bird", 2, 3, 1, 1]],
 	"jungle": [["monkey", 3, 6, 6, 0], ["elephant", 1, 3, 3, 0], ["bird", 3, 7, 5, 1], ["frog", 1, 3, 3, 0], ["boar", 1, 2, 2, 0], ["butterfly", 4, 9, 6, 1], ["moth", 2, 5, 2, 2], ["lizard", 1, 2, 1, 0], ["fireflies", 2, 4, 4, 2]],
 }
-const PLACES := {"home": "Your hut", "village": "Thistledown", "capital": "Highmere, the Capital", "harbour": "Highmere Harbour", "amberfield": "Amberfield", "mossbeck": "Mossbeck", "frosthollow": "Frosthollow", "oasis": "Palmwell", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door", "nest": "The Weathercock's Nest", "kitchen": "The Boiled-Over Kitchen", "candles": "The Candle Wood", "theatre": "The Empty Stage", "wreck": "The Marigold's Berth", "stopped": "The Stopped Hour",
+const PLACES := {"highward": "Highward, the Walled Capital", "ward_n1": "Northwatch", "ward_e1": "Eastholm", "ward_s1": "Southfall, the Broken Town", "ward_w1": "Westmere", "ward_n2": "Alderwick", "ward_e2": "Karrow", "ward_s2": "Trothe", "ward_w2": "Brackwater", "ward_n3": "Crownhill", "ward_e3": "Silverford", "ward_s3": "Kingsgate", "ward_w3": "Oldmint", "wardport": "Wardholm Landing", "ruinkeep": "The Keep Before the Walls", "lookhill": "The Hill With One Tree", "woodcamp": "The Woodcutters' Camp", "saltpans": "The Salt Pans", "home": "Your hut", "village": "Thistledown", "capital": "Highmere, the Capital", "harbour": "Highmere Harbour", "amberfield": "Amberfield", "mossbeck": "Mossbeck", "frosthollow": "Frosthollow", "oasis": "Palmwell", "mill": "The old mill", "castle": "Fallen Keep", "grove": "The Grove", "peak": "Crown of Frost", "mesa": "High Mesa", "bog": "Deep Bog", "temple": "Ruined Temple", "pyramid": "Sunken Pyramid", "camp1": "Hill Camp", "camp2": "West Camp", "camp3": "Mountain Camp", "camp4": "Dune Camp", "hermit": "Hermit's Rock", "jungleruin": "Vine Temple", "circle": "The Old Circle", "igloos": "Snow Huts", "docks": "Mirrormere Docks", "stilts": "Stilt Village", "watch1": "East Watch", "watch2": "West Watch", "forge": "The Forge", "tree": "The Great Tree", "stable": "Long Grass Stable", "bazaar": "Redrock Bazaar", "abbey": "Mossfall Abbey", "aqueduct": "The Thirsty Aqueduct", "lighthouse": "The Lonely Light", "drakespine": "Drakespine", "windgate": "The Wind Gates", "shellcove": "Shell Cove", "tribe": "Tallroot", "capwell": "Capwell", "campfire5": "Halfway Fire", "campfire7": "Dune Fire", "elderstone": "The Elder Ring", "observatory": "The Frozen Observatory", "colossus": "The Sitting Giant", "sunkenhall": "The Drowned Hall", "arena": "The Ring of Oaths", "lastdoor": "The Last Door", "nest": "The Weathercock's Nest", "kitchen": "The Boiled-Over Kitchen", "candles": "The Candle Wood", "theatre": "The Empty Stage", "wreck": "The Marigold's Berth", "stopped": "The Stopped Hour",
 	"inn_west": "The Hollow Drum Inn", "inn_south": "The Salted Boar Inn", "inn_north": "The Last Blanket Inn", "inn_east": "The Crooked Antler Inn", "inn_dune": "The Patch of Shade Inn", "saltmarrow": "Saltmarrow", "windwhistle": "Windwhistle", "snailhead": "The Snail's End",
 	"maze_snow": "The Cold Cellar", "maze_sand": "The Potters' Maze", "maze_isle": "The Hedge at Sea", "battlefield": "The Field of Rust", "springs": "The Quiet Spring", "springs2": "The Brave Spring", "springs3": "The Kind Spring", "bones1": "The Cold Table", "bones2": "The Table Nobody Cleared",
-	"sky1": "The Lark's Kettle", "sky2": "The Kestrel's Kettle", "sky3": "The Heron's Kettle", "sky4": "The Falcon's Kettle", "sky5": "The Gull's Kettle", "sky6": "The Owl's Kettle", "sky7": "The Raven's Kettle", "sky8": "The Eagle's Kettle", "sky9": "The Vulture's Kettle",
+	"sky1": "The Lark's Kettle", "sky2": "The Kestrel's Kettle", "sky3": "The Heron's Kettle", "sky4": "The Falcon's Kettle", "sky5": "The Gull's Kettle", "sky6": "The Owl's Kettle", "sky7": "The Raven's Kettle", "sky8": "The Eagle's Kettle", "sky9": "The Vulture's Kettle", "sky10": "The Stork's Kettle",
 	"outpost1": "Broken Shield Outpost", "outpost2": "Fernwall Outpost", "outpost3": "Mudgate Outpost", "castaway": "The Castaway's Camp", "frostisle": "The Cold Isle", "emberisle": "The Burning Isle", "cathedral": "The Roofless Cathedral",
 	"mine": "The Dry Mine", "icecave": "The Blue Cave", "lavatube": "The Old Fire Road", "crypt": "The Quiet Crypt", "serpents": "The Serpents' Den", "tomb": "The Nameless Tomb"}
 
@@ -50,6 +50,10 @@ const FOLK := {
 	"osric": ["Osric Fernbeard", "mossbeck", "earth", {"skin": 3, "hair": 3, "hairc": 3, "robe": 3, "cape": 9, "scarf": 3, "hat": 2, "hatc": 3, "beard": 2, "eye": 3}, ["Bears? Lovely neighbours. Never knock, though.", "Moss on the roof keeps the rain out. Moss on the floor is just Tuesday."]],
 	"signe": ["Signe Snowe", "frosthollow", "ice", {"skin": 1, "hair": 4, "hairc": 7, "robe": 1, "cape": 7, "scarf": 9, "hat": 1, "hatc": 7, "eye": 1}, ["The white bears look soft. That's how they get you.", "We light the big fire every evening. The goats come to complain about the smoke."]],
 	"nadir": ["Nadir Palmwell", "oasis", "light", {"skin": 6, "hair": 2, "hairc": 1, "robe": 7, "cape": 5, "scarf": 7, "hat": 2, "hatc": 7, "beard": 1, "eye": 5}, ["The well has never run dry. We've stopped asking it how.", "White walls, blue domes. You can find us from the sky, or from thirst."]],
+	"piet": ["Skipper Piet", "harbour", "water", {"skin": 4, "hair": 2, "hairc": 7, "robe": 1, "cape": 6, "scarf": 4, "hat": 4, "hatc": 1, "beard": 1, "eye": 0}, ["I sail to Wardholm and back. South, a day's rowing or a minute of my sailing.", "You'll see the walls before you see the land. Everyone stops talking when they do.", "They pay me well over there. Nobody else wants the job."]],
+	"jonna": ["Skipper Jonna", "ward_pier", "water", {"skin": 2, "hair": 4, "hairc": 1, "robe": 9, "cape": 6, "scarf": 2, "hat": 4, "hatc": 11, "eye": 2}, ["Back to the mainland? I don't blame you.", "The big ones don't swim. That's the whole reason I live on a boat.", "If you hear slow footsteps, they aren't slow. They're just far apart."]],
+	"ilka": ["Captain Ilka Varn", "ward_n1", "wind", {"skin": 1, "hair": 2, "hairc": 1, "robe": 3, "cape": 4, "scarf": 7, "hat": 0, "hatc": 3, "eye": 1}, ["Cut the back of the neck. Everything else grows back.", "The eyes buy you a few breaths. The heels buy you a few more.", "They doze at night. So do we, one at a time.", "If one has you in its hand, don't stop swinging."]],
+	"oswin": ["Oswin Keel", "highward", "earth", {"skin": 3, "hair": 1, "hairc": 4, "robe": 7, "cape": 1, "scarf": 9, "hat": 1, "hatc": 7, "specs": 1, "beard": 2, "eye": 5}, ["Fifty metres high, ten thick, and nobody living knows who poured them.", "The third ring is for people with silver spoons. The first ring is for people with good legs.", "Southfall used to have the best bakery on the island."]],
 	"button": ["Button", "capwell", "poison", {"skin": 1, "hair": 2, "hairc": 6, "robe": 8, "cape": 2, "scarf": 7, "hat": 2, "hatc": 2, "eye": 6}, ["My house is still growing. I'm getting a second bathroom in spring!", "Don't eat the walls. Everyone asks. Don't.", "Mother Murk used to come to tea. Then she ate the table. And tea."]],
 }
 
@@ -251,7 +255,7 @@ func good_spot(p: Vector3, wide := 1.2) -> Vector3:
 	for fresh in [true, false]:      # first where nobody has been digging
 		for k in 220:
 			var q: Vector3 = p + Vector3(sin(k * 2.4), 0, cos(k * 2.4)) * sqrt(float(k)) * 2.6
-			if absf(q.x) > 4060 or absf(q.z) > 4060:
+			if absf(q.x) > 4060 or q.z < -4060 or q.z > 8150:
 				continue
 			q.y = T.h(q.x, q.z)
 			if q.y < .7 or T.pond(q.x, q.z) > q.y - .1 or T.lava.level(q.x, q.z) > q.y - .5 or T.roofed(q):
@@ -366,13 +370,13 @@ func tick(dt: float) -> void:
 			_farms()
 
 
-## the country belongs to nine kettles. Whose is this? (chart.gdshader, bent, has to say the same)
+## the country belongs to ten kettles. Whose is this? (chart.gdshader, bent, has to say the same)
 func kettle_of(p: Vector3) -> int:
 	var x := p.x + 120.0 * (sin(p.z / 310.0 + 1.0) + .5 * sin(p.z / 137.0 + p.x / 190.0))
 	var z := p.z + 120.0 * (sin(p.x / 290.0 + 2.0) + .5 * sin(p.x / 121.0 - p.z / 170.0))
 	var best := 1
 	var d := 1e12
-	for i in range(1, 10):
+	for i in range(1, 11):
 		var q: Vector3 = G.world.spots["sky%d" % i]
 		var e := (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z)
 		if e < d:
@@ -395,7 +399,7 @@ func _places() -> void:
 	for q in G.world.wells:      # a warm spring
 		if Vector2(q.x - p.x, q.z - p.z).length() < 9.0 and absf(q.y - p.y) < 5.0 and G.player.hp < G.max_hp():
 			G.player.heal(G.max_hp() * .05)
-	for i in range(1, 10):       # from the top of a lookout you can see the land around it: that goes on the map
+	for i in range(1, 11):       # from the top of a lookout you can see the land around it: that goes on the map
 		var n := "sky%d" % i
 		var q: Vector3 = G.world.spots[n]
 		if not G.places.has("top" + n) and p.y > q.y + 42.0 and Vector2(q.x - p.x, q.z - p.z).length() < 9.0:
@@ -470,7 +474,7 @@ func camp_done(i: int, at: Vector3) -> void:
 
 func _cull() -> void:
 	for c in G.creatures.duplicate():
-		if c.team == 2 and c.d.has("wild") and G.net.gap(c.global_position) > 118:
+		if c.team == 2 and c.d.has("wild") and G.net.gap(c.global_position) > 118 and not c.keep:
 			if c.pen > 0:            # nobody killed it. It is there again when you come back
 				for q in G.world.pens:
 					q.get("on", []).erase(c)

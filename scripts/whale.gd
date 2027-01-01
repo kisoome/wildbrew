@@ -243,7 +243,7 @@ func _down(dt: float) -> void:
 	rotation.x = lerpf(rotation.x, .34, minf(1, dt * .5))
 	rotation.z = lerpf(rotation.z, .5, minf(1, dt * .25))
 	var T = G.terrain
-	var land: float = maxf(T.h(clampf(p.x, -4090, 4090), clampf(p.z, -4090, 4090)), T.pond(p.x, p.z))
+	var land: float = maxf(T.h(clampf(p.x, -4090, 4090), clampf(p.z, -4090, 8180)), T.pond(p.x, p.z))
 	if p.y < land + 1.5 * sc:
 		p.y = land + 1.3 * sc
 		lies = 0.0

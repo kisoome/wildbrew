@@ -16,7 +16,7 @@ void fragment() {
 	float out_w = here(wp.xz) ? 0. : 1.;
 	if (out_w < .5 && max(abs(wp.x - pool_at.x), abs(wp.z - pool_at.z)) < 232.) discard;
 	if (out_w < .5 && textureLod(flowmap, wuv(wp.xz), 0.).a < .03) discard;
-	bool sea = max(abs(wp.x), abs(wp.z)) > 4090.;
+	bool sea = off_map(wp.xz);
 	if (high > .5 && textureLod(lvlmap, cuv(wp.xz), 0.).r < wp.y - 2.) discard;
 	float d = sea ? 14. : wp.y - land(wp.xz);
 	if (d < -3.) discard;

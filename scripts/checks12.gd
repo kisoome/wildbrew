@@ -1521,3 +1521,557 @@ func _smooth() -> void:
 			worst[k].sort_custom(func(x, y): return x[i] > y[i])
 			for w in worst[k].slice(0, 5):
 				print("rooms   %s biggest %s: %.1f %% and %.2f deg in one frame at %.2f s, %.1f deg wide, %s%s" % [k, ["growth", "turn"][i], w[0], w[1], w[2], rad_to_deg(w[3]) * 2, w[4], ", at the hand-over" if w[5] else ""])
+
+
+## the island behind the walls. v=name+name: which views
+func _isle() -> void:
+	var P = G.player
+	var T = G.terrain
+	var I: Dictionary = T.info.isle
+	var X: float = I.at[0]
+	var Z: float = I.at[1]
+	var V := {"hill": [Vector3(-470, 46, 7575), Vector3(-60, 30, 7390)], "gate": [Vector3(X + 8, 9, Z + 1085), Vector3(X, 26, Z + 1018)], "south": [Vector3(X + 40, 90, Z + 1150), Vector3(X, 20, Z + 900)],
+		"town": [Vector3(X - 90, 60, Z - 985), Vector3(X, 8, Z - 930)], "street": [Vector3(X - 2, 6.5, Z - 992), Vector3(X - 6, 12, Z - 930)], "square": [Vector3(X + 14, 9, Z - 905), Vector3(X, 5, Z - 940)], "market": [Vector3(X + 26, 12, Z + 70), Vector3(X, 5, Z + 100)], "capital": [Vector3(X + 120, 95, Z + 300), Vector3(X, 20, Z)],
+		"castle": [Vector3(X + 30, 24, Z + 90), Vector3(X, 42, Z - 14)], "high": [Vector3(X + 900, 900, Z + 2100), Vector3(X, 0, Z)], "wood": [Vector3(-1390, 22, 6060), Vector3(-1420, 34, 5980)], "woodtop": [Vector3(-1180, 110, 6180), Vector3(-1420, 30, 6000)],
+		"north": [Vector3(X - 300, 140, 4500), Vector3(X, 0, 5400)], "farm": [Vector3(300, 26, 6640), Vector3(271, 12, 6588)], "wall": [Vector3(X + 180, 62, Z + 880), Vector3(X + 20, 52, Z + 900)], "roofs": [Vector3(X + 92, 33, Z + 40), Vector3(X - 60, 22, Z + 130)],
+		"sea": [Vector3(300, 60, 3600), Vector3(X, 30, 6000)], "canal": [Vector3(X + 34, 9, Z - 1000), Vector3(X + 34, 7, Z - 930)], "port": [Vector3(-70, 26, 4735), Vector3(-130, 3, 4805)], "keep": [Vector3(-1290, 62, 5720), Vector3(-1330, 38, 5660)], "lost": [Vector3(X - 40, 24, Z + 870), Vector3(X, 20, Z + 985)]}
+	G.folk_on = true
+	G.ui.hud.visible = false
+	M.sky.wx.force = "clear"
+	G.day_t = float(C.opt("day", ".40"))
+	var l: PackedStringArray = C.opt("v", "hill+gate+town+street+capital+castle").split("+")
+	B._grid(3, 2, 960, 540)
+	M.photo = true
+	for n in l:
+		var q: Array = V[n]
+		var g: float = T.h(q[0].x, q[0].z)
+		var e: Vector3 = q[0] + Vector3(0, maxf(0.0, g + 2.2 - q[0].y), 0)
+		P.global_position = Vector3(e.x, maxf(g, 1.0) + .2, e.z)
+		P.vel = Vector3.ZERO
+		_from(e, q[1])
+		await G.wait(2.6)
+		_from(e, q[1])
+		print("rooms isle ", n, " fps ", Engine.get_frames_per_second(), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		await _snap(0)
+	M.photo = false
+	B._save("isle" + C.opt("nr", "1"))
+
+
+## the giants: how they stand, walk, grab and fall. "part=giants v=a+b"
+func _giants() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.ui.hud.visible = false
+	M.sky.wx.force = "clear"
+	M.photo = true
+	var V = C.opt("v", "walk").split("+")
+	var o: Vector3 = T.at(Vector3(float(C.opt("x", "420")), 0, float(C.opt("z", "7620"))))
+	P.global_position = o + Vector3(0, 0, 30)
+	await G.wait(2.0)
+	B._grid(3, int(ceil(V.size() / 3.0)), 640, 420)
+	var i := 0
+	for v in V:
+		for c in G.creatures.duplicate():
+			if c.team == 0:
+				G.creatures.erase(c)
+				c.queue_free()
+		P.dead = false
+		P.hp = 400.0
+		P.grip = null
+		G.god = v != "eat"
+		var q = v.split(":")          # kind:move:when:size
+		var k: String = q[0]
+		var m: String = q[1] if q.size() > 1 else "walk"
+		var when := float(q[2]) if q.size() > 2 else .5
+		var s := float(q[3]) if q.size() > 3 else 1.0
+		var c = M.spawn(k, o, {"scale": s})
+		c.rotation.y = 0
+		P.global_position = T.at(o + Vector3(.8, 0, 3.6 * s if m != "walk" else 45.0))
+		P.vel = Vector3.ZERO
+		if m in ["gbite", "gsweep", "gcombo"]:
+			P.global_position.y += 7.0 * s
+		if m == "gleap":
+			P.global_position = o + Vector3(0, 15, 9)
+		var back := -1.0 if m in ["gswat", "fall"] else 1.0
+		var eye: Vector3 = o + Vector3(13, 6.5, 17) * s * .8
+		if m == "walk":
+			await G.wait(1.6)
+			eye = c.global_position + Vector3(12, 5.5, 14) * s * .9
+		elif m == "fall":
+			c.part = "nape"
+			c.asked_f = Engine.get_process_frames()
+			c.damage(4000.0, "metal")
+			print("dead ", c.dead, " hp ", c.hp)
+			await G.wait(when)
+		else:
+			c.busy = 0
+			c.cd = 9
+			c._go(m, P.global_position + Vector3(0, .8, 0), "L", 1.0 if when > 4 else 0.0)
+			if m == "ggrab":
+				c.mind_t = 9
+				c.tgt = P
+			var at: float = c.ml * when if when <= 1.0 else c.ml + c.mr * (when - 1.0)
+			if when > 4: at = 3.0
+			var z := 0.0
+			while z < at:
+				if m in ["gbite", "gsweep", "gcombo", "gleap"] and P.grip == null:
+					P.vel = Vector3.ZERO
+				await P.get_tree().process_frame
+				z += P.get_process_delta_time()
+		_from(eye, (c.global_position if is_instance_valid(c) else o) + Vector3(0, 5.0 * s, 0))
+		await P.get_tree().process_frame
+		await P.get_tree().process_frame
+		await B._put(3, 640, 420)
+		print(v, " mv=", c.mv if is_instance_valid(c) else "-", " held=", is_instance_valid(c) and c.held != null, " grip=", P.grip != null, " hp=", int(P.hp), " tall=", snappedf(c._w("head").y - c.global_position.y, .1) if is_instance_valid(c) else 0.0)
+		i += 1
+	B._save("giants" + C.opt("nr", "1"))
+
+
+## do they catch you, can you get out, does the neck do it, and do they come by themselves? "part=giantai k=gawker"
+func _giantai() -> void:
+	var P = G.player
+	var T = G.terrain
+	var o: Vector3 = T.at(Vector3(420, 0, 7620))
+	G.god = false
+	P.global_position = o
+	await G.wait(1.5)
+	for k in C.opt("k", "gawker").split("+"):
+		for way in C.opt("way", "eat+wriggle+nape+legs+eyes").split("+"):
+			P.dead = false
+			P.hp = P.max_hp() if P.has_method("max_hp") else 200.0
+			P.grip = null
+			P.global_position = o
+			var c = M.spawn(k, T.at(o + Vector3(0, 0, -22)), {"scale": .8})
+			c.keep = true
+			var seen := {}
+			var z := 0.0
+			var pressed := false
+			while z < 16.0 and is_instance_valid(c):
+				await P.get_tree().process_frame
+				z += P.get_process_delta_time()
+				if way != "eat" and way != "wriggle" and z > 1.0 and not seen.has("hit"):
+					seen["hit"] = "1.0"
+					var p: Vector3 = {"nape": c.nape(), "legs": c._w("shinL"), "eyes": c._w("head", Vector3(0, .95, 1.0))}[way]
+					var was: float = c.hp
+					for x in G.magic.foes(p, .6):
+						G.magic.strike(x, {"el": "metal", "el2": "", "tw": [], "size": 1.0, "dmg": 160.0 if way == "nape" else 90.0, "form": "bolt"}, 1.0, Vector3.ZERO)
+					print("   ", way, " touched ", c.part, " took ", int(was - c.hp), " of ", int(c.maxhp), " dead ", c.dead)
+				if c.mv != "" and not seen.has(c.mv):
+					seen[c.mv] = "%.1f" % z
+				if P.grip != null and not seen.has("GRIP"):
+					seen["GRIP"] = "%.1f" % z
+				if way == "wriggle" and P.grip != null:
+					P.grip[2] += .02
+				if way == "wriggle" and seen.has("GRIP") and P.grip == null and not seen.has("OUT"):
+					seen["OUT"] = "%.1f v %.0f held %s" % [z, P.vel.y, c.held != null]
+					break
+				if P.dead:
+					seen["EATEN"] = "%.1f" % z
+					break
+				if c.dead and z > 4.0:
+					break
+			print("rooms giantai ", k, " ", way, " ", seen, " hp ", int(P.hp))
+			if is_instance_valid(c):
+				G.creatures.erase(c)
+				c.queue_free()
+			if P.dead:
+				M.respawn()
+				await G.wait(1.0)
+	print("rooms giantai done")
+
+
+## how many come by themselves, and where
+func _march() -> void:
+	G.sandbox = false
+	G.rules.mobs = true
+	G.god = true
+	var mr = M.get_node("March")
+	for p in [Vector3(300, 0, 7700), Vector3(-60, 0, 7290), Vector3(1050, 0, 5900), Vector3(-60, 0, 6330)]:
+		G.player.global_position = G.terrain.at(p)
+		for c in mr.all:
+			if is_instance_valid(c):
+				G.creatures.erase(c); c.queue_free()
+		await G.wait(1.0)
+		await G.wait(12.0)
+		var l := []
+		for c in mr.all:
+			if is_instance_valid(c):
+				l.append("%s %.1f (%d,%d) %s" % [c.kind, c.sc, c.global_position.x, c.global_position.z, c.mv])
+		print("rooms march at ", p, " n ", mr.all.size(), " ", l)
+
+
+## a great hole, and who is left hanging over it. "part=holes"
+func _holes() -> void:
+	var P = G.player
+	var T = G.terrain
+	var S = M.saga
+	G.god = true
+	var e: Dictionary = S.sellers.joss
+	P.global_position = T.at(Vector3(S._along(e, S.moment() * 720.0)[0].x, 0, S._along(e, S.moment() * 720.0)[0].y) + Vector3(9, 0, 9))
+	await G.wait(3.0)
+	var c: Vector3 = e.bits[-1].global_position
+	print("rooms holes before ", c, " gap ", c.y - T.h(c.x, c.z))
+	G.net.op(0, "crater_", [c, 60.0, 55.0])
+	await G.wait(6.0)
+	for n in [e.fig] + e.bits:
+		var p: Vector3 = n.global_position
+		print("rooms holes joss ", p, " over the ground ", snappedf(p.y - T.h(p.x, p.z), .01), " ground ", snappedf(T.h(p.x, p.z), .1))
+	var l: Vector3 = T.at(c) + Vector3(0, 30, 0)      # the water is gone from under them
+	var fs := []
+	for i in 6:
+		var f = M.spawn("fish", l + Vector3(i * 2 - 6, 0, 0), {"team": 2})
+		f.keep = true
+		fs.append(f)
+	P.global_position = l + Vector3(12, 0, 0)
+	for k in 8:
+		await G.wait(.2)
+		print("rooms holes first ", fs.map(func(f): return "gone" if not is_instance_valid(f) else "%s hp%.0f y%.0f g%.1f" % ["dead" if f.dead else "alive", f.hp, f.global_position.y, f.gasp]).slice(0, 3))
+	for k in 7:
+		await G.wait(2.0)
+		var o := []
+		for f in fs:
+			if is_instance_valid(f) and not f.dead:
+				o.append("%.1f/%.0f" % [f.global_position.y - T.under(f.global_position.x, f.global_position.z, f.global_position.y), f.gasp])
+		print("rooms holes fish over ground/gasping after ", (k + 1) * 2, " s: ", o)
+	# and how high
+	P.global_position = l + Vector3(0, 300, 0)
+	print("rooms holes lid at 2000: ", G.luna.lid(2000.0, 60.0), " at 2599: ", G.luna.lid(2599.0, 60.0))
+
+
+## a horse, and the buggy. "part=rides"
+func _rides() -> void:
+	var P = G.player
+	var T = G.terrain
+	var O = G.luna.post
+	G.ui.hud.visible = false
+	B._grid(3, 2, 960, 540)
+	var o: Vector3 = T.at(Vector3(float(C.opt("x", "420")), 0, float(C.opt("z", "7620"))))
+	P.global_position = o
+	await G.wait(1.5)
+	var h = M.spawn("horse", T.at(o + Vector3(2, 0, 0)), {"team": 2, "tint": Color(1.5, 1.05, .55, .6)})
+	await P.get_tree().process_frame
+	print("rooms rides offers: ", M._near_use())
+	M.use()
+	await G.wait(.8)
+	print("rooms rides on ", P.steed.k, " horses left ", G.creatures.filter(func(c): return c.kind == "horse").size(), " seat ", P.mdl.global_position.y - P.global_position.y)
+	M.photo = true
+	for i in 3:
+		P.vel = Vector3.ZERO
+		M.auto_in = Vector2(0, -1) if i > 0 else Vector2.ZERO
+		await G.wait(.3 if i == 0 else 1.4 if i == 1 else .45)
+		if i == 2:
+			P.vel.y = 9.0
+			P.air = true
+			await G.wait(.25)
+		var f := Vector3(sin(P.steed.dy), 0, cos(P.steed.dy))
+		var q: Vector3 = P.global_position
+		_from(q + f * 3.2 + f.cross(Vector3.UP) * 5.2 + Vector3(0, 2.2, 0), q + Vector3(0, 1.4, 0))
+		await P.get_tree().process_frame
+		await B._put(3, 960, 540)
+		print("rooms rides speed ", snappedf(Vector2(P.vel.x, P.vel.z).length(), .1))
+	M.auto_in = Vector2.ZERO
+	await G.wait(1.0)
+	M.use()
+	await G.wait(.6)
+	var l: Array = G.creatures.filter(func(c): return c.kind == "horse")
+	print("rooms rides off '", P.steed.k, "' horses ", l.size(), " from you ", l[0].global_position.distance_to(P.global_position) if l.size() > 0 else -1.0, " kept ", l[0].kept() if l.size() > 0 else false, " same coat ", l[0].mk[1] if l.size() > 0 else 0)
+	M.photo = false
+	P.global_position = Vector3(2560, 6000, -3584)
+	G.luna._there(true)
+	await G.wait(.6)
+	var e: Dictionary = O._car()
+	P.global_position = G.luna._near(e.p) + Vector3(1.9, .3, 0)
+	await G.wait(.8)
+	print("rooms rides offers: ", M._near_use())
+	M.use()
+	await G.wait(.5)
+	M.photo = true
+	for i in 3:
+		M.auto_in = Vector2(0, -1) if i > 0 else Vector2.ZERO
+		await G.wait(.3 if i == 0 else 1.3)
+		var f := Vector3(sin(P.steed.dy), 0, cos(P.steed.dy))
+		var q: Vector3 = P.global_position
+		_from(q + f * 3.0 + f.cross(Vector3.UP) * 4.0 + Vector3(0, 2.0, 0), q + Vector3(0, .8, 0))
+		await P.get_tree().process_frame
+		await B._put(3, 960, 540)
+		print("rooms rides buggy ", P.steed.k, " speed ", snappedf(Vector2(P.vel.x, P.vel.z).length(), .1), " shown at camp ", e.n.visible)
+	M.auto_in = Vector2.ZERO
+	await G.wait(1.2)
+	var at: Vector3 = P.global_position
+	M.use()
+	await G.wait(.4)
+	print("rooms rides left '", P.steed.k, "' buggy from where you got off ", snappedf(G.luna._near(e.p).distance_to(at), .01), " shown ", e.n.visible)
+	B._save("rides")
+
+
+## fifteen metres of you. "part=bigger"
+func _bigger() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.ui.hud.visible = false
+	G.rules.hurt = false
+	B._grid(3, 3, 860, 484)
+	var o: Vector3 = T.at(Vector3(float(C.opt("x", "420")), 0, float(C.opt("z", "7620"))))
+	P.global_position = o
+	await G.wait(1.5)
+	G.look = P.LOOK.full({"race": 0, "hair": 14, "hairc": "2a2030", "eye": "5aa04a", "top": 8, "pants": 7, "pantsc": "b8283a", "hat": 5})
+	P.restyle()
+	P.lg._colossus(Vector3.ZERO, Vector3.ZERO)
+	M.photo = true
+	var shot := func(tag: String) -> void:
+		var f := Vector3(sin(P.steed.dy), 0, cos(P.steed.dy))
+		var q: Vector3 = P.global_position
+		_from(q + f * 17.0 + f.cross(Vector3.UP) * 17.0 + Vector3(0, 9, 0), q + f * 2.0 + Vector3(0, 7.5, 0))
+		await P.get_tree().process_frame
+		await B._put(3, 860, 484)
+		print("rooms bigger ", tag, " ", P.steed.k, " settled ", P.steed.settled(), " move ", P.steed.mv_, " speed ", snappedf(Vector2(P.vel.x, P.vel.z).length(), .1))
+	await G.wait(.35)
+	await shot.call("growing")
+	await G.wait(1.4)
+	await shot.call("standing")
+	var f0 := Vector3(sin(P.steed.dy), 0, cos(P.steed.dy))
+	_from(P.global_position + f0 * 6.5 + f0.cross(Vector3.UP) * 1.6 + Vector3(0, 13.6, 0), P.global_position + Vector3(0, 13.4, 0))
+	await B._put(3, 860, 484)
+	var c = M.spawn("golem", T.at(P.global_position + P.facing() * 7.0), {"team": 0})
+	await P.get_tree().process_frame
+	var h0: float = c.hp
+	P.aim = c.mid()
+	P.art("gfist", "earth")
+	await G.wait(.25)
+	G.ts = .02
+	await shot.call("fist")
+	G.ts = 1.0
+	await G.wait(.8)
+	print("rooms bigger fist took ", h0 - (c.hp if is_instance_valid(c) else 0.0), " of ", h0)
+	P.art("gstamp", "earth")
+	await G.wait(.40)
+	await shot.call("stamp")
+	await G.wait(1.0)
+	P.art("gslam", "earth")
+	await G.wait(.56)
+	await shot.call("slam")
+	await G.wait(1.2)
+	M.auto_in = Vector2(0, -1)
+	await G.wait(1.3)
+	await shot.call("walking")
+	M.auto_in = Vector2.ZERO
+	await G.wait(.8)
+	M.use()
+	await G.wait(.7)
+	await shot.call("climbed out")
+	await G.wait(1.2)
+	await shot.call("fallen")
+	print("rooms bigger over: riding '", P.steed.k, "' you are seen ", P.mdl.visible, " at ", snappedf(P.global_position.y - T.h(P.global_position.x, P.global_position.z), .1), " m")
+	M.photo = false
+	B._save("bigger")
+
+
+## the astronaut's things on a person. "part=suit"
+func _suit() -> void:
+	var P = G.player
+	var L = P.LOOK
+	G.ui.hud.visible = false
+	B._grid(4, 3, 640, 720)
+	P.global_position = G.terrain.at(Vector3(420, 0, 7620))
+	await G.wait(1.5)
+	M.photo = true
+	var sets := [L.IDEAS["Moonwalker"], L.IDEAS["Moonwalker"].merged({"hat": 26, "hair": 14, "hairc": "b03a2e"}, true), {"v": 2, "hair": 29, "hat": 5, "top": 8, "pants": 7, "shoes": 9, "gloves": 9, "back": 9, "cape": 1, "neck": 1, "held": 8}]
+	for i in 3:
+		G.look = L.full(sets[i])
+		P.restyle()
+		await G.wait(1.0)
+		for k in 4:
+			M.auto_in = Vector2(0, -1) if k > 1 else Vector2.ZERO
+			await G.wait(.25 if k < 2 else .62)
+			var f: Vector3 = P.facing()
+			var q: Vector3 = P.global_position + Vector3(0, .95, 0)
+			var s := f.cross(Vector3.UP)
+			_from(q + [f * 2.0 + s * .7, -f * 1.9 + s * .9, f * 1.4 + s * 1.7, -f * 1.5 - s * 1.5][k] + Vector3(0, .35, 0), q)
+			await P.get_tree().process_frame
+			await B._put(4, 640, 720)
+		M.auto_in = Vector2.ZERO
+		await G.wait(.4)
+	M.photo = false
+	B._save("suit")
+
+
+## how the land lies round a place. "part=lay n=wardport"
+func _lay() -> void:
+	var T = G.terrain
+	var n: String = C.opt("n", "wardport")
+	var c := Vector3(float(C.opt("x", "-130")), 0, float(C.opt("z", "4712")))
+	print("rooms lay ", n, " ", c, " spots ", G.world.spots.get("ward_pier", 0))
+	for z in range(-60, 241, 20):
+		print("rooms lay z%d " % (c.z + z), range(-120, 121, 20).map(func(x): return "%.0f" % T.h(c.x + x, c.z + z)))
+
+
+## how long a picture takes at the heavy places of the island, and with giants about. "part=islepace"
+func _islepace() -> void:
+	var P = G.player
+	var T = G.terrain
+	var I: Dictionary = T.info.isle
+	var X: float = I.at[0]
+	var Z: float = I.at[1]
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var vp: RID = P.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	M.sky.wx.force = "clear"
+	G.rules.hurt = false
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
+	await G.wait(.5)
+	print("rooms islepace size ", P.get_viewport().size, " screen ", DisplayServer.screen_get_size())
+	var L := {"village": [Vector3(G.world.spots.village) + Vector3(14, 0, 14), 0.0], "gate": [Vector3(X + 8, 0, Z + 1085), 0.0], "street": [Vector3(X - 2, 0, Z - 992), PI], "capital": [Vector3(X + 60, 0, Z + 120), .5], "wood": [Vector3(-1390, 0, 6060), .4], "farm": [Vector3(300, 0, 6640), .5], "giants": [Vector3(X - 300, 0, Z + 800), 0.0]}
+	for n in L if C.opt("v", "") == "" else Array(C.opt("v", "").split("+")):
+		P.global_position = T.at(L[n][0]) + Vector3(0, .2, 0)
+		P.yaw = L[n][1]
+		P.pitch = .05
+		P.vel = Vector3.ZERO
+		if n == "giants":
+			for i in 5:
+				M.spawn(["gawker", "bolter", "leaper", "pitcher", "creeper"][i], T.at(P.global_position + Vector3(-30 + i * 15, 0, -45)), {"team": 0})
+		await G.wait(4.0)
+		var t0 := Time.get_ticks_usec()
+		var last := t0
+		var l := []
+		var gpu := 0.0
+		var cpu := 0.0
+		var rc := 0.0
+		while last - t0 < 2500000:
+			P.yaw += .004
+			await P.get_tree().process_frame
+			var q := Time.get_ticks_usec()
+			l.append((q - last) / 1000.0)
+			last = q
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			rc += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+			cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000 + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
+		l.sort()
+		print("rooms islepace %-8s %3.0f fps, slowest 1%% %.0f ms, card %.1f, scripts %.1f, drawing %.1f, calls %d, tris %.1f M, creatures %d" % [n, l.size() / 2.5, l[int(l.size() * .99)], gpu / l.size(), cpu / l.size(), rc / l.size(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, G.creatures.size()])
+
+
+## hooks and heavy hands on the walls and houses of the island. "part=siege"
+func _siege() -> void:
+	var P = G.player
+	var T = G.terrain
+	var I: Dictionary = T.info.isle
+	var X: float = I.at[0]
+	var Z: float = I.at[1]
+	G.rules.hurt = false
+	var G_ = P.lg.get("gleg") if P.lg.get("gleg") != null else load("res://scripts/gear.gd").new()
+	if G_.get_parent() == null:
+		G_.own = P
+		G_.set("ter", T)
+	# a hook on the outer wall, on a house, and on a trunk in the forest
+	for w in [["wall", Vector3(X - 300, 0, Z + 760), Vector3(0, .35, -1)], ["house", Vector3(X - 2, 0, Z - 992), Vector3(.9, .25, .4)], ["tree", Vector3(-1390, 0, 6060), Vector3(0, .2, -1)]]:
+		P.global_position = T.at(w[1]) + Vector3(0, .2, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(2.5)
+		var got := []
+		for a in 12:
+			var d: Vector3 = (w[2] as Vector3).normalized().rotated(Vector3.UP, a * TAU / 12)
+			var h: Dictionary = G_._touch(P.mid(), P.mid() + d * 150.0)
+			if not h.is_empty():
+				got.append("%.0f" % P.mid().distance_to(h.position if h.has("position") else h.get("p", P.mid())))
+		print("rooms siege hooks at the ", w[0], ": ", got.size(), " of 12 ways find something: ", got)
+	# a house in the town, then the wall: hit with something big
+	for w in [["house", Vector3(X - 2, 0, Z - 992)], ["outer wall", Vector3(X - 300, 0, Z + 850)]]:
+		P.global_position = T.at(w[1]) + Vector3(0, .2, 0)
+		P.vel = Vector3.ZERO
+		await G.wait(2.0)
+		var near := {}
+		var sp = P.get_world_3d().direct_space_state
+		for a in 24:
+			var d := Vector3(sin(a * TAU / 24), .12, cos(a * TAU / 24))
+			var h = sp.intersect_ray(PhysicsRayQueryParameters3D.create(P.mid(), P.mid() + d * 120.0, 1))
+			if h and h.position.y > T.h(h.position.x, h.position.z) + 1.0 and (near.is_empty() or h.position.distance_to(P.mid()) < near.d):
+				near = {"p": h.position, "d": h.position.distance_to(P.mid()), "dir": d}
+		if near.is_empty():
+			print("rooms siege no ", w[0], " found")
+			continue
+		var was: float = near.d
+		var t0 := Time.get_ticks_usec()
+		for k in 4:
+			G.world.hurt(near.p + near.dir * k * .8, 5.0, 900, "", near.dir * 20)
+			await G.wait(.3)
+		var worst := (Time.get_ticks_usec() - t0) / 1000.0 - 1200.0
+		await G.wait(1.5)
+		var h2 = sp.intersect_ray(PhysicsRayQueryParameters3D.create(P.mid(), P.mid() + near.dir * 120.0, 1))
+		print("rooms siege ", w[0], " at ", snappedf(was, .1), " m, after the blows ", snappedf(h2.position.distance_to(P.mid()), .1) if h2 else "nothing in the way", ", over the time by ", int(worst), " ms")
+	await _dark()
+
+
+func _dark() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.rules.hurt = false
+	G.day_t = .95
+	P.global_position = T.at(Vector3(-360, 0, 7480))
+	await G.wait(1.0)
+	var c = M.spawn("gawker", T.at(P.global_position + Vector3(0, 0, -60)), {"team": 0})
+	c.keep = true
+	await G.wait(4.0)
+	print("rooms siege giant at night: doze ", c.doze, " moving ", snappedf(c.vel.length(), .1))
+	P.global_position = T.at(c.global_position + Vector3(0, 0, 11))
+	await G.wait(3.0)
+	print("rooms siege somebody at its feet: doze ", c.doze, " does ", c.mv, " after you ", c.tgt != null)
+
+
+## windows that must not change their size, and the map with the island on it. "part=menus"
+func _menus() -> void:
+	var U = G.ui
+	B._grid(2, 2, 1280, 720)
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
+	G.main.saga.set("seen_all", true)
+	await G.wait(1.0)
+	var ids: Array = D.LEG.keys()
+	ids.sort_custom(func(a, b): return D.leg_spell(a).desc.length() < D.leg_spell(b).desc.length())
+	for tab in ["Legendary", "Mix your own", "World and rules"]:
+		U.sb.tab = tab
+		var seen := {}
+		for id in [ids[0], ids[ids.size() / 2], ids[-1], "colossus"]:
+			G.bar[G.player.sel] = D.leg_spell(id)
+			U.show_panel("sandbox")
+			await G.wait(.15)
+			var pc: Control = U.panel.find_children("*", "PanelContainer", true, false)[0]
+			seen[pc.size.snapped(Vector2.ONE)] = id
+		print("rooms menus ", tab, " sizes ", seen)
+	print("rooms menus tabs ", U.panel.find_children("*", "Button", true, false).slice(0, 5).map(func(b): return b.text))
+	for id in [ids[0], ids[-1]]:
+		U.sb.tab = "Mix your own"
+		G.bar[G.player.sel] = D.leg_spell(id)
+		U.show_panel("sandbox")
+		await G.wait(.3)
+		await B._put(2, 1280, 720)
+	U.map_z = 1.0
+	U.show_panel("map")
+	await G.wait(.6)
+	await B._put(2, 1280, 720)
+	G.player.global_position = G.terrain.at(Vector3(-60, 0, 6270))
+	U.map_z = 1.5
+	U.show_panel("map")
+	await G.wait(.6)
+	await B._put(2, 1280, 720)
+	U.close()
+	B._save("menus")
+
+
+## where the fist goes, frame by frame. "part=fist"
+func _fist() -> void:
+	var P = G.player
+	P.global_position = G.terrain.at(Vector3(420, 0, 7620))
+	await G.wait(1.0)
+	P.lg._colossus(Vector3.ZERO, Vector3.ZERO)
+	await G.wait(2.0)
+	for m in ["gcombo", "gcombo", "gsmash"]:
+		var aim: Vector3 = P.global_position + P.facing() * 9.0 + Vector3(0, 6, 0)
+		var h: String = P.steed.play(m, aim)
+		var far := 0.0
+		for i in 60:
+			await P.get_tree().process_frame
+			var l: Vector3 = P.steed.bk.sk.global_transform.affine_inverse() * P.steed.hand_at(h)
+			far = maxf(far, l.z)
+			if i % 4 == 0 and P.steed.mv_ != "":
+				print("rooms fist ", m, " ", h, " t ", snappedf(P.steed.mv_t, .01), " hand ", l.snapped(Vector3.ONE * .1), " aim ", (P.steed.bk.sk.global_transform.affine_inverse() * P.steed.mv_at).snapped(Vector3.ONE * .1))
+		print("rooms fist ", m, " furthest forward ", snappedf(far, .1), " body units")
+		await G.wait(.6)

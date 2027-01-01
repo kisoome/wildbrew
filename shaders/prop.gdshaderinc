@@ -31,7 +31,18 @@ uniform float slim = 0.;
 void vertex() {
 	op = VERTEX;
 	cu = INSTANCE_CUSTOM;
-#ifdef TOWN
+#ifdef ROW
+	float piece_ = floor((CUSTOM1.w + .5) / 8.);
+	float far_ = INSTANCE_CUSTOM.w;
+	op = CUSTOM1.xyz;
+	cu = vec4(0., 0., CUSTOM0.w, 1.);
+	int sd_ = int(mod(CUSTOM1.w + .5, 8.));
+	float sg_ = (sd_ & 1) == 1 ? -1. : 1.;
+	on_ = vec3(sd_ < 2 ? sg_ : 0., sd_ == 2 || sd_ == 3 ? sg_ : 0., sd_ > 3 ? sg_ : 0.);
+	si = CUSTOM0.xyz;
+	VERTEX -= NORMAL * slim;
+#endif
+#if defined(TOWN) && !defined(ROW)
 	on_ = NORMAL;
 	si = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	if (dot(abs(NORMAL), si) < min(si.x, min(si.y, si.z)) * 1.02) VERTEX -= NORMAL * min(vec3(slim) / si, vec3(.42));   // only thinner: no gaps between them
@@ -43,6 +54,9 @@ void vertex() {
 	if (rocky > .5) io = home[3].xyz;
 #endif
 	rnd = h21(floor(io.xz * 1.7));
+#ifdef ROW
+	rnd = h21(vec2(piece_, floor(io.x + io.z)));
+#endif
 	io2 = io.xz;
 	white = 0.;
 	if (abs(lod) < .5 && rocky < .5) {
@@ -59,6 +73,9 @@ void vertex() {
 #ifndef TOWN
 	if (lod < 0. && cu.w > 1.5 && d > till) VERTEX = vec3(0.);
 #endif
+#ifdef ROW
+	if (far_ > 1. && d > far_) VERTEX = vec3(0.);
+#endif
 	if ((lod > 0. && d > lod) || (lod < 0. && d < -lod)) VERTEX = vec3(0.);
 }
 void fragment() {
@@ -71,7 +88,17 @@ void fragment() {
 #ifdef TOWN
 	float glow_ = 0.;
 #endif
-	if (rocky > .5) {
+	if (rocky > 2.5) {       // the great walls: poured, and then a hundred years of rain
+		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
+		float al = dot(wp.xz, normalize(vec2(-n.z, n.x) + 1e-4)), wall_ = 1. - smoothstep(.3, .6, abs(n.y));
+		float rain_ = texture(noise_tex, vec2(al * .031, wp.y * .0042)).r, blot = texture(noise_tex, vec2(al, wp.y) * .011).r;
+		c *= 1. - wall_ * (.24 * smoothstep(.50, .74, rain_) + .15 * smoothstep(.45, .7, blot));
+		c = mix(c, vec3(.17, .20, .10), wall_ * smoothstep(11., 2., wp.y - 4. + blot * 9.) * .45);
+		vec2 jo = abs(fract(vec2(al / 7. , wp.y / 5.)) - .5) * vec2(7., 5.);
+		float fw = fwidth(wp.y);
+		c *= 1. - .17 * wall_ * (1. - smoothstep(.05, .05 + fw, 2.5 - jo.y)) * (1. - smoothstep(.1, .5, fw));
+		if (wall_ < .5) c *= .9 + .2 * texture(noise_tex, wp.xz * .09).r;
+	} else if (rocky > .5) {
 		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
 		bool moss = COLOR.g > COLOR.r * 1.12 && COLOR.g > COLOR.b * 1.12;
 		vec4 gr = texture(cmap, cuv(io2));

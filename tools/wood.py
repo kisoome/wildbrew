@@ -21,7 +21,7 @@ rows = rows[~arch]
 f = os.path.join(D, "clear.json")       # nothing grows in front of a door (checks8.gd _holes writes this)
 if os.path.exists(f):
     keep = np.ones(len(rows), bool)
-    for x, z, r in json.load(open(f)):
+    for x, z, r in json.load(open(f)) + land.get("isle", {}).get("clear", []):
         keep &= np.hypot(rows[:, 1] - x, rows[:, 3] - z) > r
     print("cleared", int((~keep).sum()))
     rows = rows[keep]
@@ -60,11 +60,13 @@ if not was.get("grown") and "great_oak" in TREE:
     json.dump(land, open(os.path.join(D, "land.json"), "w"))
     print("great ones", len(taken), "made room", int(dead.sum()))
 k = rows[:, 0].astype(int)
+big = np.isin(k, [i for i, q in enumerate(KIND) if q.startswith("titanwood")])      # the giants come in three sizes: one can stand on them, and every size needs a shape of its own
+rows[big, 4] = np.round(rows[big, 4] * 5) / 5
 cell = lambda s: ((rows[:, 3] + 4096) // s).astype(int) * (8192 // s) + ((rows[:, 1] + 4096) // s).astype(int)
 o = np.lexsort((k, cell(64)))
 rows = rows[o]; k = k[o]
 c = cell(64)
-first = np.searchsorted(c, np.arange(128 * 128 + 1)).astype("<i4")
+first = np.searchsorted(c, np.arange(128 * 192 + 1)).astype("<i4")
 sc = np.array([TREE[q][0] for q in KIND])[k] * rows[:, 4]
 def mat(sx, sy, custom):
     a = np.zeros((len(rows), 16), "<f4")
@@ -87,7 +89,7 @@ def runs(b, s, sel, rng=None):
     at = np.full(len(rows), -1, "<i4")
     at[i] = np.arange(len(i)) - np.repeat(st, n)
     return i, np.stack([b[i][st], s[i][st], st, n], 1).astype("<i4"), at
-out = ~np.isin(k, [KIND.index(q) for q in ("reeds", "bones") if q in KIND])      # bushes and rocks too: those are pictures out there
+out = ~np.isin(k, [KIND.index(q) for q in ("reeds", "bones", "c_wheat", "c_cabbage", "c_pumpkin", "c_corn", "scarecrow") if q in KIND])      # bushes and rocks too: those are pictures out there
 i, r, at = runs(cell(256), k, out)
 wr("mid", mat(sc, sc, np.c_[np.zeros((len(rows), 2)), k, np.full(len(rows), 2)])[i]); wr("mid_runs", r); wr("mid_at", at)
 # the horizon, in blocks of 512 m, in no order at all: so that half of them will do further out

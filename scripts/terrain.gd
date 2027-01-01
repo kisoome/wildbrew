@@ -4,9 +4,11 @@ extends Node3D
 ## walk east, and the column that falls off the western edge is painted over with what comes up in the east.
 ## Everything further off it knows at one point every four metres.
 const N := 8192
+const NZ := 12288         # southwards it goes on for half as far again: that is where Wardholm lies
 const H := 4096.0
 const TL := 64
 const TN := 128           # tiles across
+const TZ := 192           # and down
 const WT := 32            # tiles across the part the card has
 const WN := 2048
 const TOP := 440.0
@@ -95,8 +97,8 @@ func setup() -> void:
 	for b in info.centres:
 		BIO[b] = Vector2(info.centres[b][0], info.centres[b][1])
 	var parts := []
-	parts.resize(8)
-	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: parts[i] = _floats("land_%d" % i), 8, 4, true)
+	parts.resize(12)
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: parts[i] = _floats("land_%d" % i), 12, 4, true)
 	bmap = _gz("biome")
 	cm = _gz("cmap4")
 	lv = _floats("level")
@@ -107,10 +109,10 @@ func setup() -> void:
 		hs.append_array(m.slice(z * MN, z * MN + MN))
 		hs.append_array(parts[0].slice(z * N + MI + MN, (z + 1) * N))
 	parts[0] = null
-	for i in range(1, 8):
+	for i in range(1, 12):
 		hs.append_array(parts[i])
 		parts[i] = null
-	paint.resize(N * N * 4)
+	paint.resize(N * NZ * 4)
 	for b in names:
 		spots[b] = PackedInt32Array()
 	for z in range(3, 1021, 3):
@@ -125,7 +127,7 @@ func setup() -> void:
 		htex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "hmap")
 		ptex = _tex(WN, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, none, "pmap")
 		mtex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
-		ftex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, far.to_byte_array(), "hfar")
+		ftex = _tex(WN, RenderingDevice.DATA_FORMAT_R32_SFLOAT, far.to_byte_array(), "hfar", 3072)
 		hst = _tex(TL, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
 		pst = _tex(TL, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, none, "")
 		fst = _tex(TL / 4, RenderingDevice.DATA_FORMAT_R32_SFLOAT, none, "")
@@ -141,7 +143,7 @@ func setup() -> void:
 	var ri := Image.create_from_data(1024, 1024, false, Image.FORMAT_RGBA8, _gz("rock"))
 	ri.generate_mipmaps()
 	RenderingServer.global_shader_parameter_set("rock_tex", ImageTexture.create_from_image(ri))
-	for q in info.paths:
+	for q in info.paths + info.get("isle", {}).get("ways", []):
 		for i in q.size() - 1:
 			ways.append([Vector2(q[i][0], q[i][1]), Vector2(q[i + 1][0], q[i + 1][1])])
 	_meshes()
@@ -165,10 +167,10 @@ func setup() -> void:
 
 
 var keep := []
-func _tex(size: int, fmt: int, data: PackedByteArray, global_name: String) -> RID:
+func _tex(size: int, fmt: int, data: PackedByteArray, global_name: String, tall := 0) -> RID:
 	var f := RDTextureFormat.new()
 	f.width = size
-	f.height = size
+	f.height = tall if tall > 0 else size
 	f.format = fmt
 	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	var r := rd.texture_create(f, RDTextureView.new(), [data] if data.size() > 0 else [])
@@ -192,7 +194,7 @@ func _exit_tree() -> void:
 func begin(p: Vector3) -> void:
 	made_ = true
 	wx = clampi((int(p.x + H) >> 6) - WT / 2, 0, TN - WT)
-	wz = clampi((int(p.z + H) >> 6) - WT / 2, 0, TN - WT)
+	wz = clampi((int(p.z + H) >> 6) - WT / 2, 0, TZ - WT)
 	mod.clear()
 	water.relevel()
 	refill()
@@ -213,7 +215,7 @@ func roam(p: Vector3) -> void:
 	if rd == null or not made_:
 		return
 	var cx := clampi((int(p.x + H) >> 6) - WT / 2, 0, TN - WT)
-	var cz := clampi((int(p.z + H) >> 6) - WT / 2, 0, TN - WT)
+	var cz := clampi((int(p.z + H) >> 6) - WT / 2, 0, TZ - WT)
 	if maxi(absi(cx - wx), absi(cz - wz)) > 9:
 		wx = cx
 		wz = cz
@@ -372,7 +374,7 @@ func _tile4(k: int) -> PackedByteArray:
 func hold(rc: Rect2i) -> void:
 	if not made_:
 		return
-	for z in range(maxi(rc.position.y - 1, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
+	for z in range(maxi(rc.position.y - 1, 0) / TL, mini(rc.end.y + 1, NZ - 1) / TL + 1):
 		for x in range(maxi(rc.position.x - 1, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
 			hold_tile(z * TN + x)
 
@@ -394,25 +396,28 @@ func first(i: int) -> float:
 func biome_at(x: float, z: float) -> String:
 	if aloft and z < -2650.0 and x > 1628.0 and x < 3492.0:
 		return "peaks"
-	return names[bmap[clampi(int((z + H) / 8.0), 0, 1023) * 1024 + clampi(int((x + H) / 8.0), 0, 1023)]]
+	return names[bmap[clampi(int((z + H) / 8.0), 0, 1535) * 1024 + clampi(int((x + H) / 8.0), 0, 1023)]]
 
 
 # ------------------------------------------------------------ rendering
 func _spans() -> void:
 	var b := _gz("span")
 	var a := []
-	for i in TN * TN:
+	for i in TN * TZ:
 		a.append(Vector2(b.decode_s16(i * 4) / 64.0, b.decode_s16(i * 4 + 2) / 64.0))
 	spans = [a]
 	var n := TN
+	var rows := TZ
 	while n > 1:
 		n /= 2
+		var had := rows
+		rows = (rows + 1) / 2
 		var q := []
-		for z in n:
+		for z in rows:
 			for x in n:
 				var o := z * 2 * n * 2 + x * 2
 				var v := Vector2(1e9, -1e9)
-				for c in [a[o], a[o + 1], a[o + n * 2], a[o + n * 2 + 1]]:
+				for c in [a[o], a[o + 1], a[o + n * 2], a[o + n * 2 + 1]] if z * 2 + 1 < had else [a[o], a[o + 1]]:
 					v = Vector2(minf(v.x, c.x), maxf(v.y, c.y))
 				q.append(v)
 		spans.append(q)
@@ -491,6 +496,7 @@ func lod(cam: Vector3) -> void:
 	eye = cam
 	want.clear()
 	_cut(7, 0, 0)
+	_cut(7, 0, 1)
 	for k in nodes.keys():
 		if not want.has(k):
 			nodes[k].visible = false
@@ -524,6 +530,8 @@ func lod(cam: Vector3) -> void:
 var fine := {}
 func _cut(l: int, x: int, z: int) -> void:
 	var s := 64 << l
+	if z * s >= NZ:
+		return
 	var v: Vector2 = spans[l][z * (TN >> l) + x]
 	var x0 := x * s - H
 	var z0 := z * s - H
@@ -551,7 +559,7 @@ func _touch(rc: Rect2i, height: bool, pnt: bool) -> void:
 		caves.follow(rc)
 		if G.world and G.world.halves:
 			G.world.stirred(rc)
-	for z in range(maxi(rc.position.y, 0) / TL, mini(rc.end.y + 1, N - 1) / TL + 1):
+	for z in range(maxi(rc.position.y, 0) / TL, mini(rc.end.y + 1, NZ - 1) / TL + 1):
 		for x in range(maxi(rc.position.x, 0) / TL, mini(rc.end.x + 1, N - 1) / TL + 1):
 			var k := z * TN + x
 			mod[k] = true
@@ -675,7 +683,7 @@ func h(x: float, z: float) -> float:
 		elif on_moon(x, z):
 			return -16.0
 	var fx := clampf(x + H, 0.0, N - 1.001)
-	var fz := clampf(z + H, 0.0, N - 1.001)
+	var fz := clampf(z + H, 0.0, NZ - 1.001)
 	var ix := int(fx)
 	var iz := int(fz)
 	fx -= ix; fz -= iz
@@ -700,7 +708,7 @@ func _h_up(x: float, z: float) -> float:
 func _ix(x: float, z: float) -> int:
 	if aloft and z < -2650.0 and x > 1628.0 and x < 3492.0:
 		return (roundi(z - MZ) & (MN - 1)) * N + MI + (roundi(x - MX) & (MN - 1))
-	return clampi(roundi(z + H), 0, N - 1) * N + clampi(roundi(x + H), 0, N - 1)
+	return clampi(roundi(z + H), 0, NZ - 1) * N + clampi(roundi(x + H), 0, N - 1)
 
 
 func frost(x: float, z: float) -> float:
@@ -713,13 +721,13 @@ func scorch(x: float, z: float) -> float:
 
 ## does snow lie there, so that some of it lies on roofs too?
 func snowy(x: float, z: float) -> bool:
-	var o := (clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4
+	var o := (clampi(int((z + H) * .25), 0, 3071) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4
 	return mini(cm[o], mini(cm[o + 1], cm[o + 2])) > 148
 
 
 ## how grassy the ground is, 0 to 1
 func grass(x: float, z: float) -> float:
-	return cm[(clampi(int((z + H) * .25), 0, 2047) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4 + 3] / 255.0
+	return cm[(clampi(int((z + H) * .25), 0, 3071) * 2048 + clampi(int((x + H) * .25), 0, 2047)) * 4 + 3] / 255.0
 
 
 func dist_path(p: Vector3) -> float:
@@ -911,8 +919,8 @@ func _rect(p: Vector3, r: float) -> Rect2i:
 		hold(q)
 		return q
 	var x0 := clampi(int(floor(p.x + H - r)), 1, N - 2)
-	var z0 := clampi(int(floor(p.z + H - r)), 1, N - 2)
-	var rc := Rect2i(x0, z0, clampi(int(ceil(p.x + H + r)), 1, N - 2) - x0, clampi(int(ceil(p.z + H + r)), 1, N - 2) - z0)
+	var z0 := clampi(int(floor(p.z + H - r)), 1, NZ - 2)
+	var rc := Rect2i(x0, z0, clampi(int(ceil(p.x + H + r)), 1, N - 2) - x0, clampi(int(ceil(p.z + H + r)), 1, NZ - 2) - z0)
 	hold(rc)
 	return rc
 
@@ -1011,7 +1019,7 @@ func _fell_here(p: Vector3, r: float, depth: float) -> void:
 	if P != null and not aloft and not P.dead and Vector2(P.global_position.x - p.x, P.global_position.z - p.z).length() < r * 1.5:      # the ground goes from under you: that drop is not your fault
 		P.states["leapt"] = maxf(P.states.get("leapt", 0.0), G.now + 9.0)
 	var ks := []
-	for z in range(maxi(0, int((p.z + H - r * 1.6) / TL)), mini(TN - 1, int((p.z + H + r * 1.6) / TL)) + 1):
+	for z in range(maxi(0, int((p.z + H - r * 1.6) / TL)), mini(TZ - 1, int((p.z + H + r * 1.6) / TL)) + 1):
 		for x in range(maxi(0, int((p.x + H - r * 1.6) / TL)), mini(TN - 1, int((p.x + H + r * 1.6) / TL)) + 1):
 			var k := z * TN + x
 			var d := Vector2(clampf(p.x + H, x * TL, (x + 1) * TL) - p.x - H, clampf(p.z + H, z * TL, (z + 1) * TL) - p.z - H).length()
@@ -1708,7 +1716,7 @@ const MOST := 7000000    # more than any piece of land can weigh
 
 func tile_in(k: int, z_: PackedByteArray) -> void:
 	var size := z_.decode_u32(0) if z_.size() > 8 else 0
-	if k < 0 or k >= TN * TN or size < TL * TL * 8 or size > MOST:
+	if k < 0 or k >= TN * TZ or size < TL * TL * 8 or size > MOST:
 		return
 	var raw := z_.slice(4).decompress(size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != size:

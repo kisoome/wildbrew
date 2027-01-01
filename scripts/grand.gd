@@ -925,7 +925,7 @@ func _through(K: Dictionary, k := 1.0) -> int:
 			await frame()
 			t0 = Time.get_ticks_usec()
 	for h in G.world.builds:
-		if h.alive > 0 and h.p.distance_to(e) < 320 and (h.p - o0).dot(f) > -h.r * .5:
+		if G.world.B.row.up(h) and h.p.distance_to(e) < 320 and (h.p - o0).dot(f) > -h.r * .5:
 			var y: float = meets.call(h.p, h.r * 1.4, h.r * .8)
 			if y > 0:
 				hit.append([maxf(1.0, h.p.distance_to(e) - h.r), 1, h, blade.call(h.p + Vector3(0, y, 0))])

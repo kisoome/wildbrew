@@ -502,7 +502,101 @@ def ship():
     build("ship", [h, t, m, s_, r, y])
 
 
-ALL = dict(t_gable=t_gable, w_gable=w_gable, t_panel=t_panel, t_win=t_win, t_stone=t_stone, r_wall=r_wall, r_top=r_top, t_roof=t_roof, s_roof=s_roof, t_thatch=t_thatch, a_wall=a_wall, a_win=a_win, a_top=a_top, a_flat=a_flat, q_dome=q_dome, q_onion=q_onion, q_cone=q_cone,
+PALE = "#dccfb8"
+
+
+def hard(name, parts, kind="ward"):
+    """straight edges and flat sides. parts: (outline in a plane, which way it is drawn out, from, to, colour)"""
+    V, F, K = [], [], []
+    for pts, ax, lo, hi, col in parts:
+        o, n = len(V), len(pts)
+        put = {"z": lambda p, h: (p[0], p[1], h), "y": lambda p, h: (p[0], h, p[1])}[ax]
+        V += [put(p, lo) for p in pts] + [put(p, hi) for p in pts]
+        fs = [(o + i, o + (i + 1) % n, o + n + (i + 1) % n, o + n + i) for i in range(n)]
+        fs += [tuple(o + n - 1 - i for i in range(n)), tuple(o + n + i for i in range(n))]
+        area = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+        if (area < 0) != (ax == "y"):
+            fs = [f[::-1] for f in fs]
+        F += fs
+        K += [col] * (2 * n)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(V, [], F)
+    me.update()
+    at = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(K):
+        at.data[i].color = (*lin(c), 1)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    me.materials.append(bpy.data.materials.get(kind) or bpy.data.materials.new(kind))
+    return ob
+
+
+def quad(x0, x1, y0, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+RIBS = (-5.25, -1.75, 1.75, 5.25)
+
+
+def wd_block():
+    """a piece of the great walls: 14 m wide, 10 high, 10 thick. Smooth, with upright ribs, as if it had been poured and not built"""
+    o = [(-7, -4.4)]
+    for x in RIBS:
+        o += [(x - .85, -4.4), (x - .55, -5.0), (x + .55, -5.0), (x + .85, -4.4)]
+    o += [(7, -4.4)]
+    o += [(-x, -y) for x, y in o]
+    build("wd_block", [], extra=[hard("a", [(o, "z", -5, 5, PALE)])])
+
+
+def wd_top():
+    """the low wall along its edge, seen from outside. One walks .65 below the middle"""
+    p = [(quad(-7, 7, -.40, .40), "z", -1.2, .45, PALE), (quad(-7, 7, -.58, .40), "z", -.72, -.30, "#cbbba2")]
+    for x in RIBS:
+        p.append((quad(x - 1.0, x + 1.0, -.40, .40), "z", .45, 1.2, PALE))
+        p.append((quad(x - .75, x + .75, -.50, -.3), "z", -1.2, -.72, "#bfad94"))
+    build("wd_top", [], extra=[hard("a", p)])
+
+
+def wd_arch():
+    """a way through, 20 m high with everything. Its middle is the middle of the solid part above the curve, 16 m up"""
+    R, top, low = 6.3, 4.0, -24.0
+    an = [180 - i * 15 for i in range(13)]
+    an = sorted(set(an + [63.435, 116.565]), reverse=True)
+    inn = [(-R, low)] + [(C(a) * R, -10 + S(a) * R) for a in an] + [(R, low)]
+    out = [(-7, low)] + [(lambda t: (C(a) * t, -10 + S(a) * t))(min(7 / max(abs(C(a)), 1e-6), 14 / max(S(a), 1e-6))) for a in an] + [(7, low)]
+    p = [([inn[i], out[i], out[i + 1], inn[i + 1]], "y", -4.4, 4.4, PALE) for i in range(len(inn) - 1)]
+    for s in (-1, 1):
+        for x in RIBS:
+            p.append((quad(x - .55, x + .55, -2.2 if abs(x) < 3 else -4.0, top), "y", *sorted((s * 4.4, s * 5.0)), PALE))
+        for i in range(12):
+            a, b = 180 - i * 15 - .8, 180 - (i + 1) * 15 + .8
+            p.append(([(C(a) * (R - .12), -10 + S(a) * (R - .12)), (C(a) * (R + 1.0), -10 + S(a) * (R + 1.0)), (C(b) * (R + 1.0), -10 + S(b) * (R + 1.0)), (C(b) * (R - .12), -10 + S(b) * (R - .12))], "y", *sorted((s * 4.3, s * 4.85)), "#b3a08a" if i % 2 else "#bfad96"))
+    w = []                              # the gate, pulled up
+    for x in range(-5, 6):
+        h = -10 + (R ** 2 - (x * 1.05) ** 2) ** .5
+        w.append((quad(x * 1.05 - .16, x * 1.05 + .16, -6.6, h + .1), "y", -.16, .16, "#4a3a34"))
+        w.append(([(x * 1.05 - .16, -6.6), (x * 1.05, -7.3), (x * 1.05 + .16, -6.6)][::-1], "y", -.16, .16, "#2f2a30"))
+    for z in (-6.2, -5.0):
+        h = (R ** 2 - (z + 10) ** 2) ** .5
+        w.append((quad(-h, h, z - .15, z + .15), "y", -.24, .24, "#57443a"))
+    build("wd_arch", [], extra=[hard("a", p), hard("b", w, "toon")])
+
+
+def wd_crest():
+    """the sign of the walls: a heron in a ring of stars, over every gate"""
+    ring = lambda r: [(C(i * 11.25) * r, S(i * 11.25) * r) for i in range(32)]
+    f = Group("#f7ead0", "#e0c894", h=.045, tris=900)
+    f.ell((.15, -.40, -.25), (.95, .22, .52)).tube([(-.55, -.42, .0), (-1.0, -.42, .65), (-.45, -.42, 1.15), (-.75, -.42, 1.55)], [.26, .15, .12, .19], n=16, k=.08)
+    f.cap((-.80, -.42, 1.55), (-1.55, -.42, 1.38), .11, .02, k=.03)
+    f.cap((.1, -.40, -.6), (.05, -.40, -1.95), .07, .06, k=.03).cap((.45, -.40, -.55), (.75, -.40, -1.25), .07, .06, k=.03).cap((.75, -.40, -1.25), (.35, -.40, -1.5), .06, .05, k=.03)
+    f.cap((.9, -.40, -.25), (1.65, -.40, -.55), .25, .05, k=.1)
+    for i in range(9):
+        a = i * 40 + 10
+        f.ell((C(a) * 2.25, -.36, S(a) * 2.25), (.13, .1, .13), k=.0)
+    build("wd_crest", [f], extra=[hard("a", [(ring(2.95), "y", -.25, .3, "#bda98c"), (ring(2.6), "y", -.32, .2, "#3b6a8c")], "toon")])
+
+
+ALL = dict(wd_block=wd_block, wd_top=wd_top, wd_arch=wd_arch, wd_crest=wd_crest, t_gable=t_gable, w_gable=w_gable, t_panel=t_panel, t_win=t_win, t_stone=t_stone, r_wall=r_wall, r_top=r_top, t_roof=t_roof, s_roof=s_roof, t_thatch=t_thatch, a_wall=a_wall, a_win=a_win, a_top=a_top, a_flat=a_flat, q_dome=q_dome, q_onion=q_onion, q_cone=q_cone,
            l_log=l_log, l_win=l_win, b_wall=b_wall, b_roof=b_roof, w_plank=w_plank, w_win=w_win, t_awning=t_awning, c_wheat=c_wheat, c_cabbage=c_cabbage, c_pumpkin=c_pumpkin, c_corn=c_corn, scarecrow=scarecrow, trough=trough, planter=planter,
            bench=bench, flagpole=flagpole, ship=ship, s_roofb=s_roofb, s_roofp=s_roofp, s_rooft=s_rooft, s_roofr=s_roofr, woodpile=woodpile, snowman=snowman, washline=washline, fishrack=fishrack)
 if __name__ == "__main__":

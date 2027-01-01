@@ -459,9 +459,9 @@ func shape(W: Dictionary, p: Vector3, g: Vector2) -> void:
 	var H: int = T.H
 	var N: int = T.N
 	var X0: int = clampi(int(W.x0) + a.x * 4 - 5 + H, 1, N - 2)
-	var Z0: int = clampi(int(W.z0) + a.y * 4 - 5 + H, 1, N - 2)
+	var Z0: int = clampi(int(W.z0) + a.y * 4 - 5 + H, 1, T.NZ - 2)
 	var w: int = clampi(int(W.x0) + b.x * 4 + 9 + H, 1, N - 2) - X0 + 1
-	var d: int = clampi(int(W.z0) + b.y * 4 + 9 + H, 1, N - 2) - Z0 + 1
+	var d: int = clampi(int(W.z0) + b.y * 4 + 9 + H, 1, T.NZ - 2) - Z0 + 1
 	var th := PackedFloat32Array()
 	th.resize(w * d)
 	var ix := PackedInt32Array()
@@ -1646,7 +1646,7 @@ func _lay(ps: PackedVector3Array, tri: PackedInt32Array, bare: PackedByteArray, 
 ## the colour of the dust this ground makes
 func dirt(c: Dictionary) -> Color:
 	var x := clampi(int((c.c.x + T.H) / 4.0), 0, 2047)
-	var z := clampi(int((c.c.z + T.H) / 4.0), 0, 2047)
+	var z := clampi(int((c.c.z + T.H) / 4.0), 0, 3071)
 	var i := (z * 2048 + x) * 4
 	var g := Color(T.cm[i] / 255.0, T.cm[i + 1] / 255.0, T.cm[i + 2] / 255.0).linear_to_srgb()
 	var o := g.lerp(Color(.80, .72, .62), .62)

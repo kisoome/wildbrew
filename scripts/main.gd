@@ -110,6 +110,7 @@ func _build() -> void:
 	G.life = load("res://scripts/life.gd").new()
 	add_child(G.life)
 	saga = _node("saga", "Saga")
+	_node("march", "March")
 	G.duel = load("res://scripts/waves.gd").new()
 	add_child(G.duel)
 	_water()
@@ -917,6 +918,8 @@ func _near_use() -> Array:
 	var p: Vector3 = G.player.global_position
 	if saga.here("mog") and saga.where("mog").distance_to(p) < 4.2:
 		return ["shop", null, "E   Trade with Mogwort"]
+	if G.luna.on and G.luna.post.at_buggy(p):
+		return ["buggy", null, "E   Drive the buggy"]
 	if G.luna.on and G.luna.post.near(p):
 		return ["spaceman", null, "E   Talk to " + G.luna.post.NAME]
 	if G.duel.on and G.duel.phase == "wilds":
@@ -951,6 +954,8 @@ func _near_use() -> Array:
 	for c in G.creatures:
 		if c.dead or c.team == 0 or c.kind == "player" or not c.visible:
 			continue
+		if c.kind == "horse" and c.team == 2 and c.sc > c.d.s * .85 and c.global_position.distance_to(p) < 3.6 and not G.duel.on:
+			return ["ride", c, "E   Ride"]
 		var dd: float = c.global_position.distance_to(p)
 		if (c.kind in ["wizard", "local"] or c.team == 2 and c.d.has("catch") and dd < 2.5) and dd < cd_:
 			cr = c
@@ -987,6 +992,8 @@ func use() -> void:
 			G.ui.show_panel("stall")
 		"door": saga.knock()
 		"spaceman": G.luna.post.talk()
+		"buggy": G.luna.post.drive()
+		"ride": G.player.steed.mount(u[1])
 		"loon": saga.board(u[1])
 		"chest": G.world.open_chest(u[1])
 		"prize": G.duel.want(u[1])
@@ -1293,8 +1300,8 @@ func _slow() -> void:
 				fight = true
 	fight_t = 6.0 if fight else fight_t - .25
 	var town: bool = p.distance_to(G.world.spots["village"]) < (75.0 if Sfx.cur == "music_village" else 48.0)
-	for n in ["capital", "harbour", "amberfield", "mossbeck", "frosthollow", "oasis"]:
-		if p.distance_to(G.world.spots[n]) < (105.0 if n == "capital" else 42.0):
+	for n in ["capital", "harbour", "amberfield", "mossbeck", "frosthollow", "oasis", "highward", "ward_n1", "ward_e1", "ward_w1", "ward_n2", "ward_e2", "ward_s2", "ward_w2", "ward_n3", "ward_e3", "ward_s3", "ward_w3"]:
+		if p.distance_to(G.world.spots[n]) < (105.0 if n == "capital" else 190.0 if n == "highward" else 70.0 if n.begins_with("ward") else 42.0):
 			town = true
 	Sfx.play_music("music_fight" if fight_t > 0 else ("music_night" if is_night() else ("music_village" if town else "music_day")))
 	# the place itself: birds, crickets, surf or wind, whichever is nearest

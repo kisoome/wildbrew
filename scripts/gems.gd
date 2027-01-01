@@ -30,7 +30,7 @@ func _square(c: Vector2i) -> void:
 	rng.seed = hash(c) ^ 90721
 	var T = G.terrain
 	var mid := Vector2((c.x + .5) * CELL, (c.y + .5) * CELL)
-	if absf(mid.x) > 4000 or absf(mid.y) > 4000:
+	if absf(mid.x) > 4000 or mid.y < -4000 or mid.y > 8180:
 		return
 	var n: int = (1 if rng.randf() < .7 else 0) + (1 if T.biome_at(mid.x, mid.y) in RICH and rng.randf() < .6 else 0)
 	for k in n:

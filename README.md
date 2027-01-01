@@ -22,8 +22,10 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | 1 to 8, wheel | Pick a spell |
 | Q / Z | Drink potion / next potion |
 | R | Unmake the Hour, once you know it (always in the sandbox). With the drum on: another sound |
-| E | Pick, catch, talk, trade, open, get off your mount |
+| E | Pick, catch, talk, trade, open, ride a horse, get on and off |
 | F, V, G | What your kind can do |
+| Left / right mouse as a giant | Punch (look down to stamp) / slam with both fists |
+| Space, many times | Wriggle out when a giant has you |
 | C | Look into the cauldron. To brew, stand next to one |
 | K | Set down a cauldron you carry |
 | Tab or B | Spell book. You can keep walking while it is open |
@@ -56,7 +58,9 @@ Highmere, the walled capital, stands on a lake well south of Thistledown, with i
 
 Fire and lightning set grass, trees and houses alight, and it spreads. Water and ice put it out. Long falls hurt unless you brew something to soften them.
 
-The land is about eight kilometres across, islands included. Nine lookouts made of stacked jars, each with a great kettle on top, stand around it: walk up, let the kettle whistle, and it blows the steam off the map for the land around it. Until then that part of the map stays covered, in the story and in duels. The sandbox shows everything. Broken teapots pour springs that heal. There are three labyrinths, inns on the long roads, camps, wrecks and a lot of old crockery nobody cleared away.
+The land is about eight kilometres across, islands included. Ten lookouts made of stacked jars, each with a great kettle on top, stand around it: walk up, let the kettle whistle, and it blows the steam off the map for the land around it. Until then that part of the map stays covered, in the story and in duels. The sandbox shows everything. Broken teapots pour springs that heal. South of it lies the walled island, a ferry ride away: three rings of wall, towns of tall houses, forests of enormous trees, and giants outside. Go for the back of the neck. They sleep at night.
+
+There are three labyrinths, inns on the long roads, camps, wrecks and a lot of old crockery nobody cleared away.
 
 Six cellars go deep underground. A cork plugs the way in two places in each, and it only comes out when you have worked out what is next to it: scales, bells, glasses that pass on a ray of light, colours to brew, lamps, or a path only a firefly knows. There is always a note. What is solved stays solved, and friends solve it together.
 

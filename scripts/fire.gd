@@ -87,6 +87,7 @@ func build_in(n: int, l: PackedInt32Array) -> void:
 	if n < 0 or n >= G.world.B.list.size():
 		return
 	var b: Dictionary = G.world.B.list[n]
+	G.world.B.row.open(b)
 	for i in l:
 		if i >= 0 and i < b.pc.size() and b.pc[i].on:
 			b.burn[i] = 0.0
@@ -136,6 +137,7 @@ func ignite(e: Dictionary) -> void:
 func ignite_build(b: Dictionary, p: Vector3, r: float) -> void:
 	if G.net.client:
 		return
+	G.world.B.row.open(b)
 	var n := 0
 	var lit := PackedInt32Array()
 	for i in b.pc.size():

@@ -249,6 +249,7 @@ func _on_net(a: Array) -> void:
 				open()
 		"open": _open_show()
 		"shut": gate_goal = 0.0
+		"buggy": G.luna.post.gone(a.slice(1))
 		"loon":
 			if int(a[1]) < loons.size():
 				_loon(a.slice(1))
@@ -586,7 +587,9 @@ func _road(p: Vector2) -> Vector3:
 		var hit := get_viewport().world_3d.direct_space_state.intersect_ray(rq)
 		if not hit.is_empty():
 			return hit.position
-		h = maxf(h, .2)
+		var w: float = G.terrain.pond(p.x, p.y)      # over water they keep their feet dry; down a dry hole they go to the bottom of it
+		if w > h - .2:
+			h = w + .2
 	return Vector3(p.x, h, p.y)
 
 
@@ -785,7 +788,9 @@ func _flyer(dt: float) -> void:
 	var L: Array = e.legs[i]
 	var p: Vector3 = L[0].lerp(L[1], smoothstep(.06, .94, u))
 	var up_ := smoothstep(0.0, .22, u) * smoothstep(1.0, .78, u)
-	p.y = lerpf(lerpf(L[0].y, L[1].y, u), L[2], up_)
+	var y0: float = minf(L[0].y, maxf(G.terrain.h(L[0].x, L[0].z), G.terrain.pond(L[0].x, L[0].z)))      # somebody may have dug there
+	var y1: float = minf(L[1].y, maxf(G.terrain.h(L[1].x, L[1].z), G.terrain.pond(L[1].x, L[1].z)))
+	p.y = lerpf(lerpf(y0, y1, u), L[2], up_)
 	var b: Node3D = e.bits[0]
 	var t: float = G.now
 	b.visible = Vector2(p.x - P.x, p.z - P.z).length() < 1800
@@ -970,7 +975,7 @@ func _sky_life(dt: float) -> void:
 		var turn := 1.0 if i % 2 == 0 else -1.0
 		var a: float = f[1] + G.now * f[3] / f[2] * turn
 		var o := Vector3(snappedf(c.x, 400.0) + sin(i * 2.4) * 230.0 + cos(a) * f[2], 0, snappedf(c.z, 400.0) + cos(i * 2.4) * 230.0 + sin(a) * f[2] * .7)
-		var h: float = maxf(G.terrain.h(clampf(o.x, -4090, 4090), clampf(o.z, -4090, 4090)), 0) + 34.0 + i * 5.0
+		var h: float = maxf(G.terrain.h(clampf(o.x, -4090, 4090), clampf(o.z, -4090, 8180)), 0) + 34.0 + i * 5.0
 		f[4] = h if absf(f[4] - h) > 90 else lerpf(f[4], h, minf(1, dt * .6))
 		o.y = f[4]
 		var dir := Vector3(-sin(a) * f[2], 0, cos(a) * f[2] * .7) * turn

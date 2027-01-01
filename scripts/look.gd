@@ -21,11 +21,11 @@ const MOUTHS := {0: "Smile", 1: "Straight", 2: "Grin", 3: "Laughing", 4: "Frown"
 const BEARDS := {0: "Clean", 1: "Short beard", 2: "Grand beard", 3: "Goatee", 4: "Moustache", 6: "Thin moustache", 5: "Jawline"}
 const MARKS := {0: "None", 1: "Whiskers", 2: "Cursed lines", 3: "Scar", 4: "Crossed scar", 5: "Freckles", 6: "Torn lines", 7: "Nose stripe", 8: "Triangles", 9: "Diamond", 10: "Tears", 11: "Painted band", 12: "Stitches", 13: "Flames", 14: "Star", 15: "Third eye", 16: "Scar across the nose", 17: "Long scar", 18: "Lines from the eyes"}
 const MASKS := {0: "None", 1: "Round glasses", 2: "Square glasses", 3: "Black shades", 9: "Monocle", 13: "Scouter", 4: "Blindfold", 5: "Eyepatch", 6: "Cloth mask", 8: "Demon jaw", 12: "Half mask", 7: "Fox mask", 14: "Spiral mask", 10: "Plaster", 11: "Bandages"}
-const HATS := {5: "None", 0: "Hedge-witch", 1: "Star-gazer", 2: "Toadstool", 3: "Flower crown", 4: "Straw hat", 7: "Metal headband", 23: "Headband over one eye", 8: "Hood", 22: "Cat hood", 15: "Bandana", 13: "Cap", 16: "Knitted", 10: "Beret", 9: "Top hat", 14: "Three corners", 21: "Officer's", 20: "Straw cone", 24: "Straw cone with paper strips", 17: "Turban", 18: "Tiara", 11: "Horned helm", 12: "Knight's helm", 19: "Headphones", 6: "Crown"}
-const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 22: "Sailor blouse", 23: "Wide open collar", 20: "Cloud robe", 21: "Coat with flames", 12: "Plate armour", 14: "Nothing"}
-const PANTS := {0: "Leggings", 7: "Trousers", 12: "Bound at the shins", 1: "Baggy", 2: "Wide, pleated", 9: "Balloons", 8: "Torn", 3: "Shorts", 4: "Short skirt", 5: "Long skirt", 10: "Front cloth", 11: "Underwear", 6: "Plate"}
-const SHOES := {0: "Boots", 3: "Tall boots", 4: "Soft boots", 2: "Trainers", 8: "Shoes and socks", 1: "Sandals", 7: "Wooden sandals", 6: "Plate", 5: "Barefoot"}
-const GLOVES := {0: "None", 2: "Gloves", 3: "Fingerless", 6: "Long gloves", 1: "Wristbands", 5: "Wraps", 7: "Bangles", 8: "Hero gloves", 4: "Gauntlets"}
+const HATS := {5: "None", 0: "Hedge-witch", 1: "Star-gazer", 2: "Toadstool", 3: "Flower crown", 4: "Straw hat", 7: "Metal headband", 23: "Headband over one eye", 8: "Hood", 22: "Cat hood", 15: "Bandana", 13: "Cap", 16: "Knitted", 10: "Beret", 9: "Top hat", 14: "Three corners", 21: "Officer's", 20: "Straw cone", 24: "Straw cone with paper strips", 17: "Turban", 18: "Tiara", 11: "Horned helm", 12: "Knight's helm", 19: "Headphones", 25: "Space helmet", 26: "Space helmet, visor up", 6: "Crown"}
+const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 22: "Sailor blouse", 23: "Wide open collar", 20: "Cloud robe", 21: "Coat with flames", 12: "Plate armour", 24: "Space suit", 14: "Nothing"}
+const PANTS := {0: "Leggings", 7: "Trousers", 12: "Bound at the shins", 1: "Baggy", 2: "Wide, pleated", 9: "Balloons", 8: "Torn", 3: "Shorts", 4: "Short skirt", 5: "Long skirt", 10: "Front cloth", 11: "Underwear", 13: "Space suit", 6: "Plate"}
+const SHOES := {0: "Boots", 3: "Tall boots", 4: "Soft boots", 2: "Trainers", 8: "Shoes and socks", 1: "Sandals", 7: "Wooden sandals", 6: "Plate", 9: "Moon boots", 5: "Barefoot"}
+const GLOVES := {0: "None", 2: "Gloves", 3: "Fingerless", 6: "Long gloves", 1: "Wristbands", 5: "Wraps", 7: "Bangles", 8: "Hero gloves", 9: "Space gloves", 4: "Gauntlets"}
 const CAPES := {1: "None", 0: "Cape", 2: "Long, hooded", 3: "Shoulder cape", 7: "One shoulder", 4: "Torn", 5: "High collar", 6: "Fur collar", 8: "Two tails", 9: "Hero cape", 10: "Broad shoulders", 11: "Coat over the shoulders"}
 const BELTS := {0: "None", 1: "Buckled", 2: "Champion's", 4: "Fighter's knot", 3: "Sash", 5: "Pouches", 6: "Two belts", 7: "Rope"}
 ## goes over whatever top you have on
@@ -35,7 +35,7 @@ const GUARDS := {0: "None", 1: "Hanging guards", 2: "Steel hip plates"}
 const UNDER := [7, 15, 23]
 ## these sit on one side, and can sit on the other: slot -> [which, where that is kept]
 const SIDED := {"marks": [[3, 4, 14, 17], "markside"], "mask": [[5, 7, 9, 13], "maskside"], "hat": [[23, 10], "hatside"]}
-const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel", 8: "War fan"}
+const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel", 9: "Air pack", 8: "War fan"}
 const NECKS := {1: "None", 0: "Scarf", 2: "Big scarf", 3: "Choker", 4: "Bow", 5: "Beads", 6: "Pendant", 7: "Bell", 8: "Ruff"}
 const EARS := {-1: "As my kind", 0: "Round", 2: "Pointed", 1: "Long", 3: "Wolf", 4: "Cat", 9: "Fox", 8: "Rabbit", 5: "Fins", 7: "Leaves", 6: "None"}
 const HORNS := {-1: "As my kind", 0: "None", 1: "Small", 2: "Curved", 3: "Ram", 4: "Swept back", 5: "One", 6: "Antlers", 7: "Halo"}
@@ -58,7 +58,7 @@ const COL := {"lipc": "d23a55", "buildc": "2f9a98", "buildc2": "e8602a", "skin":
 const DEF := {"v": 2, "race": 0, "hair": 0, "eyes": 0, "brows": 0, "mouth": 0, "beard": 0, "marks": 0, "mask": 0, "ears": -1, "horns": -1, "hat": 0, "top": 0, "pants": 0, "belt": 0, "shoes": 0, "gloves": 0, "cape": 0, "back": 0, "neck": 0, "tail": -1, "wings": -1, "held": 0, "build": 0, "wink": 0, "armour": 0, "guard": 0, "markside": 0, "maskside": 0, "hatside": 0, "hatunder": 0,
 	"tall": 1.0, "wide": 1.0, "head": 1.0}
 ## what each was painted in, where that is not plain grey; left in that colour until you pick another
-const INK := {"mouth13": "c83a50", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "top20": "1e1c2a", "top20b": "c8202c", "top21b": "e0502a", "pants12b": "f0ece2", "hat24": "d8b878", "hat24b": "f8f4ea", "back8": "d8b88a", "back8b": "2a2430", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
+const INK := {"mouth13": "c83a50", "hat25": "f8f5ee", "hat25b": "ffc24a", "hat26": "f8f5ee", "hat26b": "ffc24a", "top24b": "e8503a", "pants13b": "e8503a", "shoes9b": "d5d8e6", "gloves9b": "e8503a", "back9": "f4f4fa", "back9b": "e8503a", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "top20": "1e1c2a", "top20b": "c8202c", "top21b": "e0502a", "pants12b": "f0ece2", "hat24": "d8b878", "hat24b": "f8f4ea", "back8": "d8b88a", "back8b": "2a2430", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
 	"hat18": "ffd766", "hat20": "d8b878", "hat11b": "e8dcc0", "horns7": "ffd766", "wings1": "d8f4ff", "wings4": "ffffff", "back1": "c8d0e0", "back4": "9a9a9a", "back5": "8a5530", "back6": "d8b07a", "gloves7": "ffd766", "neck6": "ffd766", "neck8": "fff8ec", "mask13": "5ad86a"}
 const INK_L := {"eyes": "2fa39a", "eyesr": "2fa39a", "browsh": "a8431f", "beardh": "e8e2da", "hairh": "e06a2c", "bodyh": "e06a2c", "torsoh": "e06a2c", "armsh": "e06a2c", "legsh": "e06a2c", "feeth": "e06a2c", "earsh": "e06a2c", "tailh": "e06a2c"}
 ## how each kind of person is put together: name, body, what comes with it, how it is coloured to begin with, height
@@ -80,6 +80,7 @@ const KIND := [
 	["Fox spirit", 0, {"ears": 9, "tail": 5}, {"skin": "ffe0c4", "eye": "e0a02a", "eyes": 3}, .98]]
 ## whole outfits to start from
 const IDEAS := {
+	"Moonwalker": {"race": 0, "hat": 25, "hatc": "f8f5ee", "hatc2": "ffc24a", "top": 24, "topc": "f8f5ee", "topc2": "e8503a", "pants": 13, "pantsc": "f8f5ee", "pantsc2": "e8503a", "shoes": 9, "shoesc": "f8f5ee", "shoesc2": "a8aec4", "gloves": 9, "glovesc": "f8f5ee", "glovesc2": "e8503a", "back": 9, "backc": "f4f4fa", "backc2": "e8503a", "cape": 1, "neck": 1, "held": 8},
 	"Orange-gi fighter": {"race": 0, "tail": 6, "skin": "f6c9a0", "hair": 5, "hairc": "1c1820", "eyes": 1, "eye": "2a1a18", "brows": 1, "mouth": 7, "top": 1, "topc": "f07a1e", "topc2": "2a4ab0", "pants": 1, "pantsc": "f07a1e", "shoes": 4, "shoesc": "2a4ab0", "shoesc2": "e8c04a", "gloves": 1, "glovesc": "2a4ab0", "cape": 1, "neck": 1, "hat": 5, "held": 8},
 	"Golden fighter": {"race": 0, "tail": 6, "skin": "f6c9a0", "hair": 6, "hairc": "ffe23a", "eyes": 1, "eye": "2fd8b0", "brows": 3, "mouth": 1, "top": 1, "topc": "f07a1e", "topc2": "2a4ab0", "pants": 1, "pantsc": "f07a1e", "shoes": 4, "shoesc": "2a4ab0", "shoesc2": "e8c04a", "gloves": 1, "glovesc": "2a4ab0", "cape": 1, "neck": 1, "hat": 5, "held": 8},
 	"Pink-haired brawler": {"race": 0, "skin": "f6c9a0", "hair": 7, "hairc": "ff8ea0", "hairc2": "4a3030", "browc": "8a4a4a", "eyes": 0, "eye": "a86a3a", "brows": 1, "mouth": 0, "marks": 0, "top": 2, "topc": "1e2338", "topc2": "c82a34", "pants": 7, "pantsc": "1e2338", "shoes": 2, "shoesc": "c82a34", "shoesc2": "f4f0ea", "cape": 1, "neck": 1, "hat": 5, "held": 8},
@@ -227,7 +228,7 @@ static func shuffle(rng: RandomNumberGenerator = null) -> Dictionary:
 		if s in ["build", "ears", "horns", "tail", "wings"] or s in ["beard", "marks", "mask", "back", "gloves", "belt"] and r.randf() < .6 or s in ["wink", "armour", "guard"] and r.randf() < .88 or s == "eyes" and r.randf() < .5:
 			continue
 		o[s] = L[r.randi() % L.size()]
-	if o.hat == 6 or o.hat in [8, 12] and r.randf() < .7:
+	if o.hat == 6 or o.hat in [8, 12, 25, 26] and r.randf() < .7:
 		o.hat = 5
 	if o.top == 14 and o.armour == 0:
 		o.top = 8
@@ -333,6 +334,13 @@ static func outfit(l: Dictionary, form := "") -> Dictionary:
 	for s in SIDED:
 		o[SIDED[s][1]] = int(l[SIDED[s][1]] != 0 and o[s] in SIDED[s][0])
 	o.hatunder = int(l.hatunder != 0 and o.hat in UNDER and o.hair != 29)
+	if o.hat in [25, 26]:      # nothing sticks out of that
+		o.horns = 0
+		o.ears = 6
+		if o.hat == 25:
+			o.merge({"hair": 29, "beard": 0, "mask": 0}, true)
+		elif o.hair in HANGS or o.hair in [14, 20, 21, 22, 26, 30]:      # it is pinned up in there
+			o.hair = 0
 	if o.mask in [6, 8]:
 		o.mouth = 12
 		if o.beard != 2:
@@ -909,7 +917,7 @@ static func _joints(A: Array, n: String, skin: Skin) -> void:
 
 
 ## gloves that go over a sleeve; the others go up inside it
-const ON_TOP := [4, 8]
+const ON_TOP := [4, 8, 9]
 
 
 ## where a point is along the arm (0 at the elbow, 1 at the wrist), and the middle of the arm there
@@ -965,9 +973,9 @@ static func _cuffs(A: Array, n: String, o: Dictionary) -> void:
 
 
 ## straight trouser legs go down into boots; baggy ones hang over them
-const INTO := [6, 7]
+const INTO := [6, 7, 13]
 const SKIRTS := [4, 5]
-const BOOTS := [0, 3, 4, 6]
+const BOOTS := [0, 3, 4, 6, 9]
 
 
 ## how wide a tall boot is, a slice at a time from the ground up: [middle, how far out] for each leg

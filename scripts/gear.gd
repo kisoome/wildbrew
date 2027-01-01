@@ -205,7 +205,7 @@ func _touch(a: Vector3, b: Vector3) -> Dictionary:
 	for i in n:
 		var len_ := best / n
 		for e in wor.near(a + d * (i + .5) * len_, len_ * .5 + 1.5):
-			if seen.has(e.get("id", e.p)) or e.r <= 0 or not e.on or e.k == "solid":      # (walls are met above)
+			if seen.has(e.get("id", e.p)) or e.r <= 0 or not e.on or e.k == "solid" or e.has("body"):      # (walls are met above)
 				continue
 			seen[e.get("id", e.p)] = true
 			var box: AABB = G.prop_aabb(e.k)
@@ -226,7 +226,13 @@ func _touch(a: Vector3, b: Vector3) -> Dictionary:
 		if not G.prey(c) or c == own or c.get("visible") == false:
 			continue
 		var k: float = (c.mid() - a).dot(d)
-		if k < -.5 or k > best + c.rad:
+		if (k < -.5 or k > best + c.rad) and not c.has_method("ray"):
+			continue
+		if c.has_method("ray"):
+			var far: float = c.ray(a, d, best)
+			if far < best:
+				best = far
+				o = {"p": a + d * far, "kind": "who", "who": c}
 			continue
 		if (a + d * clampf(k, 0.0, L)).distance_to(c.mid()) < c.rad + .35:
 			best = clampf(k, 0.0, L)

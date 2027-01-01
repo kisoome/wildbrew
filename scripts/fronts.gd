@@ -80,7 +80,7 @@ func _room(p: Vector3) -> float:
 
 
 func _dry(q: Vector3) -> bool:
-	return absf(q.x) < 4090 and absf(q.z) < 4090 and G.terrain.biome_at(q.x, q.z) in DRY and G.terrain.h(q.x, q.z) > .5
+	return absf(q.x) < 4090 and q.z > -4090 and q.z < 8180 and G.terrain.biome_at(q.x, q.z) in DRY and G.terrain.h(q.x, q.z) > .5
 
 
 func tick(dt: float, cam: Vector3) -> void:

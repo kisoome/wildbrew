@@ -7,6 +7,9 @@ const TOWN := {
 	"village": [44, 6, 4, 0, 1, 1], "capital": [98, 24, 4, 0, 5, 14], "harbour": [40, 4, 0, 5, 1, 3],
 	"amberfield": [32, 5, 3, 0, 1, 1], "mossbeck": [30, 5, 1, 0, 1, 1], "frosthollow": [30, 5, 1, 0, 1, 1], "oasis": [34, 6, 1, 0, 1, 2],
 	"saltmarrow": [34, 4, 0, 5, 1, 0], "windwhistle": [32, 6, 2, 0, 2, 1],
+	"highward": [96, 20, 0, 1, 4, 8], "ward_n1": [66, 9, 0, 1, 1, 4], "ward_e1": [66, 8, 0, 1, 1, 4], "ward_w1": [66, 8, 0, 1, 1, 4], "ward_n2": [66, 8, 0, 1, 0, 2], "ward_e2": [66, 8, 0, 1, 1, 2], "ward_s2": [66, 8, 0, 1, 0, 4], "ward_w2": [66, 8, 0, 1, 1, 2],
+	"ward_n3": [46, 6, 0, 0, 1, 2], "ward_e3": [46, 6, 0, 0, 1, 2], "ward_s3": [46, 6, 0, 0, 1, 2], "ward_w3": [46, 6, 0, 0, 1, 2], "wardport": [56, 4, 0, 4, 0, 1], "woodcamp": [22, 3, 0, 0, 0, 0],
+	"ward_farm1": [34, 1, 3, 0, 0, 0], "ward_farm2": [36, 1, 3, 0, 0, 0], "ward_farm3": [40, 1, 4, 0, 0, 0], "ward_farm4": [34, 1, 3, 0, 0, 0], "ward_farm5": [36, 1, 3, 0, 0, 0], "ward_farm6": [40, 1, 4, 0, 0, 0], "ward_farm7": [34, 1, 3, 0, 0, 0], "ward_farm8": [36, 1, 3, 0, 0, 0],
 	"docks": [26, 1, 0, 3, 0, 0], "stilts": [26, 3, 0, 2, 0, 0], "igloos": [26, 3, 0, 1, 1, 0], "tribe": [24, 4, 1, 0, 1, 0], "bazaar": [24, 4, 0, 0, 1, 1], "stable": [22, 1, 2, 0, 0, 0], "shellcove": [22, 2, 0, 2, 0, 0],
 	"inn_west": [18, 2, 0, 0, 0, 0], "inn_south": [18, 2, 0, 0, 0, 0], "inn_north": [18, 2, 0, 0, 0, 0], "inn_east": [18, 2, 0, 0, 0, 0], "inn_dune": [18, 2, 0, 0, 0, 0]}
 const COLD := ["windwhistle", "frosthollow", "igloos", "inn_north"]
@@ -97,6 +100,8 @@ func who(id: String) -> Dictionary:
 			l.merge({"hat": 12 if rng.randf() < .6 else 11, "hatc": "b8c0d0", "hatc2": "e8dcc0" if rng.randf() < .5 else "f2c14e", "top": 7, "topc": c, "topc2": c, "armour": 3, "armourc": "c8d0e0", "armourc2": c, "pants": 7, "pantsc": "3a3a4a", "guard": 2, "guardc": "a8b0c0", "gloves": 4, "glovesc": "b8c0d0", "glovesc2": c, "shoes": 6, "shoesc": "b8c0d0", "shoesc2": c, "cape": 7, "capec": c, "capec2": "f2c14e", "held": 6, "race": 0, "tall": rng.randf_range(1.02, 1.10)}, true)
 			if hot:
 				l.merge({"hat": 17, "hatc": "f4f0ea", "hatc2": "2f8f8a", "cape": 1}, true)
+			if town.begins_with("ward") or town == "highward":      # the ones who go outside
+				l.merge({"hat": 5, "top": 7, "topc": "b8864a", "topc2": "f4f0ea", "armour": 0, "pantsc": "ece6da", "guard": 0, "gloves": 2, "glovesc": "6a4a34", "shoes": 4, "shoesc": "5a3a28", "shoesc2": "7a4a2a", "cape": 2, "capec": "3f7a52", "capec2": "dfe8d8", "hair": pick.call([0, 3, 9, 12, 13, 7])}, true)
 	return {"town": town, "job": job, "look": l, "nm": FIRST[rng.randi() % FIRST.size()] + " " + LAST[rng.randi() % LAST.size()], "el": pick.call(["fire", "water", "ice", "wind", "storm", "light", "arcane"]) if job == "wizard" else "metal", "n": rng.randi() % 1000}
 
 

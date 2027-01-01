@@ -1,7 +1,7 @@
 shader_type canvas_item;
 // The map. What no kettle has been lit for yet lies under steam: no land, no roads, only where one country ends and the next begins.
-uniform vec2 kettle[9];        // where they stand, in metres
-uniform float lit[9];          // 0: under steam, 1: blown clear, and in between it is blowing
+uniform vec2 kettle[10];        // where they stand, in metres
+uniform float lit[10];          // 0: under steam, 1: blown clear, and in between it is blowing
 uniform float open_all = 0.;
 uniform float metres = 8.;     // in one pixel of the screen
 uniform float now = 0.;
@@ -29,12 +29,12 @@ vec2 bent(vec2 p) {
 	return p + 120. * vec2(sin(p.y / 310. + 1.) + .5 * sin(p.y / 137. + p.x / 190.), sin(p.x / 290. + 2.) + .5 * sin(p.x / 121. - p.y / 170.));
 }
 void fragment() {
-	vec2 p = (UV - .5) * 8192.;
+	vec2 p = UV * vec2(8192., 12288.) - 4096.;
 	vec3 land = texture(TEXTURE, UV).rgb;
 	vec2 q = bent(p);
 	int a = 0, b = 0;
 	float da = 1e9, db = 1e9;
-	for (int i = 0; i < 9; i++) {
+	for (int i = 0; i < 10; i++) {
 		float d = distance(q, kettle[i]);
 		if (d < da) { db = da; b = a; da = d; a = i; }
 		else if (d < db) { db = d; b = i; }

@@ -35,7 +35,7 @@ bool spring(ivec2 c, out float top) {
 	float s = 0., w = 0.;
 	for (int k = 0; k < 4; k++) {
 		ivec2 o = ivec2(k & 1, k >> 1);
-		float v = texelFetch(first, clamp(i + o, ivec2(0), ivec2(2047)), 0).r;
+		float v = texelFetch(first, clamp(i + o, ivec2(0), ivec2(2047, 3071)), 0).r;
 		if (v < -900.) continue;
 		float a = (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y) + 1e-4;
 		s += v * a; w += a;

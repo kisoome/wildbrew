@@ -3,7 +3,7 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 18
+const VER := 19
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
@@ -13,7 +13,7 @@ const OPS := [
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "gem_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
-const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge", "riddle", "riddles", "sky", "slide", "pot"]
+const EV := ["hello", "welcome", "bye", "tile", "props", "homes", "born", "gone", "die", "hurt", "put", "shove", "place", "poly", "tame", "fade", "act", "ops", "many", "spell", "cast", "swing", "drink", "hit", "bite", "ail", "push", "pull", "mend", "down", "rules", "look", "day", "cleanse", "camp", "reset", "caught", "news", "ready", "chat", "saga", "moon", "join", "duel", "ward", "kin", "clash", "grudge", "riddle", "riddles", "sky", "slide", "pot", "limb", "grip", "ungrip", "wriggle", "tether"]
 signal told(text: String, bad: bool)
 var port := PORT
 var hosting := false     # the door is open
@@ -960,6 +960,34 @@ func _on_hurt(a: Array) -> void:
 		c.take(float(a[1]), str(a[2]), str(a[4]), a[3], from)
 
 
+func _on_limb(a: Array) -> void:
+	var c = who(int(a[0]))
+	if c != null and not client and c.has_method("_limb"):
+		c._limb(str(a[1]), float(a[2]))
+
+
+func _on_tether(a: Array) -> void:
+	if not client and a.size() == 3 and a[0] is Vector3 and a[0].is_finite():
+		load("res://scripts/steed.gd").tie(a[0], int(a[1]), float(a[2]))
+
+
+func _on_grip(a: Array) -> void:
+	var c = who(int(a[0]))
+	if c != null and client and c.has_method("nape"):
+		G.player.grip = [c, str(a[1]), 0.0]
+
+
+func _on_ungrip(_a: Array) -> void:
+	if client:
+		G.player.grip = null
+
+
+func _on_wriggle(a: Array) -> void:
+	var c = who(int(a[0]))
+	if c != null and not client and c.has_method("free_"):
+		c.free_(pals[from].shape)
+
+
 func _on_put(a: Array) -> void:
 	var c = who(int(a[0]))
 	if c != null and not client:
@@ -1201,6 +1229,8 @@ func _send_things(id: int) -> void:
 			for q in b.pc:
 				on.append((1 if q.on else 0) + int(clampf(q.ch, 0, 1) * 100) * 2)
 			l.append([b.n, on])
+		elif b.has("gone"):
+			l.append([b.n, PackedByteArray()])
 	if l.size() > 0:
 		tell_to(id, "homes", l)
 

@@ -30,9 +30,11 @@ global uniform vec4 luna_at;     // 1: that is where you are
 
 // The pictures of what is close hold 2 km and wrap round, so a place always has the same spot in them. Those of the whole world do not
 vec2 wuv(vec2 p) { return (p + .5) / 2048.; }
-vec2 cuv(vec2 p) { return (p + 4096.) / 8192.; }
+vec2 cuv(vec2 p) { return (p + 4096.) / vec2(8192., 12288.); }
+// beyond the edge of the map there is only the sea
+bool off_map(vec2 p) { return abs(p.x) > 4090. || p.y < -4090. || p.y > 8184.; }
 bool here(vec2 p) { return luna_at.x < .5 && all(greaterThan(p, win.xy)) && all(lessThan(p, win.zw)); }
-float land(vec2 p) { return luna_at.x > .5 ? textureLod(luna, (p + .5) / 1024., 0.).r : here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLod(hfar, (p + 4097.5) / 8192., 0.).r; }
+float land(vec2 p) { return luna_at.x > .5 ? textureLod(luna, (p + .5) / 1024., 0.).r : here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLod(hfar, (p + 4097.5) / vec2(8192., 12288.), 0.).r; }
 // how high the water stands here when nobody has touched it
 float level(vec2 p) { if (luna_at.x > .5) return -99.; float l = textureLod(lvlmap, cuv(p), 0.).r; return l < -900. ? 0. : l; }
 vec3 land_n(vec2 p, float e) {

@@ -8,10 +8,10 @@ uniform float up = 1.;         // 0: just above the clouds, 1: out in space
 uniform vec3 lamp = vec3(.4, .7, .5);     // where the sun is, seen from its middle
 uniform vec4 spark[6];
 uniform float rise = 1.;       // mountains are drawn a little taller than they are
-float ground(vec2 p) { return textureLod(hfar, (p + 4097.5) / 8192., 0.).r; }
+float ground(vec2 p) { return textureLod(hfar, (p + 4097.5) / vec2(8192., 12288.), 0.).r; }
 void vertex() {
 	gp = lattice(VERTEX.xz);
-	float out_ = step(4090., max(abs(gp.x), abs(gp.y)));
+	float out_ = off_map(gp) ? 1. : 0.;
 	float h = mix(max(ground(gp), level(gp)), 0., out_);
 	vec3 upw;
 	vw = (MODEL_MATRIX * vec4(bend(gp, max(h, 0.) * rise, upw), 1.)).xyz;
@@ -24,7 +24,7 @@ void fragment() {
 	if (finer()) discard;
 	if (seen < 1. && texelFetch(noise_tex, ivec2(FRAGCOORD.xy) & ivec2(255), 0).r * .6 + .2 > seen) discard;
 	float px = max(length(dFdx(gp)), length(dFdy(gp)));
-	bool map = max(abs(gp.x), abs(gp.y)) < 4090.;
+	bool map = !off_map(gp);
 	float e = max(4., px * 1.2);
 	float h = map ? ground(gp) : -16.;
 	float lv = map ? textureLod(lvlmap, cuv(gp), 0.).r : 0.;

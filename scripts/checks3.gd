@@ -4173,3 +4173,82 @@ func _at_sky(P) -> void:
 
 func c_hole(a) -> void:
 	G.net.op(0, "crater_", [a[0], a[1], a[2], .2])
+
+
+func c_rider(a):
+	var P = G.player
+	if a.size() > 0:
+		match a[0]:
+			"at":
+				P.global_position = T.at(a[1])
+				P.vel = Vector3.ZERO
+			"use":
+				M.use()
+			"big":
+				P.lg._colossus(Vector3.ZERO, Vector3.ZERO)
+			"fist":
+				P.aim = a[1]
+				P.art("gslam", "earth")
+			"wriggle":
+				if P.grip != null:
+					P.grip[2] = 1.0
+		await G.wait(.5)
+	return {"p": P.global_position, "k": P.steed.k, "offer": str(M._near_use()), "all": str(G.creatures.filter(func(q): return q.kind == "horse").map(func(q): return [q.team, q.sc, q.d.s, q.visible, q.dead, q.global_position.distance_to(P.global_position)])), "grip": P.grip != null, "hp": P.hp, "horses": G.creatures.filter(func(c): return c.kind == "horse").size(), "pal": G.net.pal.steed.k}
+
+
+## a friend on a horse, a friend fifteen metres tall, and a friend in somebody's fist
+func rider() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .4
+	put(spot)
+	var at_: Vector3 = T.at(spot + Vector3(14, 0, 0))
+	await ask("rider", ["at", at_])
+	var h = M.spawn("horse", T.at(at_ + Vector3(2, 0, 0)), {"team": 2})
+	h.keep = true
+	await G.wait(1.0)
+	var n0: int = G.creatures.filter(func(c): return c.kind == "horse").size()
+	var a: Dictionary = await ask("rider")
+	ok("ride" in a.offer, "the friend is offered the horse: %s %s" % [a.offer, a.all])
+	a = await ask("rider", ["use"])
+	await G.wait(.6)
+	var F = G.net.pal
+	ok(a.k == "horse" and F.steed.k == "horse", "on it, here and there: there '%s', here '%s'" % [a.k, F.steed.k])
+	var n1: int = G.creatures.filter(func(c): return c.kind == "horse").size()
+	ok(n1 == n0 - 1, "and it is not standing about as well: %d, before %d" % [n1, n0])
+	a = await ask("rider", ["use"])
+	await G.wait(.8)
+	a = await ask("rider")
+	var n2: int = G.creatures.filter(func(c): return c.kind == "horse").size()
+	ok(a.k == "" and F.steed.k == "" and n2 == n0 and a.horses > 0, "off it again, and it waits: here %d, there %d" % [n2, a.horses])
+	a = await ask("rider", ["big"])
+	await G.wait(1.6)
+	ok(F.steed.k == "colossus" and F.steed.n != null and not F.mdl.visible, "fifteen metres of friend: '%s', wizard seen %s" % [F.steed.k, F.mdl.visible])
+	var g = M.spawn("golem", T.at(F.global_position + Vector3(0, 0, 6)), {"team": 0})
+	g.keep = true
+	await G.wait(.3)
+	var hp: float = g.hp
+	await ask("rider", ["at", g.global_position - Vector3(0, 0, 5)])
+	a = await ask("rider", ["fist", g.mid()])
+	await G.wait(1.0)
+	ok(not is_instance_valid(g) or g.dead or g.hp < hp, "its fists hurt: %.0f of %.0f left" % [g.hp if is_instance_valid(g) else 0.0, hp])
+	a = await ask("rider", ["use"])
+	await G.wait(.6)
+	ok(a.k == "" and F.mdl.visible, "and out of it again")
+	await G.wait(1.0)
+	put(spot + Vector3(-120, 0, 0))
+	a = await ask("rider")
+	var c = M.spawn("gawker", T.at(a.p + Vector3(0, 0, -14)), {"scale": .8})
+	c.keep = true
+	var t := 0.0
+	while t < 14.0:
+		a = await ask("rider")
+		if a.grip:
+			break
+		await G.wait(.25)
+		t += .3
+	ok(a.grip, "a giant takes the friend, after %.1f s" % t)
+	a = await ask("rider", ["wriggle"])
+	await G.wait(.5)
+	a = await ask("rider")
+	ok(not a.grip and c.held == null, "and the friend gets out: there %s, here %s" % [a.grip, c.held != null])
