@@ -223,7 +223,7 @@ func _run(S: Dictionary, dt: float) -> bool:
 				var q := at(S, S.s - 3.0 - k * 8.0)
 				for c in G.magic.foes(q, S.W * .62):
 					if c != P and c.kind != "player" and c.global_position.y < G.terrain.h(c.global_position.x, c.global_position.z) + 5.0:
-						G.magic.strike(c, hit, .5 + .5 * big, (d * S.v * .7 + Vector3(0, 3, 0)), true)
+						G.magic.strike(c, hit if not c.kind in G.NPC else hit.merged({"npc": true}), .5 + .5 * big, (d * S.v * .7 + Vector3(0, 3, 0)), true)
 	if S.mine and S.s - S.broke > 7.0:
 		S.broke = S.s
 		G.world.hurt(front + Vector3(0, 1, 0), S.W * .5, 60.0 + 120.0 * big, "ice", d * S.v)

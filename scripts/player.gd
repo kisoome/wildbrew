@@ -778,6 +778,14 @@ var fist_l := 0.0         # how long each button has been down, with all the loc
 var fist_r := 0.0
 var fist_cd := 0.0
 var paws := [false, false]      # for tests: the two buttons
+var deeds := 0                  # every attack gets a number, so that one of them is not taken for five (crowd.gd)
+var deed_t := -9.0
+
+
+func _deed(on := false) -> void:      # on: the same one still going
+	if not on or t - deed_t > 2.5:
+		deeds += 1
+		deed_t = t
 var sec_t := 0.0                 # how long the right button has been down, for things that do more than swing
 var sec_cd := 0.0
 var sec_on := false              # drawn back, or shining
@@ -821,9 +829,11 @@ func _second(dt: float, ui: bool) -> void:
 			return
 		if not sec_on:
 			sec_on = true
+			_deed()
 			ray_t = 0.0
 			G.net.know(RAY)
 			Sfx.at("ray", mid(), -17, 1.6)
+		_deed(true)
 		ray_t -= dt
 		var tick := ray_t <= 0
 		if tick:
@@ -838,10 +848,12 @@ func _second(dt: float, ui: bool) -> void:
 	if sec_on:
 		if k == "barrel":
 			var z := clampi(int(round((sec_t - .22) / .75 * 4.0)), 0, 4)
+			_deed()
 			lg._tell_("heavy%d" % z, "k_heavy", aim, {"k": z})
 			sec_cd = .7
 	elif (sec_t > 0 or sec_tap) and sec_cd <= 0:
 		sec_n += 1
+		_deed()
 		if k == "barrel":
 			lg._tell_("shot%d" % (sec_n % 4), "k_shot", aim, {"k": sec_n % 4})
 			sec_cd = .62
@@ -882,6 +894,7 @@ func art(id: String, el := "wind") -> void:
 	var sd := randi()
 	mg.rng.seed = sd
 	lg.rng.seed = sd
+	_deed()
 	last_cast = t
 	G.net.cast(s, hand(), aim, sd)
 	mg.cast(s, hand(), aim)
@@ -948,6 +961,7 @@ func unmake() -> void:
 
 func try_cast(first: bool, tick := false) -> void:
 	if steed.k == "colossus":      # those hands are too big for a wand
+		_deed(not first)
 		steed.fist()
 		return
 	if stuck() or gulp_t > 0 or not G.duel.casting() or kin.idle_hands() or G.main.clash.busy():
@@ -989,6 +1003,7 @@ func try_cast(first: bool, tick := false) -> void:
 			G.ui.shake_mana()
 		return
 	mana -= cost
+	_deed(s.form == "beam" and not first)
 	last_cast = t
 	cds[s.id] = t + (minf(s.cd, .25) if G.rules.cool else s.cd * (.5 if has_buff("storm") else 1.0) * (.92 if race == 0 else 1.0) * G.duel.quick())
 	gesture(s)
@@ -1064,6 +1079,7 @@ func _beams(s: Dictionary, tick: bool) -> void:
 
 
 func melee() -> void:
+	_deed()
 	if has_state("susanoo") or gated() or G.main.clash.busy():      # it does that for you
 		return
 	if steed.on() and steed.k != "cloud":
@@ -1556,6 +1572,8 @@ func _physics_process(dt: float) -> void:
 	if not ui and gated():
 		_fists(dt)
 	_second(dt, ui)
+	if lg.flowing:
+		_deed(true)
 	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
 		wn = nrm if (charging_run() or crawl) and not air and nrm.y < .86 else Vector3.UP
 	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly or G.luna.going)
@@ -2689,9 +2707,10 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		m.set_shader_parameter("flash", Color(1, .3, .3, .6 if ghost_t > .22 and not has_state("dash") and (self != G.player or G.now - last_hurt < .7) else 0.0))
 	var hen := has("poly")
 	var off: bool = has_state("mist") or hen or kin.gone() and kin.alt_k != "" and not (kin.alt_k == "puddle" and kin.melt < 1.0)
-	staff.visible = not off and form != "wolf" and (t > bare_t or stow > .5 and WIELD.STOW.has(WIELD.KIND[held_n]))
+	var inside: bool = steed != null and steed.hides()      # what you carry goes in there with you
+	staff.visible = not off and not inside and form != "wolf" and (t > bare_t or stow > .5 and WIELD.STOW.has(WIELD.KIND[held_n]))
 	if sheath:
-		sheath.visible = not off and form != "wolf"
+		sheath.visible = not off and not inside and form != "wolf"
 	mdl.visible = not off
 	if st.size() == 0 and not was_ill:
 		return

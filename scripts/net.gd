@@ -957,6 +957,7 @@ func _on_hurt(a: Array) -> void:
 			c.st.erase(s)
 		c.cut = a[6]
 		c.cut_t = G.now
+		c.deed = int(a[7]) if a.size() > 7 else -1
 		c.take(float(a[1]), str(a[2]), str(a[4]), a[3], from)
 
 

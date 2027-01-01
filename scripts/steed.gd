@@ -241,6 +241,14 @@ func height() -> float:
 	return 0.0 if k == "" else KIND[k][2] * smoothstep(.55, 1.0, _in())
 
 
+## is whoever rides it out of sight?
+func hides() -> bool:
+	if pal:
+		return pal.snake and pal.gone >= .6
+	return k == "colossus" and _in() >= .35
+
+
+
 func _in() -> float:   # arriving
 	return clampf((t - born) / (1.0 if k == "dragon" else 1.1 if k == "colossus" else .45), 0, 1)
 

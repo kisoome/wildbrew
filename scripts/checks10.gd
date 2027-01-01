@@ -313,10 +313,9 @@ func _folk() -> void:
 	C.ok(C_.on.values().all(func(c): return c.mad.is_empty()), "a spark is forgiven")
 	var hp0: float = P.hp
 	for i in 3:
-		G.by = G.net.me
+		P.deeds += 1
 		v.damage(30, "arcane")
-		G.by = 0
-		await G.wait(.2)
+		await G.wait(.5)
 	var g: Array = C_.on.values().filter(func(c): return c.job in ["guard", "wizard"])
 	C.ok(g.size() > 0 and g.all(func(c): return c.mad.size() > 0), "%d guards and wizards are cross" % g.size())
 	var far0 := {}

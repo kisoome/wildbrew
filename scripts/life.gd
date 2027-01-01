@@ -226,7 +226,7 @@ func folk_down(c) -> void:
 	if id == "":
 		return
 	if c.by != -1 and not G.net.client:
-		crowd.harm(c, c.by, 99.0)
+		crowd.harm(c, c.by, c.deed)
 	if c.kind == "local":
 		crowd.down(c)
 		return

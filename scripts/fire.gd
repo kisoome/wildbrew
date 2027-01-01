@@ -421,6 +421,8 @@ func _burn_feet() -> void:
 			continue
 		if G.prey(c) and c.global_position.y < G.terrain.h(c.global_position.x, c.global_position.z) + 1.2 and cells.has(_key(c.global_position)):
 			if not "fire" in c.d.res:
+				if c.kind in G.NPC and not c.has("burn"):      # the grass did that
+					c.by = c.blame()
 				c.put("burn", 3.0)
 	var p = G.player
 	if cells.has(_key(p.global_position)) and p.global_position.y < G.terrain.h(p.global_position.x, p.global_position.z) + 1.0 and not p.has_buff("fire"):

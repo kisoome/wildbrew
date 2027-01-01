@@ -269,7 +269,7 @@ func _crash(p: Vector3) -> void:
 		G.world.hurt(p + Vector3(0, 2, 0), 13.0 * mk[0], 400, "earth")
 		for c in G.creatures.duplicate():
 			if not c.dead and c.global_position.distance_to(p) < 12.0 * mk[0]:
-				c.damage(220, "earth", (c.global_position - p).normalized() * 12 + Vector3(0, 9, 0))
+				c._mishap(220, "earth", (c.global_position - p).normalized() * 12 + Vector3(0, 9, 0))
 	if _mine():
 		var o := p + Vector3(0, 6.0 * mk[0], 0)
 		for q in [["cloudpuff", 5], ["silverfin", 4], ["stormquartz", 2], ["starshard", 1]]:

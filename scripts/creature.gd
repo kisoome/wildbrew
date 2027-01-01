@@ -138,6 +138,9 @@ var cut_t := -9.0
 var nid := 0             # its number on both computers
 var own_ := 0            # the player it follows, if any
 var by := 0              # who hurt it last
+var by_t := -99.0        # and when somebody last did
+var deed := -1           # which of their attacks that was
+var mild := false        # falling, burning on: nobody is hitting it just now
 var mk := [1.0, Color(1, 1, 1, 0)]
 var chat_t := -9.0       # your friend is talking to it
 var np := Vector3.ZERO   # where the host last saw it
@@ -479,8 +482,9 @@ func damage(n: float, el := "", push := Vector3.ZERO, el2 := "", quiet := false)
 	if G.net.client:   # the host keeps the score
 		hp = maxf(.01, hp - n)
 		flash = 1.0
-		G.net.tell_to(1, "hurt", [nid, n, el, push, el2, er, cut])
+		G.net.tell_to(1, "hurt", [nid, n, el, push, el2, er, cut, G.player.deeds])
 	else:
+		deed = G.player.deeds if G.by == 0 else -1
 		take(n, el, el2, push, -1 if G.npc else (G.by if G.by != 0 else G.net.me))
 	return n
 
@@ -490,16 +494,18 @@ func take(n: float, el: String, el2: String, push: Vector3, who: int) -> void:
 	if dead:
 		return
 	by = who
+	if who > 0 and not mild:
+		by_t = G.now
 	hp -= n
 	flash = 1.0
 	if boss and G.duel.on and G.duel.wv and not G.net.client:
 		G.duel.tally(who, minf(n, hp + n))
-	if kind in G.NPC and who != -1 and n > 3:      # one of you did that
+	if kind in G.NPC and who != -1 and n > 3 and not mild:      # one of you did that
 		if scared < t and mad.is_empty():
 			say(["Ow! What did I do?", "Careful with that!", "Help!", "Not the hat!", "Have you gone mad?"].pick_random(), 2.5)
 		scared = t + 5.0
 		if not G.net.client:
-			G.life.crowd.harm(self, who, n)
+			G.life.crowd.harm(self, who, deed)
 	elif kind == "local":
 		scared = t + 5.0
 		set("fear", -1)
@@ -774,7 +780,7 @@ func _process(dt: float) -> void:
 			G.fx.ring(np, 2.4 * sc, "earth", .3, .2)
 			G.terrain.dent(np, 1.4 * sc, .6)
 			vel.y = 0
-			damage(hurt, "earth")
+			_mishap(hurt, "earth")
 			if dead:
 				return
 		np.y = gnd
@@ -791,7 +797,7 @@ func _process(dt: float) -> void:
 		vel.y = 12.0
 		air = true
 		G.fx.burst(np, "fire", 12, 7, .4, .7)
-		damage(45, "fire")
+		_mishap(45, "fire")
 		if dead:
 			return
 	if stuck == false:
@@ -828,10 +834,29 @@ func _by_me() -> Array:
 ## burning, poisoned, bleeding: priced by whoever caused it
 func _ache(n: float) -> float:
 	var was := G.by
-	G.by = by if by != 0 else G.net.me
+	G.by = by if by != 0 else (-1 if kind in G.NPC else G.net.me)
+	mild = true
 	n = damage(n * G.net.pw(by), "", Vector3.ZERO, "", true)
+	mild = false
 	G.by = was
 	return n
+
+
+## a fall, lava, something coming down: nobody's fault, unless somebody has just sent it flying
+func _mishap(n: float, el: String, push := Vector3.ZERO) -> void:
+	if not kind in G.NPC:
+		damage(n, el, push)
+		return
+	var was := G.by
+	G.by = blame()
+	mild = true
+	damage(n, el, push)
+	mild = false
+	G.by = was
+
+
+func blame() -> int:
+	return by if by > 0 and G.now - by_t < 5.0 else -1
 
 
 func _looks(dt: float) -> void:
@@ -847,6 +872,8 @@ func _looks(dt: float) -> void:
 
 func _bar() -> void:
 	if hp >= maxhp or boss or ghost:
+		if bar:      # well again
+			bar.visible = false
 		return
 	if bar == null:
 		bar = MeshInstance3D.new()
@@ -856,7 +883,9 @@ func _bar() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/bar.gdshader")
 		bar.material_override = m
+		bar.visibility_range_end = 24.0 if kind in G.NPC else maxf(45.0, hgt * 14.0)      # not from the other end of town
 		add_child(bar)
+	bar.visible = true
 	bar.global_position = global_position + Vector3(0, hgt * 2.0 + .55, 0)
 	bar.material_override.set_shader_parameter("v", hp / maxhp)
 	bar.material_override.set_shader_parameter("col", Color("7cf08a") if team == 1 else Color("ff8ad8") if team == 3 else (Color("ffb03a") if elite else Color("ff5a5a")))

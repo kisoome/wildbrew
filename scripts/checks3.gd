@@ -4281,6 +4281,15 @@ func c_sleuth(a):
 				t += M.get_process_delta_time()
 			if a[1] == "caseclosed":
 				P.lg._release()
+		"smack":      # the nearest one who lives here
+			P._deed()
+			var l: Array = G.creatures.filter(func(c): return c.kind == "local" and not c.dead and c.job in ["villager", "farmer"])
+			l.sort_custom(func(x, y): return x.global_position.distance_to(P.global_position) < y.global_position.distance_to(P.global_position))
+			if l.size() > 0:
+				for k in 3:
+					l[0].damage(8.0, "arcane", Vector3.ZERO, "", true)
+			await G.wait(.5)
+			print("SEEN smack ", l.size(), " about, cross with me: ", G.creatures.filter(func(c): return c.kind in G.NPC and c.cross()).size())
 		"hp":
 			P.hp = float(a[1])
 		"button":
@@ -4440,3 +4449,30 @@ func sleuth() -> void:
 	await G.wait(.5)
 	var w: Dictionary = await ask("sleuth", ["car", Vector2(.5, 1), 1.6])
 	ok(F.steed.k == "buggy" and absf(wrapf(F.steed.dy - w.dy, -PI, PI)) < .35, "backing up in the buggy, it points the same way here: %.2f, there %.2f, going %.1f" % [F.steed.dy, w.dy, w.v.length()])
+
+
+## a friend hits the people here: it is the friend they warn, and then go after. Not the host
+func blame() -> void:
+	await ask("rules", [{"mobs": false, "hurt": false, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .4
+	G.folk_on = true
+	var K = G.life.crowd
+	K.reset()
+	var p: Vector3 = T.at(K.towns["capital"].c + Vector3(0, 0, 14))
+	put(p)
+	await ask("put", [p + Vector3(2, 0, 2)])
+	for i in 60:
+		await G.wait(.25)
+		if i > 20 and G.creatures.any(func(c): return c.kind == "local" and c.job in ["villager", "farmer"]) and G.creatures.any(func(c): return c.kind == "local" and c.job == "guard"):
+			break
+	await G.wait(1.5)
+	var id: int = G.net.pals.keys()[0]
+	for i in 3:
+		await ask("sleuth", ["smack"])
+		await G.wait(.8)
+		var m: int = G.creatures.filter(func(c): return c.kind in G.NPC and c.mad.get(id, 0.0) > G.now).size()
+		var h: int = G.creatures.filter(func(c): return c.kind in G.NPC and c.cross()).size()
+		print("SEEN blame hit %d: counted %s, %d after the friend, %d after the host" % [i + 1, str(K.wrong.get(id, {}).get("n", 0)), m, h])
+		ok((m > 0) == (i == 2) and h == 0, "hit %d: counted %s, %d after the friend, %d after the host" % [i + 1, str(K.wrong.get(id, {}).get("n", 0)), m, h])
+	ok(not K.wrong.has(G.net.me), "the host has done nothing")

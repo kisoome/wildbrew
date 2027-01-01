@@ -26,13 +26,15 @@ const LINES := {
 const NIGHT := ["You're out late.", "Mind how you go, it's dark.", "I should be in bed. So should you.", "Everything's louder at night, isn't it?"]
 const WET := ["This is going to ruin my hat.", "Inside, inside, inside!", "You'll catch something standing out in that."]
 const AFRAID := ["Help! Guards!", "Stay away from me!", "Somebody do something!", "Not the face!", "Run!"]
+const WARN := ["Hey! Watch where you point that!", "Careful! There are people here!", "Oi! Do that again and we'll have words.", "That had better have been an accident."]
+const LAST_WORD := ["Last warning. Put it away!", "Once more and you'll regret it!", "I mean it. One more and we fight!"]
 const CROSS := ["You there! Stop that!", "That's enough out of you!", "Drop the staff!", "Nobody hurts our people!", "You picked the wrong town!"]
 var towns := {}           # what has been worked out about each: ways through it, who lives there
 var on := {}              # id -> creature
 var dead := {}            # id -> the day they are back
 var wait := {}            # id -> not before
 var taken := {}           # gate -> whose guards stand there
-var wrong := {}           # player -> [how much harm they have done lately, when]
+var wrong := {}           # player -> how many attacks on people lately, when the last one was, and which
 var tick_t := 0.0
 var cooked := {}
 var cook_t: Thread
@@ -386,6 +388,7 @@ func _out_loud(o, s: String) -> void:
 		o.shout(s)
 	else:
 		o.say(s)
+		G.net.act(o, "say", [s])
 
 
 ## that evens it out: whoever died has nobody after them any more
@@ -404,18 +407,29 @@ func even() -> void:
 						o.tgt = null
 
 
-## somebody hurt one of ours. A stray spark is forgiven; anything more is not
-func harm(c, pid: int, n: float) -> void:
+## somebody hurt one of ours. Twice they are told to stop; the third time, or when somebody dies of it, it is a fight.
+## deed: which of their attacks it was. One spell that hits ten times is one
+func harm(c, pid: int, deed: int) -> void:
 	if pid <= 0:
-		pid = G.net.me
-	var q: Array = wrong.get(pid, [0.0, G.now])
-	q = [maxf(0.0, q[0] - (G.now - q[1]) * 2.0) + minf(n, 60.0), G.now]
+		return
+	var q: Dictionary = wrong.get(pid, {"n": 0, "t": -99.0, "deed": -9})
+	if G.now - q.t > 25.0:
+		q.n = 0
+	var fresh: bool = G.now - q.t > .3 and deed != q.deed if deed >= 0 else G.now - q.t > 1.2
+	if fresh:
+		q.n += 1
+		q.t = G.now
+		q.deed = deed
+	if c.dead:
+		q.n = 3
+		q.t = G.now
 	wrong[pid] = q
-	var bad: bool = c.dead or q[0] > 24.0
+	var bad: bool = q.n >= 3
 	var at: Vector3 = c.global_position
 	var said := 0
+	var near_ = null
 	for o in G.creatures:
-		if o.dead or not o.kind in ["wizard", "local"] or o.global_position.distance_to(at) > (62.0 if bad else 9.0):
+		if o.dead or not o.kind in ["wizard", "local"] or o.global_position.distance_to(at) > (62.0 if bad else 30.0):
 			continue
 		var brave: bool = o.kind == "wizard" or o.job in ["guard", "wizard"]
 		if brave and bad:
@@ -427,12 +441,17 @@ func harm(c, pid: int, n: float) -> void:
 			hush(o)
 			o.scared = 0.0
 			o.think = minf(o.think, .15)
-		elif not brave:
-			if o.scared < o.t and said < 4 and o != c:
+		elif brave:
+			if near_ == null or o.global_position.distance_to(at) < near_.global_position.distance_to(at):
+				near_ = o
+		elif bad or o.global_position.distance_to(at) < 9.0:
+			if bad and o.scared < o.t and said < 4 and o != c:
 				said += 1
 				_out_loud(o, AFRAID.pick_random())
 			o.scared = o.t + randf_range(5.0, 9.0)
 			o.fear = pid
+	if fresh and not bad:      # whoever has some say here, or the one it happened to
+		_out_loud(near_ if near_ != null else c, (WARN if q.n == 1 else LAST_WORD).pick_random())
 
 
 # ------------------------------------------------------------ a word with them

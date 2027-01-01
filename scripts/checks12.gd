@@ -2271,6 +2271,165 @@ func _thump() -> void:
 	Sfx.heard = null
 
 
+## whose fault it is, and how often one may. "part=blame"
+func _blame() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.rules.hurt = false
+	G.rules.mobs = false
+	G.folk_on = true
+	var K = G.life.crowd
+	var look := func() -> Array: return G.creatures.filter(func(c): return c.kind == "local" and not c.dead)
+	var near_ := func(job: Array) -> Variant:
+		var l: Array = look.call().filter(func(c): return c.job in job)
+		l.sort_custom(func(a, b): return a.global_position.distance_to(P.global_position) < b.global_position.distance_to(P.global_position))
+		return l[0] if l.size() > 0 else null
+	var cross_ := func() -> int: return look.call().filter(func(c): return c.cross()).size()
+	var about := func(c) -> int: return look.call().filter(func(o): return o.job in ["guard", "wizard"] and o.global_position.distance_to(c.global_position) < 62.0).size()
+	var calm := func() -> void:
+		K.wrong.clear()
+		for c in G.creatures:
+			c.mad.clear()
+			c.tgt = null
+	K.reset()
+	P.global_position = T.at(K.towns["capital"].c + Vector3(0, 0, 14))
+	for i in 40:
+		await G.wait(.25)
+		if i > 16 and near_.call(["guard"]) != null and near_.call(["villager", "farmer"]) != null:
+			break
+	var v = near_.call(["villager", "farmer"])
+	P.global_position = v.global_position + Vector3(3, .2, 0)
+	await G.wait(.3)
+	# ---- accidents
+	v.global_position += Vector3(0, 14, 0)
+	v.air = true
+	v.vel = Vector3(0, -5, 0)
+	var h0: float = v.hp
+	await G.wait(1.8)
+	C.ok(v.hp < h0 - 5 and cross_.call() == 0 and K.wrong.is_empty(), "a fall (%.0f lost) is nobody's fault" % (h0 - v.hp))
+	v.by = G.net.me      # hit by you some time ago
+	v.by_t = G.now - 60.0
+	h0 = v.hp
+	G.world.fire.cells[G.world.fire._key(v.global_position)] = {"p": v.global_position, "t": 0.0, "g": 99, "l": 4.0, "ph": .5, "lit": true}
+	G.world.fire._burn_feet()
+	C.ok(v.has("burn"), "it does burn")
+	await G.wait(2.6)
+	C.ok(v.hp < h0 and cross_.call() == 0 and K.wrong.is_empty(), "burning grass (%.0f lost) is nobody's fault" % (h0 - v.hp))
+	G.magic.strike(v, {"el": "earth", "el2": "", "tw": [], "size": 1.0, "dmg": 30.0, "form": "bolt", "npc": true})
+	G.net.bite(v, 20.0)
+	C.ok(cross_.call() == 0 and K.wrong.is_empty(), "nor what a monster does")
+	# ---- attacks. Somebody has to be there to mind
+	var g = near_.call(["guard"])
+	v.global_position = g.global_position + Vector3(4, .2, 0)
+	P.global_position = g.global_position + Vector3(4, .2, 3)
+	v.st.clear()
+	v.hp = v.maxhp
+	for i in 3:
+		P._deed()
+		for k in 6:      # one spell, many blows
+			v.hp = v.maxhp
+			G.magic.strike(v, P.lg.S("arcane", 9), 1, Vector3.ZERO, true)
+			await G.wait(.12)
+		print("rooms blame after attack ", i + 1, ": counted ", K.wrong.get(G.net.me, {}).get("n", 0), ", cross ", cross_.call(), " of ", about.call(v), " guards about")
+		C.ok((cross_.call() > 0) == (i == 2), "attack %d: %s" % [i + 1, "a fight" if i == 2 else "a warning"])
+	calm.call()
+	# ---- thrown, and it dies of the fall
+	g = near_.call(["guard"])
+	v = near_.call(["villager", "farmer"])
+	v.global_position = g.global_position + Vector3(4, .2, 0)
+	P.global_position = v.global_position + Vector3(3, .2, 0)
+	P._deed()
+	v.hp = 30.0
+	G.magic.strike(v, P.lg.S("wind", 5), 1, Vector3.ZERO, true)
+	C.ok(cross_.call() == 0, "sent flying: a warning")
+	v.hp = 4.0
+	v.global_position += Vector3(0, 9, 0)
+	v.air = true
+	v.vel = Vector3(0, -14, 0)
+	await G.wait(2.0)
+	print("rooms blame thrown to death: dead ", not is_instance_valid(v) or v.dead, ", cross ", cross_.call(), " of ", look.call().filter(func(o): return o.job in ["guard", "wizard"] and o.global_position.distance_to(P.global_position) < 62.0).size(), ", checks ", C.n, " failed ", C.bad)
+	C.ok(cross_.call() > 0, "died of it: a fight at once (%d cross)" % cross_.call())
+
+
+## whose health shows, from how far, and for how long. "part=bars"
+func _bars() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.ui.hud.visible = false
+	G.rules.hurt = false
+	B._grid(2, 1, 960, 540)
+	var o: Vector3 = T.at(Vector3(420, 0, 7620))
+	P.global_position = o + Vector3(0, .2, 0)
+	await G.wait(1.0)
+	var l := []
+	for x in [10.0, 25.0, 40.0, 55.0, 75.0]:
+		var c = M.spawn("boar", T.at(o + Vector3(x * .22 - 6.0, 0, -x)), {})
+		c.put("root", 20.0)
+		c.hp = c.maxhp * .5
+		l.append(c)
+	M.photo = true
+	await G.wait(.6)
+	_from(o + Vector3(0, 2.5, 0), o + Vector3(-1, .5, -20))
+	for c in l:
+		print("rooms bars boar ", int(c.global_position.distance_to(P.cam.global_position)), " m off, shows up to ", c.bar.visibility_range_end)
+	await B._put(2, 960, 540)
+	l[0].hp = l[0].maxhp
+	await G.wait(.3)
+	print("rooms bars well again: shown ", l[0].bar.visible)
+	for c in l:
+		c.queue_free()
+		G.creatures.erase(c)
+	G.folk_on = true
+	var K = G.life.crowd
+	K.reset()
+	var p: Vector3 = T.at(K.towns["capital"].c + Vector3(0, 0, 14))
+	P.global_position = p
+	await G.wait(6.0)
+	for i in 12:
+		for c in G.creatures:
+			if c.kind == "local":
+				c.hp = c.maxhp * .6
+		_from(p + Vector3(0, 7, 8), p + Vector3(0, 0, -16))
+		await G.wait(.05)
+	var near_: Array = G.creatures.filter(func(c): return c.kind == "local" and c.bar != null)
+	print("rooms bars people hurt: ", near_.size(), ", close enough to see: ", near_.filter(func(c): return c.bar.global_position.distance_to(P.cam.global_position) < c.bar.visibility_range_end).size())
+	await B._put(2, 960, 540)
+	B._save("bars")
+
+
+## nothing of yours shows on the outside of a giant. "part=tucked"
+func _tucked() -> void:
+	var P = G.player
+	G.ui.hud.visible = false
+	P.global_position = G.terrain.at(Vector3(420, 0, 7620))
+	B._grid(3, 2, 640, 480)
+	for h in [int(C.opt("held", "2"))]:
+		G.look = P.LOOK.full(P.LOOK.IDEAS["Horned detective"].merged({"held": h}, true))
+		P.restyle()
+		await G.wait(1.0)
+		print("rooms tucked before, weapon ", h, ": shows ", P.staff.visible, " ", P.sheath != null and P.sheath.visible)
+		P.lg._colossus(Vector3.ZERO, Vector3.ZERO)
+		await G.wait(3.0)
+		var seen := 0
+		for i in 60:
+			if i == 30:
+				P.vel.y = 12.0
+				P.air = true
+			await G.wait(.03)
+			seen += int(P.staff.visible or P.sheath != null and P.sheath.visible)
+			if i in [5, 40]:
+				M.photo = true
+				var c: Vector3 = P.global_position
+				_from(c - P.facing() * 13.0 + Vector3(0, 17, 0), c + Vector3(0, 12.0, 0))
+				await B._put(3, 640, 480)
+				M.photo = false
+		P.steed.off()
+		await G.wait(4.5)
+		print("rooms tucked as a giant: shown in ", seen, " of 60 moments; after: riding '", P.steed.k, "' weapon ", P.staff.visible)
+		await B._put(3, 640, 480)
+	B._save("tucked")
+
+
 ## every crop around the distance where the painted field takes over. "part=handover"
 func _handover() -> void:
 	var P = G.player
@@ -2313,14 +2472,18 @@ func _cross() -> void:
 	P.global_position = w.global_position + Vector3(1.6, .1, 0)
 	var u: Array = M._near_use()
 	print("rooms cross calm: ", u.slice(0, 1), " ", u[2] if u.size() > 2 else "")
-	G.life.crowd.harm(w, G.net.me, 60.0)
+	for i_ in 3:
+		G.life.crowd.harm(w, G.net.me, 100 + i_)
+		await G.wait(.4)
 	print("rooms cross after a blow: window ", G.ui.open, " enemy ", w.enemy(P), " cross ", w.cross())
 	u = M._near_use()
 	print("rooms cross offered: ", u.slice(0, 1))
 	w.mad[G.net.me] = G.now - 1.0
 	u = M._near_use()
 	print("rooms cross calm again: ", u.slice(0, 1))
-	G.life.crowd.harm(w, G.net.me, 60.0)
+	for i_ in 3:
+		G.life.crowd.harm(w, G.net.me, 100 + i_)
+		await G.wait(.4)
 	await G.wait(.3)
 	print("rooms cross after me: ", w.cross(), " ", w.tgt == P)
 	P.dead = true
