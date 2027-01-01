@@ -1,6 +1,6 @@
 extends "res://scripts/legends.gd"
 ## The spectacular half of the legends: sky, sea, storms, drawn lines and things that wake up.
-const SELF := ["fly", "titan", "giant", "haste", "invis", "phoenix", "mist", "blink", "timestop", "rewind", "turnsky", "fairsky", "clones", "keep", "moon", "feather", "rainbow", "cleave", "tidebind", "stonecall", "telek", "nuke", "supernova", "zeus", "shrine", "kame", "sparrow", "punch", "flurry", "blackhole", "furnace", "hollow"]
+const SELF := ["overdue", "barge", "walkoff", "fly", "titan", "giant", "haste", "invis", "phoenix", "mist", "blink", "timestop", "rewind", "turnsky", "fairsky", "clones", "keep", "moon", "feather", "rainbow", "cleave", "tidebind", "stonecall", "telek", "nuke", "supernova", "zeus", "shrine", "kame", "sparrow", "punch", "flurry", "blackhole", "furnace", "hollow"]
 const Line := preload("res://scripts/line.gd")
 var free := false        # the last cast was only the first half of a spell
 var rb = null            # first end of a rainbow, waiting for the second

@@ -377,9 +377,9 @@ func _process(dt: float) -> void:
 	for e in p.buffs:
 		if p.has_buff(e):
 			bs.append("%s %ds" % [D.BUFF[e][0], int(p.buffs[e] - G.now)])
-	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix", "wolf", "golden", "arms"]:
+	for e in ["fly", "titan", "giant", "haste", "invis", "phoenix", "wolf", "golden", "arms", "walkoff"]:
 		if p.has_state(e):
-			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward", "wolf": "The wolf is out", "golden": "Golden", "arms": "Four arms"}[e], int(p.states[e] - G.now)])
+			bs.append("%s %ds" % [{"fly": "Flying", "titan": "Titan strength", "giant": "Giant", "haste": "Quicksilver", "invis": "Unseen", "phoenix": "Phoenix ward", "wolf": "The wolf is out", "golden": "Golden", "arms": "Four arms", "walkoff": "Walking it off"}[e], int(p.states[e] - G.now)])
 	shb.text = "\n".join(PackedStringArray(bs))
 	for i in 8:
 		var ic = bar_i[i]

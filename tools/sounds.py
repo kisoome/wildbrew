@@ -1232,7 +1232,29 @@ def flare():
     save("earring", room(x, .8, .12, 9000)[:n], .42, fade=.6)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar", "weather", "flare"]:
+def horse():
+    # one hoof at a time; who rides decides when the next one comes down (creature.gd: beats)
+    def turf():      # a weight on earth: a short deep thump, a hollow cup on top of it, a little grit
+        d = .26; t = T(d)
+        f = rng.uniform(72, 84)
+        x = np.sin(TAU * (f * t + 1.9 * (1 - np.exp(-t * 46)))) * np.exp(-t * 21) * 1.0
+        x += struck([rng.uniform(205, 240), rng.uniform(330, 380), rng.uniform(560, 640)], [.50, .34, .12], [.030, .020, .010], d, .0015)
+        x += noise(d, 140, 900) * np.exp(-t * 62) * 1.5
+        x += noise(d, 900, 3200) * np.exp(-np.abs(t - .028) * 75) * .16
+        return room(x, .35, .07, 2600)
+
+    def clop():      # the same on stone: two halves of a coconut, as everybody knows
+        d = .24; t = T(d)
+        k = rng.uniform(.95, 1.06)
+        x = struck([520 * k, 865 * k, 1310 * k, 2120 * k], [1., .72, .30, .12], [.030, .022, .013, .006], d, .0009)
+        x += np.sin(TAU * 105 * t) * np.exp(-t * 32) * .45
+        x += noise(d, 700, 4200) * np.exp(-t * 190) * .9
+        return room(x, .5, .13, 5200)
+    vary("hoofbeat", 5, turf, .62)
+    vary("clop", 5, clop, .46)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar", "weather", "flare", "horse"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)

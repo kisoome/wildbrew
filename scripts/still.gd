@@ -53,6 +53,7 @@ class Embers:
 
 class Things:
 	var fire := Embers.new()
+	var soft := false
 	var TREE: Dictionary:
 		get:
 			return G.world.TREE

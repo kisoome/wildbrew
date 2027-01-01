@@ -455,9 +455,14 @@ func _strike(dt: float) -> void:
 
 func _slam(p: Vector3, r: float, k: float) -> void:
 	p = G.terrain.surf(p)
+	G.fx.ring(p, r * 1.4, "earth", .45)      # the ground stays as it is: they would be standing in their own hole before long
+	G.fx.dust(p, r * .8)
+	G.fx.shake(minf(.7, r * .10), p)
+	Sfx.at("boom_s", p, 3)
 	_W().soft = true      # they never did get through the wall by hitting it
-	_thud(p, r, k, "earth", .5 * sc)
+	_W().hurt(p, r * .8, 70, "earth")
 	_W().soft = false
+	_hurt_at(p, r, k, "earth", 11)
 
 
 func _sweep(p: Vector3, r: float, k: float, kb: Vector3, turn := 0) -> void:
@@ -540,10 +545,10 @@ func _pose(_p: float, _go: float, _wind: float, sp: float) -> void:
 	if doze > 0 and mv == "":
 		bk.add("chest", .30, 0, 0, doze); bk.mix("neck", doze, .35); bk.mix("head", doze, .45 + sin(t * .8) * .05)
 	bk.settle(dt)
-	var ph := signf(sin(bk.gait))
+	var ph := signf(cos(bk.gait))
 	if ph != step_ and sp > 1.0 and not air:
 		step_ = ph
-		var f := _w("footL" if ph > 0 else "footR")
+		var f := _w("footL" if ph < 0 else "footR")
 		Sfx.at("step", f, 4 + sc * 4, .36 / sqrt(maxf(.5, sc)))
 		G.fx.shake(minf(.22, .05 * sc + sp * .006), f)
 		if f.distance_to(G.player.global_position) < 90:

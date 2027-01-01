@@ -23,6 +23,7 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | Q / Z | Drink potion / next potion |
 | R | Unmake the Hour, once you know it (always in the sandbox). With the drum on: another sound |
 | E | Pick, catch, talk, trade, open, ride a horse, get on and off |
+| W S / A D / Space in the moon buggy | Throttle and brake / steer / handbrake |
 | F, V, G | What your kind can do |
 | Left / right mouse as a giant | Punch (look down to stamp) / slam with both fists |
 | Space, many times | Wriggle out when a giant has you |
@@ -108,7 +109,7 @@ Pause has separate volumes for sounds, music and nature.
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 148 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
+Some trios make one of 152 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
 
 The last three depend on how long you keep your hand on the ground. Tap, and something small and embarrassed turns up; hold, and it goes all the way to something the size of a hill. Each has its own moves on the right mouse button, and big ones keep eating mana.
 

@@ -370,8 +370,9 @@ func _castle(k: Vector3) -> void:
 # ------------------------------------------------------------ out in the country
 func _country() -> void:
 	for f in I.fields:
-		W.crops.append([S.at(f[0], f[1]), f[4], f[2] - 1.5, f[3] - 1.5])
-		if Vector2(f[0] - C.x, f[1] - C.z).length() < I.rings[1][0]:
+		var inside: bool = Vector2(f[0] - C.x, f[1] - C.z).length() < I.rings[1][0]
+		W.crops.append([S.at(f[0], f[1]), f[4], f[2] - 1.5, f[3] - 1.5, f[5], 1.0 if inside else .4])
+		if inside:
 			S.P("scarecrow", Vector3(f[0], 0, f[1]), 1.0, f[4] + rng.randf_range(-.4, .4))
 	for h in I.ham:
 		var c: Vector3 = S.at(h[1], h[2])

@@ -13,18 +13,18 @@ const MORE := {
 	"eye": ["2fa39a", "4a7ae0", "6ad8ff", "7a4a2a", "2a1a18", "5aa04a", "a85ae0", "e0a02a", "ff3a3a", "f4f4ff", "ff8ac0", "c8d02a"],
 	"": ["f4f0ea", "a8a8b4", "3a3448", "17151f", "b8283a", "e8602a", "ffb02a", "f0dc6a", "5a9a3a", "2f8f8a", "4ab0e8", "2a4ab0", "1e2850", "6a3a86", "d8689a", "7a4a2a", "c8a878"]}
 
-const HAIRS := {0: "Windswept", 1: "Side braid", 2: "Spiky", 3: "Curls", 4: "Two buns", 5: "Wild spikes", 6: "Standing spikes", 23: "Upright flame", 7: "Undercut", 8: "Brushed up", 9: "Soft and loose", 11: "Sunburst", 22: "Long mane", 19: "Mohawk", 28: "Slicked back", 21: "Over one eye", 30: "Framed, tied low", 12: "Chin length", 13: "Tied back", 26: "Long, parted", 14: "Long, straight", 10: "Royal braid", 15: "Twin tails", 16: "High ponytail", 27: "Two braids", 24: "Drills", 17: "Bob", 25: "Bowl", 18: "Cloud", 20: "Locks", 29: "None"}
+const HAIRS := {0: "Windswept", 1: "Side braid", 2: "Spiky", 3: "Curls", 4: "Two buns", 5: "Wild spikes", 6: "Standing spikes", 23: "Upright flame", 7: "Undercut", 8: "Brushed up", 9: "Soft and loose", 11: "Sunburst", 22: "Long mane", 19: "Mohawk", 28: "Slicked back", 31: "Combed up, one curl", 21: "Over one eye", 30: "Framed, tied low", 12: "Chin length", 13: "Tied back", 26: "Long, parted", 14: "Long, straight", 10: "Royal braid", 15: "Twin tails", 16: "High ponytail", 27: "Two braids", 24: "Drills", 17: "Bob", 25: "Bowl", 18: "Cloud", 20: "Locks", 29: "None"}
 const EYES := {0: "Bright", 1: "Sharp", 2: "Half shut", 3: "Slit", 7: "Large", 9: "Ringed", 10: "Tiny pupils", 5: "Glowing", 8: "Blazing", 6: "Dots", 4: "Smiling", 11: "Crossed out", 14: "Grim", 15: "Three commas", 16: "Empty", 17: "Long lashes", 18: "White", 19: "One colour", 20: "Spiral", 21: "Rings"}
 const WINKS := {0: "Both open", 1: "Left one shut", 2: "Right one shut"}
 const BROWS := {0: "Soft", 1: "Heavy", 2: "Thin", 3: "Fierce", 4: "Worried", 6: "Split", 7: "Short", 5: "None"}
-const MOUTHS := {0: "Smile", 1: "Straight", 2: "Grin", 3: "Laughing", 4: "Frown", 5: "Cat", 6: "Fangs", 7: "Smirk", 8: "Stitched", 9: "Oh", 10: "Pout", 11: "Far too wide", 13: "Full lips", 12: "None"}
-const BEARDS := {0: "Clean", 1: "Short beard", 2: "Grand beard", 3: "Goatee", 4: "Moustache", 6: "Thin moustache", 5: "Jawline"}
+const MOUTHS := {0: "Smile", 1: "Straight", 2: "Grin", 3: "Laughing", 4: "Frown", 5: "Cat", 6: "Fangs", 7: "Smirk", 8: "Stitched", 9: "Oh", 10: "Pout", 11: "Far too wide", 14: "Matchstick", 13: "Full lips", 12: "None"}
+const BEARDS := {0: "Clean", 1: "Short beard", 2: "Grand beard", 3: "Goatee", 4: "Moustache", 6: "Thin moustache", 5: "Jawline", 7: "Stubble"}
 const MARKS := {0: "None", 1: "Whiskers", 2: "Cursed lines", 3: "Scar", 4: "Crossed scar", 5: "Freckles", 6: "Torn lines", 7: "Nose stripe", 8: "Triangles", 9: "Diamond", 10: "Tears", 11: "Painted band", 12: "Stitches", 13: "Flames", 14: "Star", 15: "Third eye", 16: "Scar across the nose", 17: "Long scar", 18: "Lines from the eyes"}
 const MASKS := {0: "None", 1: "Round glasses", 2: "Square glasses", 3: "Black shades", 9: "Monocle", 13: "Scouter", 4: "Blindfold", 5: "Eyepatch", 6: "Cloth mask", 8: "Demon jaw", 12: "Half mask", 7: "Fox mask", 14: "Spiral mask", 10: "Plaster", 11: "Bandages"}
 const HATS := {5: "None", 0: "Hedge-witch", 1: "Star-gazer", 2: "Toadstool", 3: "Flower crown", 4: "Straw hat", 7: "Metal headband", 23: "Headband over one eye", 8: "Hood", 22: "Cat hood", 15: "Bandana", 13: "Cap", 16: "Knitted", 10: "Beret", 9: "Top hat", 14: "Three corners", 21: "Officer's", 20: "Straw cone", 24: "Straw cone with paper strips", 17: "Turban", 18: "Tiara", 11: "Horned helm", 12: "Knight's helm", 19: "Headphones", 25: "Space helmet", 26: "Space helmet, visor up", 6: "Crown"}
-const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 22: "Sailor blouse", 23: "Wide open collar", 20: "Cloud robe", 21: "Coat with flames", 12: "Plate armour", 24: "Space suit", 14: "Nothing"}
+const TOPS := {0: "Apprentice robe", 18: "Hero suit", 19: "Hero suit, no sleeves", 1: "Fighting gi", 2: "Hooded uniform", 3: "High collar", 4: "Kimono", 5: "Armoured dress", 6: "Ninja jacket", 7: "Scout jacket", 16: "Field vest", 13: "Mage's dress", 15: "Long coat", 25: "Trench coat, shirt and tie", 8: "T-shirt", 9: "Hoodie", 10: "Vest", 11: "Waistcoat", 17: "Blouse and tie", 22: "Sailor blouse", 23: "Wide open collar", 20: "Cloud robe", 21: "Coat with flames", 12: "Plate armour", 24: "Space suit", 14: "Nothing"}
 const PANTS := {0: "Leggings", 7: "Trousers", 12: "Bound at the shins", 1: "Baggy", 2: "Wide, pleated", 9: "Balloons", 8: "Torn", 3: "Shorts", 4: "Short skirt", 5: "Long skirt", 10: "Front cloth", 11: "Underwear", 13: "Space suit", 6: "Plate"}
-const SHOES := {0: "Boots", 3: "Tall boots", 4: "Soft boots", 2: "Trainers", 8: "Shoes and socks", 1: "Sandals", 7: "Wooden sandals", 6: "Plate", 9: "Moon boots", 5: "Barefoot"}
+const SHOES := {0: "Boots", 3: "Tall boots", 4: "Soft boots", 2: "Trainers", 8: "Shoes and socks", 10: "Two-tone shoes", 1: "Sandals", 7: "Wooden sandals", 6: "Plate", 9: "Moon boots", 5: "Barefoot"}
 const GLOVES := {0: "None", 2: "Gloves", 3: "Fingerless", 6: "Long gloves", 1: "Wristbands", 5: "Wraps", 7: "Bangles", 8: "Hero gloves", 9: "Space gloves", 4: "Gauntlets"}
 const CAPES := {1: "None", 0: "Cape", 2: "Long, hooded", 3: "Shoulder cape", 7: "One shoulder", 4: "Torn", 5: "High collar", 6: "Fur collar", 8: "Two tails", 9: "Hero cape", 10: "Broad shoulders", 11: "Coat over the shoulders"}
 const BELTS := {0: "None", 1: "Buckled", 2: "Champion's", 4: "Fighter's knot", 3: "Sash", 5: "Pouches", 6: "Two belts", 7: "Rope"}
@@ -35,14 +35,14 @@ const GUARDS := {0: "None", 1: "Hanging guards", 2: "Steel hip plates"}
 const UNDER := [7, 15, 23]
 ## these sit on one side, and can sit on the other: slot -> [which, where that is kept]
 const SIDED := {"marks": [[3, 4, 14, 17], "markside"], "mask": [[5, 7, 9, 13], "maskside"], "hat": [[23, 10], "hatside"]}
-const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel", 9: "Air pack", 8: "War fan"}
+const BACKS := {0: "Nothing", 2: "Crossed blades", 1: "Great slab", 3: "Giant scroll", 6: "Gourd", 4: "Shield", 5: "Quiver", 7: "Satchel", 10: "Chained tome", 9: "Air pack", 8: "War fan"}
 const NECKS := {1: "None", 0: "Scarf", 2: "Big scarf", 3: "Choker", 4: "Bow", 5: "Beads", 6: "Pendant", 7: "Bell", 8: "Ruff"}
 const EARS := {-1: "As my kind", 0: "Round", 2: "Pointed", 1: "Long", 3: "Wolf", 4: "Cat", 9: "Fox", 8: "Rabbit", 5: "Fins", 7: "Leaves", 6: "None"}
-const HORNS := {-1: "As my kind", 0: "None", 1: "Small", 2: "Curved", 3: "Ram", 4: "Swept back", 5: "One", 6: "Antlers", 7: "Halo"}
-const TAILS := {-1: "As my kind", 0: "None", 1: "Wolf", 2: "Cat", 5: "Fox", 8: "Nine tails", 6: "Monkey", 3: "Dragon", 4: "Imp", 7: "Fish"}
+const HORNS := {-1: "As my kind", 0: "None", 1: "Small", 8: "Short, one chipped", 2: "Curved", 3: "Ram", 4: "Swept back", 5: "One", 6: "Antlers", 7: "Halo"}
+const TAILS := {-1: "As my kind", 0: "None", 1: "Wolf", 2: "Cat", 5: "Fox", 8: "Nine tails", 6: "Monkey", 3: "Dragon", 9: "Long and smooth", 4: "Imp", 7: "Fish"}
 const WINGS := {-1: "As my kind", 0: "None", 1: "Fairy", 2: "Bat", 3: "Dragon", 4: "Feathered"}
 const BUILDS := {0: "A person", 1: "A drum"}
-const HELD := {0: "Crooked staff", 3: "Mage's staff", 4: "Wand", 9: "Stage wand", 1: "Holy sword", 2: "Katana", 7: "Huge slab", 5: "Scythe", 6: "Spear", 8: "Bare hands"}
+const HELD := {0: "Crooked staff", 3: "Mage's staff", 4: "Wand", 9: "Stage wand", 10: "Double barrel", 1: "Holy sword", 2: "Katana", 7: "Huge slab", 5: "Scythe", 6: "Spear", 8: "Bare hands"}
 ## slot -> [drawer, what there is, the colours it takes]
 const SLOT := {
 	"hair": ["hair", HAIRS, ["hairc", "hairc2"]], "eyes": ["face", EYES, ["eye", "eye2"]], "wink": ["face", WINKS, []], "brows": ["face", BROWS, ["browc"]], "mouth": ["face", MOUTHS, ["lipc"]], "beard": ["face", BEARDS, ["browc"]],
@@ -58,7 +58,7 @@ const COL := {"lipc": "d23a55", "buildc": "2f9a98", "buildc2": "e8602a", "skin":
 const DEF := {"v": 2, "race": 0, "hair": 0, "eyes": 0, "brows": 0, "mouth": 0, "beard": 0, "marks": 0, "mask": 0, "ears": -1, "horns": -1, "hat": 0, "top": 0, "pants": 0, "belt": 0, "shoes": 0, "gloves": 0, "cape": 0, "back": 0, "neck": 0, "tail": -1, "wings": -1, "held": 0, "build": 0, "wink": 0, "armour": 0, "guard": 0, "markside": 0, "maskside": 0, "hatside": 0, "hatunder": 0,
 	"tall": 1.0, "wide": 1.0, "head": 1.0}
 ## what each was painted in, where that is not plain grey; left in that colour until you pick another
-const INK := {"mouth13": "c83a50", "hat25": "f8f5ee", "hat25b": "ffc24a", "hat26": "f8f5ee", "hat26b": "ffc24a", "top24b": "e8503a", "pants13b": "e8503a", "shoes9b": "d5d8e6", "gloves9b": "e8503a", "back9": "f4f4fa", "back9b": "e8503a", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "top20": "1e1c2a", "top20b": "c8202c", "top21b": "e0502a", "pants12b": "f0ece2", "hat24": "d8b878", "hat24b": "f8f4ea", "back8": "d8b88a", "back8b": "2a2430", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
+const INK := {"mouth13": "c83a50", "back10": "7a4a2e", "back10b": "d8b45a", "top25": "3a5a9a", "top25b": "6a3a86", "hat25": "f8f5ee", "hat25b": "ffc24a", "hat26": "f8f5ee", "hat26b": "ffc24a", "top24b": "e8503a", "pants13b": "e8503a", "shoes9b": "d5d8e6", "gloves9b": "e8503a", "back9": "f4f4fa", "back9b": "e8503a", "build1b": "e8602a", "top0": "2f8f8a", "top0b": "f2c14e", "top20": "1e1c2a", "top20b": "c8202c", "top21b": "e0502a", "pants12b": "f0ece2", "hat24": "d8b878", "hat24b": "f8f4ea", "back8": "d8b88a", "back8b": "2a2430", "pants0": "4b3a5e", "shoes0": "7a4a2a", "shoes0b": "c98d52", "cape0": "6a3a86", "neck0": "f0b23a", "hat0": "7a429c", "hat0b": "f2c14e", "hat1": "7a429c", "hat2": "d8432f", "hat2b": "f6ead2", "hat3": "ff8ab8", "hat4": "c8a868", "hat4b": "b83a3a",
 	"hat18": "ffd766", "hat20": "d8b878", "hat11b": "e8dcc0", "horns7": "ffd766", "wings1": "d8f4ff", "wings4": "ffffff", "back1": "c8d0e0", "back4": "9a9a9a", "back5": "8a5530", "back6": "d8b07a", "gloves7": "ffd766", "neck6": "ffd766", "neck8": "fff8ec", "mask13": "5ad86a"}
 const INK_L := {"eyes": "2fa39a", "eyesr": "2fa39a", "browsh": "a8431f", "beardh": "e8e2da", "hairh": "e06a2c", "bodyh": "e06a2c", "torsoh": "e06a2c", "armsh": "e06a2c", "legsh": "e06a2c", "feeth": "e06a2c", "earsh": "e06a2c", "tailh": "e06a2c"}
 ## how each kind of person is put together: name, body, what comes with it, how it is coloured to begin with, height
@@ -80,6 +80,7 @@ const KIND := [
 	["Fox spirit", 0, {"ears": 9, "tail": 5}, {"skin": "ffe0c4", "eye": "e0a02a", "eyes": 3}, .98]]
 ## whole outfits to start from
 const IDEAS := {
+	"Horned detective": {"race": 0, "skin": "9cb6e0", "hair": 31, "hairc": "241c2c", "browc": "241c2c", "eyes": 2, "eye": "ff5a2a", "brows": 1, "mouth": 14, "beard": 7, "mask": 2, "maskc": "1c1820", "ears": 2, "horns": 8, "hornc": "e8dcc4", "tail": 9, "tailc": "7a4ab0", "top": 25, "topc": "14223f", "topc2": "6a3a86", "pants": 7, "pantsc": "3a3a48", "pantsc2": "2a1c18", "shoes": 10, "shoesc": "8a5a38", "shoesc2": "3a2418", "back": 10, "backc": "7a4a2e", "backc2": "d8b45a", "cape": 1, "neck": 1, "hat": 5, "held": 10, "tall": 1.12, "wide": 1.14},
 	"Moonwalker": {"race": 0, "hat": 25, "hatc": "f8f5ee", "hatc2": "ffc24a", "top": 24, "topc": "f8f5ee", "topc2": "e8503a", "pants": 13, "pantsc": "f8f5ee", "pantsc2": "e8503a", "shoes": 9, "shoesc": "f8f5ee", "shoesc2": "a8aec4", "gloves": 9, "glovesc": "f8f5ee", "glovesc2": "e8503a", "back": 9, "backc": "f4f4fa", "backc2": "e8503a", "cape": 1, "neck": 1, "held": 8},
 	"Orange-gi fighter": {"race": 0, "tail": 6, "skin": "f6c9a0", "hair": 5, "hairc": "1c1820", "eyes": 1, "eye": "2a1a18", "brows": 1, "mouth": 7, "top": 1, "topc": "f07a1e", "topc2": "2a4ab0", "pants": 1, "pantsc": "f07a1e", "shoes": 4, "shoesc": "2a4ab0", "shoesc2": "e8c04a", "gloves": 1, "glovesc": "2a4ab0", "cape": 1, "neck": 1, "hat": 5, "held": 8},
 	"Golden fighter": {"race": 0, "tail": 6, "skin": "f6c9a0", "hair": 6, "hairc": "ffe23a", "eyes": 1, "eye": "2fd8b0", "brows": 3, "mouth": 1, "top": 1, "topc": "f07a1e", "topc2": "2a4ab0", "pants": 1, "pantsc": "f07a1e", "shoes": 4, "shoesc": "2a4ab0", "shoesc2": "e8c04a", "gloves": 1, "glovesc": "2a4ab0", "cape": 1, "neck": 1, "hat": 5, "held": 8},
@@ -276,7 +277,7 @@ static func frame(look: Dictionary, form := "") -> Vector3:
 	return Vector3(h * l.wide, h, h * l.wide)
 
 
-const REACH := {0: .68, 1: .74, 2: .72, 3: .66, 4: .36, 5: .75, 6: .80, 7: .84, 8: .0, 9: .37}
+const REACH := {0: .68, 1: .74, 2: .72, 3: .66, 4: .36, 5: .75, 6: .80, 7: .84, 8: .0, 9: .37, 10: .48}
 
 
 ## what is held; nothing, for bare hands

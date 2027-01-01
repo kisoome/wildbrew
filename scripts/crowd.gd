@@ -291,7 +291,10 @@ func awake(job: String) -> bool:
 
 func tick(dt: float) -> void:
 	_cooking()
-	if G.net.client or towns.is_empty():
+	if G.net.client:
+		return
+	even()
+	if towns.is_empty():
 		return
 	for n in towns:
 		var T: Dictionary = towns[n]
@@ -371,11 +374,34 @@ func shape(pid: int):
 	return G.net.pals[pid].shape if G.net.pals.has(pid) else null
 
 
+## whoever is after you does not go on talking shop
+func hush(o) -> void:
+	if o.cross() and G.ui.open == "talk" and G.life.partner == o:
+		G.life.partner = null
+		G.ui.close()
+
+
 func _out_loud(o, s: String) -> void:
 	if o.has_method("shout"):
 		o.shout(s)
 	else:
 		o.say(s)
+
+
+## that evens it out: whoever died has nobody after them any more
+func even() -> void:
+	if G.net.client or wrong.is_empty():
+		return
+	for pid in wrong.keys():
+		var who_ = shape(pid)
+		if who_ != null and who_.dead:
+			wrong.erase(pid)
+			for o in G.creatures:
+				if o.kind in ["wizard", "local"] and o.mad.has(pid):
+					o.mad.erase(pid)
+					G.net.act(o, "mad", [pid, 0.0])
+					if o.tgt != null and is_instance_valid(o.tgt) and is_same(o.tgt, who_):
+						o.tgt = null
 
 
 ## somebody hurt one of ours. A stray spark is forgiven; anything more is not
@@ -397,6 +423,8 @@ func harm(c, pid: int, n: float) -> void:
 				said += 1
 				_out_loud(o, CROSS.pick_random())
 			o.mad[pid] = G.now + (45.0 if c.dead else 26.0)
+			G.net.act(o, "mad", [pid, 45.0 if c.dead else 26.0])
+			hush(o)
 			o.scared = 0.0
 			o.think = minf(o.think, .15)
 		elif not brave:

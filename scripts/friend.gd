@@ -96,6 +96,8 @@ func take(a: Array) -> void:
 	wall_on = fl & 32 > 0
 	if a.size() > 22 and steed.k != "":
 		steed.pool = clampf(float(a[22]), 0, 1) * steed.KIND[steed.k][6]
+		if a.size() > 23 and a[23] is float and is_finite(a[23]):
+			steed.far_y = a[23]
 	age = 0.0
 	if first:
 		first = false

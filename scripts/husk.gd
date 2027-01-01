@@ -6,6 +6,7 @@ var bk
 var sc := 1.5
 var t := 0.0
 var back := false
+var fall_ := 0.0
 var mats := []
 
 
@@ -32,7 +33,9 @@ func _process(dt: float) -> void:
 	t += dt
 	var T := 1.35
 	var p := n.global_position
-	n.global_position.y = move_toward(p.y, G.terrain.walk(p.x, p.z, p.y), dt * 16)
+	var gy: float = G.terrain.walk(p.x, p.z, p.y)
+	fall_ = fall_ + 26.0 * dt if p.y > gy + .05 else 0.0
+	n.global_position.y = maxf(gy, p.y - fall_ * dt) if p.y > gy else move_toward(p.y, gy, dt * 16)
 	var f := Vector3(sin(n.rotation.y), 0, cos(n.rotation.y)) * (-1.0 if back else 1.0)
 	n.rotation.x = lerpf(n.rotation.x, 0.0, minf(1, dt * 6))
 	n.rotation.z = lerpf(n.rotation.z, 0.0, minf(1, dt * 6))

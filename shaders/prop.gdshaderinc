@@ -97,7 +97,7 @@ void fragment() {
 		vec2 jo = abs(fract(vec2(al / 7. , wp.y / 5.)) - .5) * vec2(7., 5.);
 		float fw = fwidth(wp.y);
 		c *= 1. - .17 * wall_ * (1. - smoothstep(.05, .05 + fw, 2.5 - jo.y)) * (1. - smoothstep(.1, .5, fw));
-		if (wall_ < .5) c *= .9 + .2 * texture(noise_tex, wp.xz * .09).r;
+		if (wall_ < .5) c = vec3(.716, .624, .479) * (.9 + .2 * texture(noise_tex, wp.xz * .09).r);      // where two pieces lie in the same plane they have to look the same
 	} else if (rocky > .5) {
 		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz;
 		bool moss = COLOR.g > COLOR.r * 1.12 && COLOR.g > COLOR.b * 1.12;

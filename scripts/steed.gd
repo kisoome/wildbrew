@@ -184,6 +184,7 @@ func off() -> void:
 
 
 ## how much of it is left, 0 to 1
+var far_y := 0.0         # which way it faces, says whoever drives it
 func share() -> float:
 	return clampf(pool / KIND[k][6], 0, 1) if k != "" else 1.0
 
@@ -249,6 +250,59 @@ func settled() -> bool:
 
 
 ## yours only: where you are going, in place of legs. Returns true if it took care of everything
+var helm := 0.0          # how far the front wheels are turned. Left is more
+var skid := 0.0          # how much of it goes sideways
+var spun := 0.0          # how fast it comes round
+var gas_v := 0.0
+
+## four wheels: throttle, brake, and a wheel to steer with. It goes where its front wheels point, and only while it rolls
+func wheel(dt: float, iv: Vector2, sprint: bool, ui: bool) -> void:
+	var K: Array = KIND[k]
+	var F_ := Vector3(sin(dy), 0, cos(dy))
+	var L_ := Vector3(cos(dy), 0, -sin(dy))
+	var v := own.vel as Vector3
+	var vf := v.dot(F_)
+	var vs := v.dot(L_)
+	var go := -iv.y if settled() else 0.0
+	var top: float = K[4] if sprint else K[3]
+	var hand: bool = not ui and Input.is_physical_key_pressed(KEY_SPACE) or own.gas2
+	helm = move_toward(helm, -iv.x * lerpf(.62, .15, smoothstep(2.0, 26.0, absf(vf))) * (1.5 if hand else 1.0), dt * (2.6 if absf(iv.x) > .1 else 3.6))
+	gas_v = lerpf(gas_v, absf(go), minf(1, dt * 6.0))
+	if not own.air:
+		var n_: Vector3 = G.terrain.normal(own.global_position.x, own.global_position.z, own.global_position.y)
+		vf += n_.dot(F_) * 7.0 * dt      # downhill goes by itself
+		if absf(go) > .05 and (signf(go) == signf(vf) or absf(vf) < .6):
+			var lim := top if go > 0 else 8.0
+			if absf(vf) < lim:
+				vf += go * (15.0 if sprint else 11.0) * dt * (1.0 - .55 * absf(vf) / lim)
+			else:
+				vf = move_toward(vf, lim * signf(vf), dt * 7.0)
+		elif absf(go) > .05:      # the other way: that is the brake
+			vf = move_toward(vf, 0.0, dt * 24.0)
+		else:
+			vf = move_toward(vf, 0.0, dt * (1.6 + absf(vf) * .16))
+		if hand:
+			vf = move_toward(vf, 0.0, dt * 8.0)
+		var was := spun
+		spun = vf / 2.1 * tan(helm)
+		var most := (13.0 if not hand else 24.0) / maxf(absf(vf), 3.0)      # wheels only hold so much
+		spun = lerpf(was, clampf(spun, -most, most), minf(1, dt * 9.0))
+		dy += spun * dt
+		# the car has turned; what it was doing has not. The tyres bring that round, some of it slips
+		F_ = Vector3(sin(dy), 0, cos(dy)); L_ = Vector3(cos(dy), 0, -sin(dy))
+		var old := Vector3(v.x, 0, v.z)
+		vs = lerpf(old.dot(L_), 0.0, 1.0 - exp(-dt * (1.5 if hand else 5.5)))
+	else:
+		spun = lerpf(spun, 0.0, minf(1, dt * .8))
+		dy += spun * dt
+		F_ = Vector3(sin(dy), 0, cos(dy)); L_ = Vector3(cos(dy), 0, -sin(dy))
+		vf = v.dot(F_); vs = v.dot(L_)
+	skid = vs
+	own.vel = F_ * vf + L_ * vs + Vector3(0, v.y, 0)
+	if mine():      # you sit in it, so you come round with it. Where you look is still up to you
+		own.yaw += spun * dt
+
+
 func drive(dt: float, iv: Vector2, sprint: bool, ui: bool) -> bool:
 	if k == "" or not flies():
 		return false
@@ -521,7 +575,7 @@ func _arrive(w: String) -> void:
 		G.fx.puffs(own.global_position + Vector3(0, 1.2, 0), 2.4, "wind", 18, .8, Color.WHITE)
 		G.fx.ring(own.global_position, 4, "wind", .4)
 	if mine():
-		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "horse": "Shift: gallop   Space: jump   E: get off", "colossus": "Left mouse: fists   Right mouse: slam   Look down and hit: stamp   Shift: run   E: climb out", "buggy": "Shift: full speed   Space: hop   E: get out", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off", "balloon": "Space: up   Ctrl: down   Shift: faster   E: get out"}[k], Color("ffe9b0"))
+		G.ui.toast({"dragon": "Space: up   Ctrl: down   Right mouse: fire   E: get off", "wolf": "Shift: run   Right mouse: bite   E: get off", "horse": "Shift: gallop   Space: jump   E: get off", "colossus": "Left mouse: fists   Right mouse: slam   Look down and hit: stamp   Shift: run   E: climb out", "buggy": "W: throttle   S: brake, reverse   A D: steer   Shift: full speed   Space: handbrake   E: get out", "toad": "Space: leap (hold it to go higher)   Right mouse: tongue   E: get off", "cloud": "Space: up   Ctrl: down   Shift: faster   E: get off", "balloon": "Space: up   Ctrl: down   Shift: faster   E: get out"}[k], Color("ffe9b0"))
 
 
 ## it goes, and you are still up where you were sitting. From there it is down, like for anybody else
@@ -533,7 +587,10 @@ func _step_off() -> void:
 	p.y = maxf(p.y, G.terrain.foot(p + Vector3(0, 1, 0)))
 	if p.y < o.y + .3 or G.terrain.open(p + Vector3(0, .9, 0)) < .1:
 		return
+	var was: Transform3D = n.global_transform if is_instance_valid(n) else Transform3D()
 	own.global_position = p
+	if is_instance_valid(n):      # you go up there. It does not
+		n.global_transform = was
 	own.vel = own.vel * Vector3(.6, 0, .6) + Vector3(0, maxf(3.0, own.vel.y * .5), 0)
 	own.air = true
 	own.wall_on = false
@@ -551,6 +608,8 @@ func _leave() -> void:
 		if k == "colossus":
 			var H: Node3D = load("res://scripts/husk.gd").new()
 			G.fx.add_child(H)
+			if not mine() and p.y > stood.origin.y + .5 and Vector2(p.x - stood.origin.x, p.z - stood.origin.z).length() < 12.0:      # the friend is up at the neck already
+				n.global_transform = stood
 			H.start(n, bk, KIND[k][1])
 			bk = null
 			n = null
@@ -650,6 +709,14 @@ func _move(dt: float) -> void:
 		want = own.yaw + PI
 	if breath_on():
 		want = own.yaw + PI
+	if k == "buggy":      # the wheels have already seen to that, and a friend says so
+		want = dy
+		if not mine():
+			var d_ := wrapf(far_y - dy, -PI, PI)
+			spun = lerpf(spun, d_ * 9.0, minf(1, dt * 8.0))
+			dy += d_ * minf(1, dt * 10.0)
+			helm = lerpf(helm, clampf(spun * 2.1 / maxf(sp, 2.0), -.6, .6), minf(1, dt * 6.0))
+			skid = v.dot(Vector3(cos(dy), 0, -sin(dy)))
 	var rate: float = {"dragon": 2.4, "wolf": 7.0, "horse": 4.5, "buggy": 3.4, "colossus": 3.2, "toad": 4.5, "cloud": 7.0, "kichi": 8.0, "bunta": 3.0, "balloon": 1.1, "manda": 3.2, "asp": 5.5, "katsuyu": 2.2, "slug": 4.0}.get(k, 4.5)
 	var dd := wrapf(want - dy, -PI, PI)
 	var turn := clampf(dd * rate, -2.6, 2.6)
@@ -692,16 +759,21 @@ func _move(dt: float) -> void:
 		"buggy":
 			roll += dt * v.dot(Vector3(sin(dy), 0, cos(dy))) / .42
 			for i in 4:
-				wheels[i].rotation = Vector3(roll, clampf(dd * 1.4, -.5, .5) if i < 2 else 0.0, 0)
+				wheels[i].basis = Basis(Vector3.UP, helm if i < 2 else 0.0) * Basis(Vector3.RIGHT, roll)
 				wheels[i].position.y = .42 + sin(t * 9.0 + i * 1.9) * .035 * clampf(sp / 10.0, 0, 1)
 			if not own.air:
 				var g: Vector3 = G.terrain.normal(own.global_position.x, own.global_position.z, own.global_position.y)
 				var f := Vector3(sin(dy), 0, cos(dy))
 				var r := Vector3(cos(dy), 0, -sin(dy))
 				tilt = lerpf(tilt, atan2(g.dot(f), g.y), fast)
-				bank = lerpf(bank, -atan2(g.dot(r), g.y), fast)
+				bank = lerpf(bank, -atan2(g.dot(r), g.y) + clampf(spun * sp * .007, -.13, .13), fast)
+				if absf(skid) > 3.0 and fmod(t, .05) < dt:
+					for q_ in [-.9, .9]:
+						G.fx.dust(own.global_position - f * 1.1 + r * q_, .5 + absf(skid) * .05)
 				if sp > 4.0 and fmod(t, .09) < dt:
 					G.fx.dust(own.global_position - f * 1.4, .45 + sp * .03)
+				if sp > .6 or gas_v > .1:
+					Sfx.hum("car%d" % own.get_instance_id(), "gear_whir", -19.0 + minf(9.0, sp * .4) + 3.0 * gas_v, .45 + sp * .032, own.global_position if not mine() else null)
 				if sp > 1.0 and fmod(t, .34) < dt:
 					Sfx.at("rubble", own.global_position, -22 + sp * .3, 1.7)
 		"balloon":      # it hangs from the envelope: it swings, it does not bank
@@ -724,12 +796,18 @@ func _move(dt: float) -> void:
 			pose_.vel = v
 			if k != "toad" or own.air:
 				squat = lerpf(squat, 1.0, minf(1, dt * 8))
-			var was_ := floorf(step * .75 / PI)
-			step += dt * (2.2 * (1.0 if k != "horse" else .2) + sp * (.62 if k == "wolf" else .55 if k == "horse" else .4))
-			if k == "horse" and not own.air and sp > 1.0 and floorf(step * .75 / PI) != was_:
-				Sfx.at("hoof", own.global_position, -6 + sp * .25, randf_range(.9, 1.1))
-				if sp > 14.0:
-					G.fx.dust(own.global_position - Vector3(sin(dy), 0, cos(dy)) * .8, .7)
+			var was_ := step * .75 / TAU
+			if k == "horse":      # strides a second: longer ones the faster it goes, and not that many more
+				step += dt * TAU / .75 * (.6 + 1.5 * (1.0 - exp(-sp / 6.0)) + .03 * sp) * minf(1.0, sp)
+			else:
+				step += dt * (2.2 + sp * (.62 if k == "wolf" else .4))
+			if k == "horse" and not own.air and sp > 1.0:
+				var run := clampf((sp - 3.0) / 4.0, 0, 1)
+				for v_ in pose_.beats(was_, step * .75 / TAU, run):
+					var hard: bool = own._ground_snd() in ["step_stone", "step_wood"]
+					Sfx.at("clop" if hard else "hoofbeat", own.global_position, -7.0 + 7.0 * run + linear_to_db(v_), randf_range(.96, 1.04) * (.94 if v_ == 1.0 else 1.0))
+					if sp > 14.0 and v_ == 1.0:
+						G.fx.dust(own.global_position - Vector3(sin(dy), 0, cos(dy)) * .8, .8)
 			pose_._pose(step, clampf(sp / 9.0, 0, 1.3), 0.0, sp)
 			if k == "toad" and not own.air:
 				_toad(dt, sp)
@@ -837,7 +915,7 @@ func _wig(m: Node3D) -> void:
 		legs = own.LOOK.INK.get("pants%d" % own.LOOK.worn(l, "pants"), own.LOOK.colour(l, "pantsc"))
 	var eye := Color(own.LOOK.colour(l, "eye"))
 	eye = Color.from_hsv(eye.h, eye.s, maxf(eye.v, .9))
-	var dyes := {"hair": [Color(own.LOOK.colour(l, "hairc")), .055], "cloth": [Color(legs), .085], "iris": [eye, .80]}
+	var dyes := {"hair": [Color(own.LOOK.colour(l, "hairc")), .055], "cloth": [Color(legs), .085], "iris": [eye, .80], "skin": [Color(own.LOOK.colour(l, "skin")), .42], "sinew": [Color(own.LOOK.colour(l, "skin")).lerp(Color("8a2430"), .55).darkened(.35), .065]}
 	for q in m.find_children("*", "MeshInstance3D", true, false):
 		for s in q.mesh.get_surface_count():
 			var a = q.get_active_material(s)
@@ -876,17 +954,28 @@ func play(m: String, aim: Vector3) -> String:
 	return mv_s
 
 
+var up_t := 0.0
+var down_t := 9.0
+var stood := Transform3D()      # where the giant last had its feet on the ground
+
+
 func _stride_(dt: float, sp: float, arr: float) -> void:
 	var z: float = KIND[k][1]
 	hit_cd -= dt
 	bk.fly = false
 	bk.quick = 20.0 if mv_ != "" else 10.0
 	bk.walk(dt, sp / z if not own.air else 0.0, 2 if sp > 13.0 else 0)
-	if own.air:
-		for s in [["L", 1.0], ["R", -1.0]]:
-			bk.mix("leg" + s[0], .8, -.5 - .3 * s[1]); bk.mix("shin" + s[0], .8, 1.0); bk.mix("arm" + s[0], .8, -.3, 0, s[1] * .8)
+	up_t = up_t + dt if own.air else 0.0
+	down_t += dt
+	if own.air and (up_t > .10 or (own.vel.y if mine() else own.nv.y) > 6.0):
+		var vy: float = own.vel.y if mine() else own.nv.y
+		bk.leap(clampf(vy / 15.0, -1, 1), up_t if vy > 0 or up_t < .3 else 1.0)
+		bk.fly = true
 	else:
 		bk.b("gripL", -1.1); bk.b("gripR", -1.1)
+		if down_t < .55:
+			bk.crouch(sin(pow(down_t / .55, .55) * PI) * (1.0 if sp < 6.0 else .55))
+			bk.quick = 22.0
 	if mv_ != "":
 		mv_t += dt
 		var l: Vector3 = bk.sk.global_transform.affine_inverse() * mv_at
@@ -906,16 +995,19 @@ func _stride_(dt: float, sp: float, arr: float) -> void:
 		bk.mix("hips", arr, 1.1); bk.mix("chest", arr, .7); bk.mix("jaw", 1.0, .9 * sin(arr * PI))
 		G.fx.puffs(n.global_position + G.rv(4.0) + Vector3(0, 4, 0), 2.2, "wind", 2, 1.0, Color.WHITE, 1.0, -1.0)
 	bk.settle(dt)
-	var ph := signf(sin(bk.gait))
+	var ph := signf(cos(bk.gait))
 	if ph != tread_ and sp > 1.0 and not own.air:
 		tread_ = ph
-		var f := foot_at("L" if ph > 0 else "R")
+		var f := foot_at("L" if ph < 0 else "R")
 		Sfx.at("step", f, 11, .30)
 		G.fx.shake(.10 + sp * .005, f)
 		G.fx.dust(G.terrain.surf(f), 1.5)
 		if mine():
 			_tread(f)
+	if not own.air:
+		stood = n.global_transform
 	if own.air == false and was_air:
+		down_t = 0.0
 		G.fx.dust(own.global_position, 6.0)
 		G.fx.ring(own.global_position, 12, "earth", .5)
 		G.fx.shake(.6, own.global_position)

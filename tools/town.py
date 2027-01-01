@@ -550,7 +550,7 @@ def wd_block():
 
 def wd_top():
     """the low wall along its edge, seen from outside. One walks .65 below the middle"""
-    p = [(quad(-7, 7, -.40, .40), "z", -1.2, .45, PALE), (quad(-7, 7, -.58, .40), "z", -.72, -.30, "#cbbba2")]
+    p = [(quad(-7, 7, -.40, .40), "z", -1.2, .45, PALE), (quad(-7, 7, -.58, -.20), "z", -.72, -.30, "#cbbba2")]
     for x in RIBS:
         p.append((quad(x - 1.0, x + 1.0, -.40, .40), "z", .45, 1.2, PALE))
         p.append((quad(x - .75, x + .75, -.50, -.3), "z", -1.2, -.72, "#bfad94"))

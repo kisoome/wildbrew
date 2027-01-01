@@ -283,7 +283,7 @@ func rampart(a: Vector3, c: Vector3, rows: int, col: Color) -> void:
 func field(q: Array, what: String, fence := true) -> void:
 	var c := Vector3(q[0], 0, q[1])
 	var Q := Basis(Vector3.UP, q[4])
-	W.crops.append([T.at(c), q[4], q[2] - 1.5, q[3] - 1.5])
+	W.crops.append([T.at(c), q[4], q[2] - 1.5, q[3] - 1.5, what, 1.0])
 	var step := {"c_wheat": .95, "c_corn": 1.35, "c_cabbage": 1.2, "c_pumpkin": 1.6}[what] as float
 	var nz := int((q[3] - 1.6) / step)
 	var nx := int((q[2] - 1.0) / 2.0)

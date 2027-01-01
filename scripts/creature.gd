@@ -388,6 +388,11 @@ func enemy(c) -> bool:
 	return not kind in G.NPC and not c.kind in G.NPC and c.team != team and G.net.at_war()
 
 
+## after you, and not for a chat
+func cross() -> bool:
+	return mad.get(G.net.me, 0.0) > G.now
+
+
 ## the closest thing to fight
 func _foe(p: Vector3, r: float):
 	var o = null
@@ -1532,6 +1537,23 @@ func _feel(dt: float) -> void:
 ## deer, foxes, wolves and boars: one gait, from ambling to a full gallop
 const CALLS := {"horse": 1, "cow": 1, "pig": 1, "goat": 1, "monkey": 1, "elephant": 1}
 const GRAZE := {"deer": 1.0, "horse": 1.05, "cow": .85, "goat": .7, "pig": .35, "monkey": .15, "elephant": .1, "bear": .45, "icebear": .45}
+## when in a stride each hoof comes down: left hind, right hind, left fore, right fore. Four even beats at a walk;
+## at a gallop three quick ones, da-da-dum, and then nothing for a moment, with all four off the ground
+static func hoofs(run: float) -> Array:
+	return [0.0, lerpf(.5, .17, run), lerpf(.25, .20, run), lerpf(.75, .37, run)]
+
+
+## the ones that came down between these two moments: how loud each of them is
+static func beats(u0: float, u1: float, run: float) -> Array:
+	var l := []
+	var H := hoofs(run)
+	for i in 4:
+		if floorf(u1 - H[i]) != floorf(u0 - H[i]):
+			l.append([.62, .70, .0, 1.0][i] if run > .6 else .6)
+	return l.filter(func(x): return x > 0.0)
+
+
+var beat_u := 0.0
 func _quad(p: float, go: float, w: float, sp: float) -> void:
 	var run := clampf((sp - 3.0) / 4.0, 0, 1)
 	var q := p * (.75 if kind in ["deer", "horse"] else .9)
@@ -1542,6 +1564,18 @@ func _quad(p: float, go: float, w: float, sp: float) -> void:
 		var bq: float = q + lerpf(PI * .5, PI, run) + s[1] * off
 		b("legF" + s[0], sin(a) * am - .1 * run); b("shinF" + s[0], maxf(0, -cos(a)) * 1.2 * am)
 		b("legB" + s[0], sin(bq) * am + .1 * run); b("shinB" + s[0], -maxf(0, cos(bq)) * .8 * am)
+	if kind == "horse":
+		var H := hoofs(run)
+		for i in 4:
+			var a: float = q + PI * .5 - TAU * H[i]
+			if i < 2:
+				b("legB" + "LR"[i], sin(a) * am + .1 * run); b("shinB" + "LR"[i], -maxf(0, cos(a)) * .8 * am)
+			else:
+				b("legF" + "LR"[i - 2], sin(a) * am - .1 * run); b("shinF" + "LR"[i - 2], maxf(0, -cos(a)) * 1.2 * am)
+		if team == 2 and keep_u(q / TAU) and sp > 1.2 and not air and is_inside_tree() and G.player.global_position.distance_to(global_position) < 45.0:
+			for v in beats(beat_u, q / TAU, run):
+				Sfx.at("hoofbeat", global_position, -14.0 + 8.0 * run + linear_to_db(v), randf_range(.95, 1.05))
+		beat_u = q / TAU
 	var graze := team == 2 and go < .15 and fmod(t * .5 + phase, 4.0) > 1.6
 	graze_k = lerpf(graze_k, 1.0 if graze else 0.0, .06)
 	if CALLS.has(kind) and team == 2 and randf() < get_process_delta_time() * .035 and G.player.global_position.distance_to(global_position) < 30:
@@ -1551,6 +1585,15 @@ func _quad(p: float, go: float, w: float, sp: float) -> void:
 	b("neck", g * 1.25 + sin(q * 2 + 1) * .08 * go - w * .25 + ats * .5 + (.35 * run if not kind in ["deer", "horse", "goat"] else .1 * run)); b("head", g * .45 - .1 * run + (.5 * w if kind == "boar" else 0.0) - ats * .3, sin(t * .7 + phase) * .3 * (1 - g) * (1 - run))
 	b("tail", sin(t * 2.2 + phase) * .1 - .4 * run, sin(t * 3 + phase) * .3 * (1 - run)); b("earL", 0, 0, sin(t * 1.9 + phase) * .15 - .3 * run); b("earR", 0, 0, sin(t * 2.3 + phase) * .15 + .3 * run)
 	mdl.position.y = absf(sin(q)) * .16 * run
+	if kind == "horse":      # up once a stride, while nothing touches the ground, and it rocks with it
+		b("body", sin(q - .5) * .085 * run + sin(q * 2) * .02 * (1 - run) * go - w * .12 + ats * .2)
+		b("neck", g * 1.25 - sin(q - .9) * .12 * run + sin(q * 2) * .05 * go * (1 - run) - w * .25 + ats * .5 + .1 * run)
+		mdl.position.y = maxf(0.0, cos(q - TAU * .72)) * .20 * run
+
+
+## a stride goes on from where it was; a new one does not count
+func keep_u(u: float) -> bool:
+	return u > beat_u and u - beat_u < .3
 
 
 # ------------------------------------------------------------ on the friend's computer: it goes where the host says

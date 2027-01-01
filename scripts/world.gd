@@ -157,10 +157,38 @@ func setup() -> void:
 	add_child(mazes)
 	mazes.setup()
 	_flush()
+	_sown()
 	first_n = raw_n + props.size()
 	for i in B.list.size():
 		B.list[i]["n"] = i
 	_sow()
+
+
+## the fields from far off, where no single plant is drawn any more (field.gdshader)
+func _sown() -> void:
+	if crops.is_empty():
+		return
+	var pl := PlaneMesh.new()
+	pl.size = Vector2.ONE
+	pl.subdivide_width = 9
+	pl.subdivide_depth = 9
+	pl.material = G.shader_mat("field")
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = pl
+	mm.instance_count = crops.size()
+	var box := AABB(crops[0][0], Vector3.ZERO)
+	for i in crops.size():
+		var f: Array = crops[i]
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, f[1]) * Basis.from_scale(Vector3(f[2] + .6, 1, f[3] + .6)), f[0]))
+		mm.set_instance_custom_data(i, Color(["c_wheat", "c_corn", "c_cabbage", "c_pumpkin"].find(f[4]), f[5], f[2] + .6, f[3] + .6))
+		box = box.expand(f[0])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.custom_aabb = box.grow(40.0)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
 
 
 func _static(m: String, p: Vector3, ry: float, s: float) -> Node3D:

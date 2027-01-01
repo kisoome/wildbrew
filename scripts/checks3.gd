@@ -4252,3 +4252,107 @@ func rider() -> void:
 	await G.wait(.5)
 	a = await ask("rider")
 	ok(not a.grip and c.held == null, "and the friend gets out: there %s, here %s" % [a.grip, c.held != null])
+
+
+func c_sleuth(a):
+	var P = G.player
+	match a[0]:
+		"at":
+			P.global_position = T.at(a[1])
+			P.vel = Vector3.ZERO
+			var d: Vector3 = (a[2] - P.global_position) * Vector3(1, 0, 1)
+			P.yaw = atan2(-d.x, -d.z)
+			P.pitch = float(a[3])
+		"cast":
+			var s: Dictionary = D.leg_spell(a[1])
+			G.net.cast(s, P.hand(), P.aim, 0)
+			P.lg.cast(s, P.hand(), P.aim)
+			var t := 0.0
+			while t < float(a[2]):
+				P.lg.hold["seen"] = Time.get_ticks_msec()
+				await M.get_tree().process_frame
+				t += M.get_process_delta_time()
+			if a[1] == "caseclosed":
+				P.lg._release()
+		"hp":
+			P.hp = float(a[1])
+		"car":
+			P.global_position = Vector3(2560, 6000, -3584)
+			G.luna._there(true)
+			await G.wait(.6)
+			P.global_position = T.at(P.global_position)
+			P.steed.call_up("buggy", 90000)
+			await G.wait(.4)
+			M.auto_in = a[1]
+			await G.wait(float(a[2]))
+			a = [P.steed.dy, P.vel]
+			M.auto_in = Vector2.ZERO
+			return {"dy": a[0], "v": a[1]}
+	return {"p": P.global_position, "hp": P.hp, "owed": P.owed, "dy": P.steed.dy}
+
+
+## a friend reads you, runs into you, walks it off and lands on you; and how their buggy points. "part=sleuth"
+func sleuth() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .4
+	var P = G.player
+	put(spot)
+	var me: Vector3 = P.global_position
+	var F = G.net.pal
+	var full: float = G.max_hp()
+	var fresh := func() -> void:
+		P.hp = full
+		P.ghost_t = 0.0
+		P.st.clear()
+		P.free_t = -9.0
+		put(spot)
+	await ask("sleuth", ["at", me + Vector3(5, 0, 0), me, -.1])
+	await ask("sleuth", ["hp", 30.0])
+	await G.wait(.6)
+	fresh.call()
+	await ask("sleuth", ["cast", "overdue", .5])
+	ok(F.cast_k == "read", "you see them read: '%s'" % F.cast_k)
+	await G.wait(4.2)
+	var a: Dictionary = await ask("sleuth", [""])
+	ok(P.hp < full - 5 and P.hp > 0 and a.hp > 31, "the book: you %.0f -> %.0f, they 30 -> %.0f" % [full, P.hp, a.hp])
+	await ask("sleuth", ["at", me + Vector3(6, 0, 0), me, -.1])
+	fresh.call()
+	await G.wait(.6)
+	me = P.global_position
+	await ask("sleuth", ["cast", "barge", .1])
+	var far := 0.0
+	var t := 0.0
+	while t < 2.2:
+		await G.wait(.05)
+		t += .05
+		far = maxf(far, me.distance_to(P.global_position))
+	print("SEEN sleuth shoulder ", far, " hp ", P.hp)
+	ok(far > 6.0 and P.hp < full, "the shoulder: it took you %.1f m, %.0f of %.0f left, back to %.0f m/s" % [far, P.hp, full, F.rush_v])
+	a = await ask("sleuth", ["hp", 60.0])
+	await ask("sleuth", ["cast", "walkoff", .2])
+	G.net.tell_to(G.net.other, "hit", [60.0, "fire", Vector3.ZERO, "", false, 0, null])
+	await G.wait(.25)
+	var b: Dictionary = await ask("sleuth", [""])
+	await G.wait(5.0)
+	a = await ask("sleuth", [""])
+	ok(b.hp < 60 and a.hp > b.hp + 3, "walked off: 60 -> %.0f -> %.0f" % [b.hp, a.hp])
+	fresh.call()
+	me = P.global_position
+	await ask("sleuth", ["at", me + Vector3(24, 0, 0), me, -.62])
+	await G.wait(.8)
+	await ask("sleuth", ["cast", "caseclosed", 1.0])
+	var top: float = F.global_position.y - me.y
+	t = 0.0
+	var root := false
+	while t < 2.0:
+		await G.wait(.05)
+		t += .05
+		root = root or P.has("root")
+	a = await ask("sleuth", [""])
+	ok(top > 8.0 and P.hp < full, "the verdict: %.0f m up as seen from here, came down %.1f m from you, %.0f of %.0f left, held %s" % [top, a.p.distance_to(me), P.hp, full, root])
+	P.global_position = Vector3(2590, 6000, -3584)
+	G.luna._there(true)
+	await G.wait(.5)
+	var w: Dictionary = await ask("sleuth", ["car", Vector2(.5, 1), 1.6])
+	ok(F.steed.k == "buggy" and absf(wrapf(F.steed.dy - w.dy, -PI, PI)) < .35, "backing up in the buggy, it points the same way here: %.2f, there %.2f, going %.1f" % [F.steed.dy, w.dy, w.v.length()])

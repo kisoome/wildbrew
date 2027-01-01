@@ -957,6 +957,8 @@ func _near_use() -> Array:
 		if c.kind == "horse" and c.team == 2 and c.sc > c.d.s * .85 and c.global_position.distance_to(p) < 3.6 and not G.duel.on:
 			return ["ride", c, "E   Ride"]
 		var dd: float = c.global_position.distance_to(p)
+		if c.cross():      # not in the mood
+			continue
 		if (c.kind in ["wizard", "local"] or c.team == 2 and c.d.has("catch") and dd < 2.5) and dd < cd_:
 			cr = c
 			cd_ = dd
@@ -1062,7 +1064,7 @@ func respawn(here := false) -> void:
 	var p = G.player
 	p.revive()
 	if here:
-		p.global_position = G.terrain.at(p.global_position) + Vector3(0, .2, 0)
+		p.global_position = G.terrain.surf(p.global_position) + Vector3(0, .2, 0)
 	else:
 		p.global_position = G.terrain.at(Vector3(1, 0, 6))
 	p.ghost_t = 2.0
@@ -1264,6 +1266,8 @@ func _process(dt: float) -> void:
 			n.custom_aabb = AABB(c - Vector3(960, 500, 960), Vector3(1920, 1000, 1920))
 		if playing:
 			_slow()
+	if playing and G.player.dead:      # (the towns stand still meanwhile, but this they notice)
+		G.life.crowd.even()
 	if playing and not paused and not G.player.dead:
 		_director(d)
 		save_t -= dt

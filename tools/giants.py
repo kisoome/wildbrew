@@ -22,9 +22,11 @@ def bones():
 
 def giant(name, skin, skin2, belly=.0, arm=1.0, leg=1.0, chest=1.0, head=1.0, hair=None, hair_c=("#6a4630", "#3a2420"), cloth=("#d8c49a", "#9a7a58"), grin=1.0, eye=.17, iris="#5a7a4a", nose=.17, brow=0., hero=False, mouth_w=.52):
     B = bones()
-    b = Group(skin, skin2, h=.085, grad=(0, 9))
-    b.ell((0, .05, 6.95), (1.05 * chest, .68 * chest, .95), bone="chest").ell((0, .02, 5.85), (.80 * chest + belly * .35, .60 + belly * .45, .85), bone="chest", k=.5)
-    b.ell((0, .04, 5.0), (.86 + belly * .25, .62 + belly * .25, .62), bone="hips", k=.4)
+    sk = "toon.skin" if hero else "toon"
+    b = Group(skin, skin2, h=.085, grad=(0, 9), kind=sk)
+    b.ell((0, .05, 6.95), (1.05 * chest, .68 * chest, .95), bone="chest").ell((0, .02, 6.10), (.80 * chest + belly * .35, .60 + belly * .45, .62), bone="chest", k=.5)
+    b.ell((0, .02, 5.55), (.76 + belly * .33, .57 + belly * .42, .60), bone="hips", k=.5)
+    b.ell((0, .04, 5.0), (.70 + belly * .25, .50 + belly * .25, .50), bone="hips", k=.4)
     if belly:
         b.ell((0, -.35 * belly, 5.55), (.85 + belly * .3, .55 + belly * .5, .85), bone="hips", k=.4)
     b.cap((0, .10, 7.5), (0, -.02, 8.4), .42 * chest, .38, bone="neck", k=.22)
@@ -37,7 +39,7 @@ def giant(name, skin, skin2, belly=.0, arm=1.0, leg=1.0, chest=1.0, head=1.0, ha
         for i in range(4):
             y = -.40 + i * .18
             b.tube([(2.10 * s, y, 3.74), (2.13 * s, y - .02, 3.45), (2.06 * s, y - .03, 3.14 + abs(i - 1.3) * .07)], [.115, .105, .085], n=3, bone="grip" + n, k=.03)
-        b.tube([(.58 * s, .02, 4.85), (.66 * s, -.02, 3.7), (.66 * s, -.05, 2.55)], [.60 * leg, .52 * leg, .34 * leg], n=5, bone="leg" + n, k=.18)
+        b.tube([(.63 * s, .0, 4.15), (.66 * s, -.02, 3.55), (.66 * s, -.05, 2.55)], [.40 * leg, .50 * leg, .34 * leg], n=5, bone="leg" + n, k=.18)
         b.tube([(.66 * s, -.05, 2.55), (.68 * s, .10, 1.7), (.68 * s, .08, .5)], [.34 * leg, .38 * leg, .22 * leg], n=5, bone="shin" + n, k=.10)
         b.ell((.69 * s, -.28, .20), (.33, .74, .21), bone="foot" + n, k=.14).ell((.68 * s, .16, .28), (.27, .30, .28), bone="foot" + n, k=.14)
         for i in range(5):
@@ -45,7 +47,7 @@ def giant(name, skin, skin2, belly=.0, arm=1.0, leg=1.0, chest=1.0, head=1.0, ha
     # ---- the head has a skin of its own, finer than the rest
     q = head
     H = lambda x, y, z: (x * q, -.05 + (y + .05) * q, 8.25 + (z - 8.25) * q)
-    f = Group(skin, None, h=.052 * q, bone="head")
+    f = Group(skin, None, h=.052 * q, bone="head", kind=sk)
     f.ell(H(0, -.02, 9.22), (.80 * q, .84 * q, .86 * q)).ell(H(0, -.22, 8.72), (.68 * q, .62 * q, .50 * q), k=.25)
     f.ell(H(0, -.90, 9.02), (nose * .8 * q, nose * 1.2 * q, nose * 1.1 * q), k=.10)
     for s in (1, -1):
@@ -67,7 +69,7 @@ def giant(name, skin, skin2, belly=.0, arm=1.0, leg=1.0, chest=1.0, head=1.0, ha
         up = .10 * a * a * (1 if grin > .9 else -.3)
         t.box(H(x, y, mz + .085 + up), (.062 * q, .05 * q, .085 * q), .03 * q, (0, 0, a * 34), bone="head", k=.004)
         t.box(H(x * .94, y + .02, mz - .085 + up), (.060 * q, .05 * q, .075 * q), .03 * q, (0, 0, a * 34), bone="jaw", k=.004)
-    j = Group(skin, None, h=.055 * q, bone="jaw").ell(H(0, -.40, 8.33), (.58 * q, .46 * q, .20 * q)).ell(H(0, -.72, 8.36), (.28 * q, .20 * q, .16 * q), k=.1)
+    j = Group(skin, None, h=.055 * q, bone="jaw", kind=sk).ell(H(0, -.40, 8.33), (.58 * q, .46 * q, .20 * q)).ell(H(0, -.72, 8.36), (.28 * q, .20 * q, .16 * q), k=.1)
     w = Group("#ffffff", "#f2e6da", h=.040 * q, bone="head")
     i_ = Group(iris, None, h=.026 * q, bone="head", kind="glow.iris" if hero else "toon")
     p = Group("#1a1020", None, h=.020 * q, bone="head")
@@ -122,10 +124,10 @@ def giant(name, skin, skin2, belly=.0, arm=1.0, leg=1.0, chest=1.0, head=1.0, ha
         T = .60 * leg
         c.ell((.60 * s, .02, 4.72), (T + .17, T + .17, .62), bone="leg" + n, k=.24)
         c.lathe((.645 * s, .0, 0), [(T + .24, 2.95), (T + .20, 3.5), (T + .17, 4.1), (T + .13, 4.75)], folds=7, amp=.09, bone="leg" + n, k=.16)
-    c.ell((0, .02, 5.50), (.93 + belly * .32, .74 + belly * .30, .13), bone="hips", col=cloth[1], k=.05)
+    c.ell((0, .02, 5.50), (.95 + belly * .34, .77 + belly * .32, .15), bone="hips", col=cloth[1], k=.05)
     G.append(c)
     if hero:
-        r = Group("#8a3428", "#5a2028", h=.06)       # bare sinew, where the skin is thin
+        r = Group("#8a3428", "#5a2028", h=.06, kind="toon.sinew")       # bare sinew, where the skin is thin
         for s, n in sides():
             for i in range(3):
                 r.tube([(s * (.18 + i * .20), -.60 + i * .05, 6.5 - i * .1), (s * (.42 + i * .2), -.62 + i * .08, 7.0), (s * (.85 + i * .08), -.34 + i * .1, 7.35)], [.03, .09, .03], n=5, bone="chest", k=.02)

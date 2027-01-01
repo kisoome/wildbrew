@@ -341,6 +341,29 @@ def knuckle(stub=False):
     build("balled" if stub else "knuckle", [g])
 
 
+def opentome():
+    """a book that lies open in the air: read from the front (-y), chains hanging off it"""
+    reset()
+    c = Group("#8a5230", "#5a2f1c", h=.014, tris=900)
+    p = Group("#fff4da", "#e6cfa0", h=.014, tris=1300)
+    g = Group("#f0c868", "#a86a3a", kind="shiny", h=.010, tris=700)
+    k = Group("#8a90a8", "#4a4e66", kind="shiny", h=.009, tris=1100)
+    r = Group("#e85aa0", "#8a2a7a", kind="glow", h=.010, tris=700)
+    c.cap((0, -.34, -.03), (0, .34, -.03), .045, k=.02)
+    for s in (1, -1):
+        c.box((.27 * s, 0, .035), (.27, .37, .018), .012, (0, -14 * s, 0), k=.02)
+        p.box((.245 * s, 0, .085), (.225, .33, .036), .03, (0, -14 * s, 0), k=.03).ell((.12 * s, 0, .075), (.12, .32, .055), k=.05)
+        for i in range(4):
+            p.box((.245 * s, -.325, .070 + i * .012), (.20, .012, .0025), .002, (0, -14 * s, 0), op="s", k=.003)
+        for y in (-.34, .34):
+            g.ell((.52 * s, y, .10), (.04, .045, .03))
+        for i in range(5):
+            r.box((.25 * s, .20 - i * .095, .124), (.15 - .03 * (i % 2), .014, .006), .004, (0, -14 * s, 0))
+        for i in range(6):
+            k.torus((.54 * s + .012 * i * s, -.05 + .02 * i, .03 - i * .062), .030, .009, (90 if i % 2 else 0, 90, 20), k=.003)
+    build("opentome", [c, p, g, k, r])
+
+
 def balled():
     """the same fist with nothing behind the wrist: the arm is somebody's own"""
     knuckle(True)
@@ -372,7 +395,7 @@ def tidehead():
     build("tidehead", [g, e])
 
 
-ALL = {f.__name__: f for f in (dragon, stormking, knuckle, balled, tidehead)}
+ALL = {f.__name__: f for f in (dragon, stormking, knuckle, balled, tidehead, opentome)}
 if __name__ == "__main__":
     for q in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []) or ALL:
         ALL[q]()

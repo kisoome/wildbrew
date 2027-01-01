@@ -135,7 +135,7 @@ const SAGA := {
 	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
 	"Seven Wishes": ["promise", "blackvow", "creation", "thornspear", "petals", "bladehill", "swallow", "treasury"],
 	"The Drum Festival": ["drum", "bigdon", "redbeat", "bluebeat", "lullbeat", "halfbeat", "autobeat", "fever"],
-	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms", "giantleap", "colossus"],
+	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms", "giantleap", "colossus", "overdue", "barge", "walkoff", "caseclosed"],
 	"Wildbrew's Own": [],
 }
 
@@ -200,6 +200,10 @@ var LEG := {
 	"kame": ["Hermit's Wave", "tidecoral moonflower stormquartz", 55, 6, "water", "Hold to gather it at your hip. Ka... me... ha... me... then let go.", "The sea, the moon and a great deal of electricity. An old man on an island taught it first."],
 	"hollow": ["Imaginary Violet", "voidpearl bloodberry tidecoral", 90, 18, "void", "Hold red and blue apart, aim, and let them meet. Whatever stands in the way of the result stops existing.", "Something red, something blue, and the pearl that makes them touch."],
 	"sparrow": ["A Thousand Sparrows", "stormquartz foxtuft skyfeather", 35, 4, "storm", "Hold until it screams: you run wherever you look, up walls too, burning a line behind you. Let go, or run into somebody.", "Storm in the hand, fox in the feet, birds in the ears."],
+	"overdue": ["Long Overdue", "oldbone nightshade bloodberry", 55, 20, "shadow", "Opens a book that should have gone back years ago. For four seconds it takes from everybody close by, and most of it goes to you. Walk, run and jump as you like.", "Bone, nightshade, blood. The library has stopped writing."],
+	"barge": ["Breaking and Entering", "tusk ironroot rumblestone", 35, 9, "earth", "Shoulder first, and you steer. Whoever is in the way comes along. Show them a wall.", "Tusk, iron, stone. Knocking is for people with time."],
+	"walkoff": ["Walk It Off", "bloodberry heartwood honeycomb", 30, 24, "blood", "For a quarter of a minute, more than half of whatever hurts you comes back by itself.", "Blood, heartwood, something sweet. Doctors hate it."],
+	"caseclosed": ["Case Closed", "tusk skyfeather magmabloom", 60, 22, "earth", "Hold: up you go, and you hang there while you pick the spot. Let go and the spot gets you, fist first. Anything flying over it comes down too.", "Tusk, feather, magma. The jury has heard enough."],
 	"punch": ["One Serious Punch", "tusk golemcore honeycomb", 90, 25, "earth", "Hold to wind up. Just the one. It opens the clouds.", "Tusk, stone heart, and a decent breakfast."],
 	"flurry": ["Star Fists", "goldleaf oldamber wolffang", 50, 9, "metal", "Far too many fists for one person. Works beautifully while time is stopped.", "Gold knuckles, borrowed time, and bad temper."],
 	"furnace": ["Open the Furnace", "embercap emberleaf salamander", 70, 14, "fire", "Hold to draw a bow made of fire. Aim at something you never want to see again, and let go.", "Three things that burn, bent into a bow."],
@@ -308,7 +312,7 @@ const PRICE := {
 	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "tribeam": 3, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
 	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
-	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3, "giantleap": 2, "colossus": 4,
+	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3, "giantleap": 2, "colossus": 4, "overdue": 2, "barge": 2, "walkoff": 2, "caseclosed": 3,
 }
 
 

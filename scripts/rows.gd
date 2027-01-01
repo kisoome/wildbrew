@@ -72,7 +72,7 @@ func _mesh(K: Dictionary) -> ArrayMesh:
 				c.append(col)
 				c0.append_array([s.x, s.y, s.z, what])
 				c1.append_array([p.x, p.y, p.z, float(f + (num % 4096) * 8)])
-			ix.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+			ix.append_array([o, o + 2, o + 1, o, o + 3, o + 2])      # (the side that is looked at is the outer one)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v

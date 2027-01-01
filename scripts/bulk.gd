@@ -2,6 +2,10 @@ extends RefCounted
 ## How something ten metres tall holds itself. Everything here is in the body's own measure (ten units from sole to crown),
 ## so the giants and whoever turns into one move alike. Whatever is lowest stands on the ground: nothing is told where to be, it is found.
 const POINTS := [["footL", .42], ["footR", .42], ["shinL", .36], ["shinR", .36], ["hips", .62], ["chest", .55], ["neck", .62], ["head", .75], ["foreL", .28], ["foreR", .28], ["handL", .30], ["handR", .30]]
+const LEGS := ["legL", "legR", "shinL", "shinR", "footL", "footR"]
+const LEG := 4.72       # from the hip to the ground
+var stepping := 0.0
+var hang := -1.0       # both feet off the ground between two strides: how high the hips are then
 var sk: Skeleton3D
 var bi := {}
 var at := {}             # where each joint sits on the one before it
@@ -42,8 +46,12 @@ func walk(dt: float, sp: float, how: int, lean := 0.0) -> void:
 	t += dt
 	var run := clampf((sp - 4.5) / 6.0, 0, 1)
 	go = lerpf(go, clampf(sp / 2.0, 0, 1), minf(1, dt * 5))
-	var A := lerpf(.40, .80, run)
-	gait = fposmod(gait + dt * sp / (4.3 * A) * (1.0 if how != 4 else 1.25), TAU)
+	var S := lerpf(1.75, 2.35, run)           # how far in front of you a foot comes down
+	var on := lerpf(.60, .34, run)            # how long it stays there, out of one whole stride
+	# a foot on the ground goes back exactly as fast as the rest goes forward
+	gait = fposmod(gait + dt * (sp * PI * on / S if how != 4 else sp / (4.3 * lerpf(.40, .80, run)) * 1.25), TAU)
+	stepping = go if how != 4 else 0.0
+	hang = -1.0
 	var s := sin(gait)
 	var c := cos(gait)
 	var wob := sin(t * 1.1)
@@ -61,9 +69,31 @@ func walk(dt: float, sp: float, how: int, lean := 0.0) -> void:
 		var u: float = s * k[1]
 		var w: float = c * k[1]
 		# the leg that swings forward bends; the one that carries does not
-		b("leg" + k[0], -u * A * go - run * .18 - maxf(0, w) * .35 * go * (.4 + run), 0, k[1] * .03)
-		b("shin" + k[0], (maxf(0, w) * lerpf(.75, 1.5, run) + .06) * go)
-		b("foot" + k[0], (u * .25 - maxf(0, w) * .15) * go)
+		var ph := fposmod(gait / TAU - .25 + (0.0 if k[1] > 0 else .5), 1.0)
+		var H := LEG - .02 - go * lerpf(.10, .50, run)      # from the hip to the ground
+		var to := Vector2(0, .45 - H)      # where the ankle goes: forwards, up
+		var toe := 0.0
+		if ph < on:
+			var x := ph / on
+			to.x = S * (1.0 - 2.0 * x) * go
+			toe = (smoothstep(.62, 1.0, x) * lerpf(.35, .75, run) - (1.0 - smoothstep(0.0, .22, x)) * .22) * go
+			to.y += smoothstep(.62, 1.0, x) * lerpf(.22, .50, run) * go
+			hang = -2.0
+		else:
+			var x := (ph - on) / (1.0 - on)
+			to.x = lerpf(-S, S, smoothstep(-.10, 1.0, x)) * go
+			to.y += (sin(pow(x, .75) * PI) * lerpf(.55, 1.75, run) + (1.0 - x) * (1.0 - x) * lerpf(.22, .50, run)) * go
+			toe = (lerpf(lerpf(.35, .75, run), -.22, smoothstep(0.0, .8, x))) * go
+			if hang > -1.5:
+				hang = H + .15 + sin(clampf(fposmod(ph - on, .5) / maxf(.5 - on, .01), 0, 1) * PI) * .28 * go
+		var l1: float = (at["shin" + k[0]] as Vector3).length()
+		var l2: float = (at["foot" + k[0]] as Vector3).length()
+		var D := clampf(to.length(), absf(l1 - l2) + .3, (l1 + l2) * .998)
+		var p := acos(clampf((l1 * l1 + D * D - l2 * l2) / (2.0 * l1 * D), -1, 1))
+		var q_ := acos(clampf((l2 * l2 + D * D - l1 * l1) / (2.0 * l2 * D), -1, 1))
+		var th := -atan2(to.x, -to.y) - p
+		var ln := run * .10 + lean
+		b("leg" + k[0], th - ln, 0, k[1] * .03); b("shin" + k[0], p + q_); b("foot" + k[0], -(th + p + q_) + toe)
 		match how:
 			1:
 				b("arm" + k[0], u * .5 * go + run * .7 + sin(t * 9.0 + k[1]) * .25 * run, 0, k[1] * (.14 + run * (.85 + sin(t * 7.3 + k[1] * 2.0) * .45)))
@@ -122,18 +152,43 @@ func reach(side: String, p: Vector3, k := 1.0) -> void:
 	goal["fore" + side] = (goal["fore" + side] as Quaternion).slerp(Rf, clampf(k, 0, 1))
 
 
+## off the ground. v: 1 on the way up, 0 at the top, -1 on the way down. a: seconds since it left
+func leap(v: float, a: float) -> void:
+	var push := 1.0 - smoothstep(.10, .30, a)
+	var up := smoothstep(.15, .9, v)
+	var dn := smoothstep(.1, .8, -v)
+	for n in goal:
+		goal[n] = Quaternion.IDENTITY
+	stepping = .5
+	b("hips", .10 * up + .10 * dn); b("chest", .18 - .34 * push + .16 * dn, 0, 0); b("neck", 0); b("head", -.10 - .12 * dn)
+	b("legL", lerpf(lerpf(lerpf(-.95, -1.15, up), -.42, dn), .20, push), 0, .05); b("shinL", lerpf(lerpf(1.25, .42, dn), .05, push)); b("footL", lerpf(lerpf(.25, -.15, dn), .75, push))
+	b("legR", lerpf(lerpf(lerpf(-.45, .28, up), -.24, dn), .28, push), 0, -.05); b("shinR", lerpf(lerpf(lerpf(1.10, .55, up), .50, dn), .05, push)); b("footR", lerpf(lerpf(.45, -.15, dn), .75, push))
+	for s in [["L", 1.0], ["R", -1.0]]:
+		b("arm" + s[0], lerpf(lerpf(-.55, -.25, dn), -2.2, push) - .25 * up * s[1], 0, s[1] * lerpf(lerpf(.62, 1.15, dn), .35, push)); b("fore" + s[0], lerpf(-.75, -.45, dn)); b("grip" + s[0], -.9)
+
+
+## back down: as deep into the knees as k says
+func crouch(k: float) -> void:
+	add("hips", .34, 0, 0, k); add("chest", .30, 0, 0, k); add("head", -.45, 0, 0, k)
+	for s in [["L", 1.0], ["R", -1.0]]:
+		mix("leg" + s[0], k, -1.25, 0, s[1] * .22); mix("shin" + s[0], k, 1.55); mix("foot" + s[0], k, -.62)
+		mix("arm" + s[0], k, -.35, 0, s[1] * .55); mix("fore" + s[0], k, -.5)
+
+
 ## take it up, and stand on whatever is lowest
 func settle(dt: float) -> void:
 	var k := 1.0 - exp(-dt * quick)
+	var kl := 1.0 - exp(-dt * maxf(quick, 34.0 * stepping))      # legs that lag behind slide over the ground
 	for n in goal:
-		q[n] = (q[n] as Quaternion).slerp(goal[n], k).normalized()
+		q[n] = (q[n] as Quaternion).slerp(goal[n], kl if n in LEGS else k).normalized()
 		if n != "root":
 			sk.set_bone_pose_rotation(bi[n], q[n])
 	var low := 99.0
 	var h0: float = sk.get_bone_pose_position(bi.hips).y
 	for p in POINTS:
 		low = minf(low, at_y(p[0]) - p[1])
-	var want: float = h0 - low if not fly else at.hips.y
+	var want: float = (h0 - low if hang < 0 or stepping < .5 else hang) if not fly else at.hips.y
+	hang = -1.0
 	drop = lerpf(h0, want, 1.0 - exp(-dt * 22.0))
 	sk.set_bone_pose_position(bi.hips, Vector3(0, drop, 0))
 

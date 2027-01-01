@@ -737,7 +737,7 @@ func _k_gfist(_f: Vector3, aim: Vector3) -> void:
 		_shake(.3, p)
 	wor.hurt(p, 3.2, 190, "", d * 16)
 	if ter.h(p.x, p.z) > p.y - 1.6:
-		ter.crater(ter.surf(p), 2.4, 1.0)
+		ter.dent(ter.surf(p), 2.4, .6)
 		G.fx.dust(ter.surf(p), 2.5)
 
 
@@ -749,7 +749,7 @@ func _k_gstamp(_f: Vector3, aim: Vector3) -> void:
 	await G.wait(.42)
 	if st.k != "colossus":
 		return
-	_stamp_at(st.foot_at(h), 5.0, 210, 1.2)
+	_stamp_at(st.foot_at(h), 5.0, 210, .35)
 
 
 func _k_gslam(_f: Vector3, aim: Vector3) -> void:
@@ -762,7 +762,7 @@ func _k_gslam(_f: Vector3, aim: Vector3) -> void:
 	if st.k != "colossus":
 		return
 	var p: Vector3 = (st.hand_at("L") + st.hand_at("R")) * .5
-	_stamp_at(p, 9.0, 360, 3.0)
+	_stamp_at(p, 9.0, 360, 1.5)
 	for i in 8:
 		var a := i * TAU / 8
 		G.fx.puffs(ter.surf(p + Vector3(cos(a), 0, sin(a)) * 6.0), 1.8, "earth", 4, .8)
@@ -774,7 +774,7 @@ func _stamp_at(p: Vector3, r: float, dmg: float, dig: float) -> void:
 	G.fx.dust(g, r * .8)
 	_shake(minf(.8, r * .09), g)
 	Sfx.at("boom_m" if r > 6 else "boom_s", g, 5, .8)
-	ter.crater(g, r * .55, dig)
+	ter.dent(g, r * .55, dig)      # once. Not deeper every time
 	wor.hurt(g, r * .8, 200, "", Vector3(0, 9, 0))
 	for c in foes(g, r):
 		mag.strike(c, S("earth", dmg), 1, (c.mid() - g).normalized() * 18 + Vector3(0, 14, 0))

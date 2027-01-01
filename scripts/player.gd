@@ -10,11 +10,12 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["giantleap", "fourarms", "nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
+const CHARGED := ["giantleap", "caseclosed", "fourarms", "nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
 var rush_v := 17.0
+var owed := 0.0          # what hurt, and will be given back (see sleuth.gd)
 var wn := Vector3.UP     # what your feet are on, when that is a wall
 var wtilt := Vector3.UP  # the same, but smoothly
 var wall_on := false     # stuck to something upright
@@ -567,6 +568,8 @@ func damage(n: float, el := "", push := Vector3.ZERO, quiet := false) -> void:
 		n -= a
 		G.fx.dome(mid(), 1.6, Color("b8d0ff"), .25)
 	hp -= n
+	if has_state("walkoff"):
+		owed += n * .6
 	last_hurt = G.now
 	if gulp_t > 0 and not quiet:
 		gulp_t = 0.0
@@ -679,6 +682,8 @@ func _death(dt: float) -> void:
 	vel.y -= 24 * dt
 	np += vel * dt
 	var g: float = maxf(G.terrain.walk(np.x, np.z, np.y), G.terrain.pond(np.x, np.z, np.y) - .6)
+	if global_position.y > g + .3:      # a wall, a roof, a deck: one lies on that as well
+		g = maxf(g, G.terrain.built(Vector3(np.x, global_position.y, np.z), 1.0, global_position.y - np.y + .15))
 	if np.y < g:
 		np.y = g
 		vel.y = 0
@@ -954,7 +959,7 @@ func gesture(s: Dictionary) -> void:
 	if s.has("pose"):
 		cast_k = s.pose
 	elif s.leg != "":
-		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "fairsky": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
+		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "fairsky": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push", "overdue": "read", "barge": "barge", "walkoff": "spread", "caseclosed": "wind"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
 	else:
 		cast_k = {"bolt": "point", "barrage": "point", "beam": "point", "nova": "slam", "wall": "slam", "rain": "raise", "orbit": "spread", "familiar": "raise", "vortex": "sweep", "trap": "slam", "wave": "push", "blade": "sweep", "bomb": "throw", "fangs": "slam", "serpent": "push", "dash": "point"}.get(s.form, "point")
 	if cast_k != "point":
@@ -1330,9 +1335,13 @@ func _physics_process(dt: float) -> void:
 			ac = 0.0
 		if swim:
 			sp *= .62 if race != 6 else 1.5
-		var hv := Vector3(vel.x, 0, vel.z).lerp(wish * sp, minf(1, dt * ac))
-		vel.x = hv.x
-		vel.z = hv.z
+		if steed.k == "buggy" and not swim:
+			if t >= push_t:
+				steed.wheel(dt, iv, sprint, ui)
+		else:
+			var hv := Vector3(vel.x, 0, vel.z).lerp(wish * sp, minf(1, dt * ac))
+			vel.x = hv.x
+			vel.z = hv.z
 		if under:      # where you look, and up and down with the keys; otherwise you hang there
 			var up := 0.0 if ui or pinned else float(Input.is_physical_key_pressed(KEY_SPACE)) - float(sink)
 			var look3 := Vector3(f.x * cos(pitch), sin(pitch), f.z * cos(pitch))
@@ -1547,6 +1556,8 @@ func jump() -> void:
 		return
 	if dead or under or charging() and not charging_run() or has_state("fly") or has_state("wisp") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
+	if steed.k == "buggy":      # that is the handbrake
+		return
 	if coyote > 0 or jumps > 0:
 		if coyote <= 0:
 			jumps -= 1
@@ -1593,7 +1604,7 @@ func _ground_snd() -> String:
 func soft_fall() -> bool:
 	if has_state("leapt"):
 		return true
-	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash"]:
+	for q in ["feather", "fly", "quick", "titan", "giant", "mist", "dash", "verdict"]:
 		if has_state(q):
 			return true
 	if has_buff("void") or has_side("bomb") or kin.soft() or steed.on():
@@ -1841,17 +1852,19 @@ func _camera(dt: float) -> void:
 	var q := Basis.from_euler(Vector3(pitch, yaw, 0)) * tilt
 	var room := clampf(cam_r / maxf(cam_d, 1.0), 0.0, 1.0)   # with a wall at your back it all stays close
 	var piv := gp + Vector3(0, 1.55 * size + (zoom_d * .10 + zoom_o.y) * room, 0) + q.x * (.55 * size + zoom_o.x * room)
+	# a giant walks through houses, and so does whoever looks over its shoulder. Only what is taller than both of them counts
+	var over_ := Vector3(0, 16.0, 0) if see == null and steed != null and steed.k == "colossus" else Vector3.ZERO
 	if zoom_o.length() > .1:   # not through a wall
 		var me := gp + Vector3(0, 1.55 * size, 0)
-		var hw := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(me, piv, 1))
+		var hw := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(me + over_, piv + over_, 1))
 		if hw:
-			piv = me.lerp(hw.position, .8)
+			piv = me.lerp(hw.position - over_, .8)
 	var back := q.z
 	var d := cam_d
-	var rq := PhysicsRayQueryParameters3D.create(piv, piv + back * (d + .3), 1)
+	var rq := PhysicsRayQueryParameters3D.create(piv + over_, piv + over_ + back * (d + .3), 1)
 	var h := get_world_3d().direct_space_state.intersect_ray(rq)
 	if h:
-		d = maxf(.7, piv.distance_to(h.position) - .3)
+		d = maxf(.7, piv.distance_to(h.position - over_) - .3)
 	var slide := lerpf(.10, .42, clampf(zoom_d / 3.0, 0.0, 1.0))   # rather over the hill than into your hat
 	var head := gp + Vector3(0, 1.3 * size, 0)
 	var inside: bool = G.terrain.covered(head)
@@ -2100,6 +2113,19 @@ func _gesture_pose(a: float, q: float, k: float, go: float) -> void:
 		"wind":     # shoulder back, fist loaded
 			b("armR", .75, -.5, -.35, q); b("foreR", -1.9, 0, 0, q); b("armL", -1.35, .2, .1, q); b("foreL", -.25, 0, 0, q); b("chest", .10, -.95, 0, q); b("hips", .05, -.45, 0, q); b("head", 0, .95, 0, q)
 			plant = 1.2
+		"read":   # an open book in the left hand, the other one turned down at whoever is being read
+			b("armL", -1.10, .20, .22, q); b("foreL", -.95, 0, 0, q); b("armR", -.85, 0, -.85, q); b("foreR", -.55, 0, 0, q)
+			b("chest", .06, .18, 0, q); b("head", .10, .12 + .06 * sin(t * 2.0), 0, q)
+			plant = .5
+		"barge":  # left shoulder first, chin behind it, the arm folded across
+			b("armL", -1.05, .55, .35, q); b("foreL", -1.75, .2, 0, q); b("armR", .75, 0, -.35, q); b("foreR", -1.0, 0, 0, q)
+			b("chest", .42, -.80, .10, q); b("hips", .34, -.25, 0, q); b("head", -.45, .85, 0, q)
+			plant = 0.0
+		"hammer": # one fist ahead of you, the other behind, knees up
+			b("armR", -2.35, 0, -.10, q); b("foreR", -.10, 0, 0, q); b("armL", .70, 0, .55, q); b("foreL", -.9, 0, 0, q)
+			b("chest", .55, .35, 0, q); b("hips", .45, .1, 0, q); b("head", -.75, -.2, 0, q)
+			b("legL", -1.15, 0, .12, q); b("legR", .35, 0, -.10, q); b("shinL", 1.5, 0, 0, q); b("shinR", 1.0, 0, 0, q)
+			plant = 0.0
 		"blow":   # thumb between the teeth, and a very deep breath
 			b("armR", -1.05, .55, -.10, q); b("foreR", -2.25, .25, 0, q); b("armL", .30, 0, .55, q); b("foreL", -.75, 0, 0, q)
 			b("chest", -.22 - .10 * sin(t * 15.0), -.10, 0, q); b("head", .16 + .10 * sin(t * 15.0), .10, 0, q)
