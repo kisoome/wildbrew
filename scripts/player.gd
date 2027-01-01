@@ -245,8 +245,10 @@ func restyle() -> void:
 	hang = clampf(.52 - (maxf(maxf(gr[7], gr[8]), maxf(gr[23], gr[24])) - .105) * 5.0, .05, .52) if form != "wolf" else 0.0
 	build = LOOK.frame(l, form) * 1.12
 	mdl.scale = build * size
-	if held_n != l.held or staff == null:   # something else to wave about
-		held_n = l.held
+	fists_k = l.gloves
+	var hn: int = l.held if int(l.gloves) not in [13, 14] else 8
+	if held_n != hn or staff == null:   # something else to wave about
+		held_n = hn
 		var old := staff
 		staff = LOOK.weapon(l)
 		if staff == null:
@@ -656,6 +658,7 @@ func die() -> void:
 	die_t = 0.0
 	hp = 0.0
 	streak_n = 0
+	lg.gifts = 0
 	mg.stop_beam()
 	Sfx.hush()
 	if not G.net.live:
@@ -775,6 +778,87 @@ var fist_l := 0.0         # how long each button has been down, with all the loc
 var fist_r := 0.0
 var fist_cd := 0.0
 var paws := [false, false]      # for tests: the two buttons
+var sec_t := 0.0                 # how long the right button has been down, for things that do more than swing
+var sec_cd := 0.0
+var sec_on := false              # drawn back, or shining
+var sec_tap := false             # a click too short to be seen by asking
+var sec_n := 0
+var ray_t := 0.0
+var fists_k := 0                 # which gloves you have on
+const RAY := {"id": "Aray", "leg": "", "name": "Lamp", "el": "light", "el2": "", "form": "beam", "tw": [], "mana": 0, "cd": 0.0, "dmg": 5.0, "rar": 1, "desc": "", "rec": [], "seed": 0, "pot": false, "size": .8}
+
+
+## a double barrel, or a machine's own arms: a click is one thing and holding the button another
+func trade() -> String:
+	if dead or steed.on() or drumming() or geared() or gated() or has_state("wolf") or has_state("titan") or has_state("giant") or has_state("susanoo") or has_state("quick") or has_state("arms"):
+		return ""
+	if held_n == 10:
+		return "barrel"
+	return "boiler" if held_n == 11 or held_n == 8 and fists_k >= 10 else ""
+
+
+func _second(dt: float, ui: bool) -> void:
+	sec_cd -= dt
+	var k := trade()
+	if k == "" or ui or stuck() or kin.idle_hands() or not G.duel.casting() or G.main.clash.busy() or lg.hold.has("id"):
+		_second_off()
+		return
+	var down: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or paws[1]
+	if down:
+		sec_t += dt
+		if sec_t < .22 or sec_cd > 0 and not sec_on:
+			return
+		if k == "barrel":
+			if not sec_on:
+				sec_on = true
+				lg._tell_("draw", "k_draw", aim)
+			cast_k = "draw"
+			cast_n = .56
+			cast_t = .40
+			calm_t = 0.0
+			return
+		if mg.beams.has(0) and mg.beams[0].id != RAY.id:      # the other button is busy shining
+			return
+		if not sec_on:
+			sec_on = true
+			ray_t = 0.0
+			G.net.know(RAY)
+			Sfx.at("ray", mid(), -8, 1.6)
+		ray_t -= dt
+		var tick := ray_t <= 0
+		if tick:
+			ray_t = .1
+			if mg.mark(aim, 1.2) != null:
+				mana = minf(G.max_mana(), mana + .8)
+		cast_k = "point"
+		cast_n = .38
+		cast_t = .24
+		_beams(RAY, tick)
+		return
+	if sec_on:
+		if k == "barrel":
+			var z := clampi(int(round((sec_t - .22) / .75 * 4.0)), 0, 4)
+			lg._tell_("heavy%d" % z, "k_heavy", aim, {"k": z})
+			sec_cd = .7
+	elif (sec_t > 0 or sec_tap) and sec_cd <= 0:
+		sec_n += 1
+		if k == "barrel":
+			lg._tell_("shot%d" % (sec_n % 4), "k_shot", aim, {"k": sec_n % 4})
+			sec_cd = .62
+		else:
+			var s := 0 if held_n == 11 else 1 if fists_k == 13 else sec_n % 2 if fists_k == 14 else 0      # (the lamp is in the right one)
+			lg._tell_("jab%d" % s, "k_jab", aim, {"k": s})
+			sec_cd = .34
+	_second_off()
+
+
+func _second_off() -> void:
+	if sec_on and mg.beams.has(0) and mg.beams[0].id == RAY.id:
+		for i in mg.beams.keys():
+			mg.stop_beam(i)
+	sec_on = false
+	sec_t = 0.0
+	sec_tap = false
 var quick_s = null      # cast without being on a key
 
 
@@ -959,7 +1043,7 @@ func gesture(s: Dictionary) -> void:
 	if s.has("pose"):
 		cast_k = s.pose
 	elif s.leg != "":
-		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "fairsky": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push", "overdue": "read", "barge": "barge", "walkoff": "spread", "caseclosed": "wind"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
+		cast_k = {"deathball": "raise", "nuke": "raise", "supernova": "raise", "zeus": "raise", "thunder": "raise", "fairsky": "raise", "timestop": "spread", "shrine": "sign", "cutter": "sweep", "sever": "sweep", "hollow": "sign", "blackhole": "sign", "furnace": "push", "sparrow": "low", "punch": "wind", "flurry": "push", "kame": "cup", "breath": "push", "cleave": "sweep", "ward": "spread", "barrage": "push", "overdue": "read", "barge": "barge", "walkoff": "spread", "caseclosed": "wind", "goingup": "low", "partinggift": "throw", "comehere": "push", "fullsteam": "blast"}.get(s.leg, "raise" if s.mana > 55 else "slam" if s.el in ["earth", "nature", "metal"] else "push")
 	else:
 		cast_k = {"bolt": "point", "barrage": "point", "beam": "point", "nova": "slam", "wall": "slam", "rain": "raise", "orbit": "spread", "familiar": "raise", "vortex": "sweep", "trap": "slam", "wave": "push", "blade": "sweep", "bomb": "throw", "fangs": "slam", "serpent": "push", "dash": "point"}.get(s.form, "point")
 	if cast_k != "point":
@@ -992,6 +1076,9 @@ func melee() -> void:
 		lg.blade(1)
 		return
 	if melee_t > 0 or has_state("quick") or stuck() or kin.idle_hands():
+		return
+	if trade() != "":      # (see _second)
+		sec_tap = true
 		return
 	G.net.tell("swing", [])
 	melee_t = .42
@@ -1276,6 +1363,8 @@ func _physics_process(dt: float) -> void:
 		if wish.length() < .1 and (go or qs > 20):
 			wish = f
 		sp = qs
+	if sec_on and held_n == 10:      # a fist that heavy takes some carrying
+		sp *= .6
 	glide = move_toward(glide, 1.0 if (has_state("feather") or kin.drift()) and air and vel.y < 1.0 and not ui and (Input.is_physical_key_pressed(KEY_SPACE) or gas) else 0.0, dt * 5)
 	if glide > 0:
 		sp = maxf(sp, 12.0)
@@ -1466,6 +1555,7 @@ func _physics_process(dt: float) -> void:
 			try_cast(false)
 	if not ui and gated():
 		_fists(dt)
+	_second(dt, ui)
 	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
 		wn = nrm if (charging_run() or crawl) and not air and nrm.y < .86 else Vector3.UP
 	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly or G.luna.going)
@@ -2120,6 +2210,15 @@ func _gesture_pose(a: float, q: float, k: float, go: float) -> void:
 		"barge":  # left shoulder first, chin behind it, the arm folded across
 			b("armL", -1.05, .55, .35, q); b("foreL", -1.75, .2, 0, q); b("armR", .75, 0, -.35, q); b("foreR", -1.0, 0, 0, q)
 			b("chest", .42, -.80, .10, q); b("hips", .34, -.25, 0, q); b("head", -.45, .85, 0, q)
+			plant = 0.0
+		"draw":   # the left fist drawn back as far as it goes
+			b("armL", .95, .45, .40, q); b("foreL", -1.95, 0, 0, q); b("armR", -1.15, -.1, -.15, q); b("foreR", -.45, 0, 0, q)
+			b("chest", .16, .85, 0, q); b("hips", .10, .40, 0, q); b("head", -.05, -.90, 0, q)
+			plant = 1.2
+		"upper":  # from the knees to the sky, the left one, and all of you behind it
+			b("armL", -2.95, .10, .05, q); b("foreL", -.30, 0, 0, q); b("armR", .70, 0, -.50, q); b("foreR", -1.3, 0, 0, q)
+			b("chest", -.26, -.55, .10, q); b("hips", -.10, -.25, 0, q); b("head", -.45, .40, 0, q)
+			b("legL", -.95, 0, .10, q); b("legR", .30, 0, -.08, q); b("shinL", 1.3, 0, 0, q); b("shinR", .45, 0, 0, q)
 			plant = 0.0
 		"hammer": # one fist ahead of you, the other behind, knees up
 			b("armR", -2.35, 0, -.10, q); b("foreR", -.10, 0, 0, q); b("armL", .70, 0, .55, q); b("foreL", -.9, 0, 0, q)

@@ -135,7 +135,7 @@ const SAGA := {
 	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
 	"Seven Wishes": ["promise", "blackvow", "creation", "thornspear", "petals", "bladehill", "swallow", "treasury"],
 	"The Drum Festival": ["drum", "bigdon", "redbeat", "bluebeat", "lullbeat", "halfbeat", "autobeat", "fever"],
-	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms", "giantleap", "colossus", "overdue", "barge", "walkoff", "caseclosed"],
+	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms", "giantleap", "colossus", "overdue", "barge", "walkoff", "caseclosed", "goingup", "partinggift", "comehere", "fullsteam"],
 	"Wildbrew's Own": [],
 }
 
@@ -203,6 +203,10 @@ var LEG := {
 	"overdue": ["Long Overdue", "oldbone nightshade bloodberry", 55, 20, "shadow", "Opens a book that should have gone back years ago. For four seconds it takes from everybody close by, and most of it goes to you. Walk, run and jump as you like.", "Bone, nightshade, blood. The library has stopped writing."],
 	"barge": ["Breaking and Entering", "tusk ironroot rumblestone", 35, 9, "earth", "Shoulder first, and you steer. Whoever is in the way comes along. Show them a wall.", "Tusk, iron, stone. Knocking is for people with time."],
 	"walkoff": ["Walk It Off", "bloodberry heartwood honeycomb", 30, 24, "blood", "For a quarter of a minute, more than half of whatever hurts you comes back by itself.", "Blood, heartwood, something sweet. Doctors hate it."],
+	"goingup": ["Going Up", "rumblestone skyfeather heartwood", 35, 9, "metal", "A swing from the cellar. Whoever it meets leaves the ground, and where they come down, it is everybody else's problem.", "Stone, feather, heartwood. Mind the ceiling."],
+	"partinggift": ["Parting Gift", "magmabloom honeycomb rumblestone", 40, 8, "fire", "A parcel that sticks to whatever it meets and ticks for three seconds. Every one that lands makes your next one stronger, until you fall.", "Magma, honey, stone. Do not shake."],
+	"comehere": ["Come Here", "ironroot stormquartz tusk", 35, 10, "metal", "A magnet on a long chain. The first one it meets ends up in front of you, whichever way you have turned by then. If they are too heavy, you go to them.", "Iron, storm, tusk. Opposites attract, and so does everybody."],
+	"fullsteam": ["Full Steam", "magmabloom dewbell ironroot", 75, 40, "fire", "Every valve open. You float on steam for six seconds and sweep a beam as thick as a barrel over whatever you look at.", "Magma, dew, iron. The needle is supposed to be in the red."],
 	"caseclosed": ["Case Closed", "tusk skyfeather magmabloom", 60, 22, "earth", "Hold: up you go, and you hang there while you pick the spot. Let go and the spot gets you, fist first. Anything flying over it comes down too.", "Tusk, feather, magma. The jury has heard enough."],
 	"punch": ["One Serious Punch", "tusk golemcore honeycomb", 90, 25, "earth", "Hold to wind up. Just the one. It opens the clouds.", "Tusk, stone heart, and a decent breakfast."],
 	"flurry": ["Star Fists", "goldleaf oldamber wolffang", 50, 9, "metal", "Far too many fists for one person. Works beautifully while time is stopped.", "Gold knuckles, borrowed time, and bad temper."],
@@ -312,7 +316,7 @@ const PRICE := {
 	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "tribeam": 3, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
 	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
-	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3, "giantleap": 2, "colossus": 4, "overdue": 2, "barge": 2, "walkoff": 2, "caseclosed": 3,
+	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3, "giantleap": 2, "colossus": 4, "overdue": 2, "barge": 2, "walkoff": 2, "caseclosed": 3, "goingup": 2, "partinggift": 2, "comehere": 2, "fullsteam": 3,
 }
 
 

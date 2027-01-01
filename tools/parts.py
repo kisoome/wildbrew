@@ -1041,7 +1041,7 @@ def main(args):
     CAP.update(parts_wear.CAP)
     for n in args or DRAWERS:
         reset()
-        if n == "held":
+        if n in ("held", "lamp"):
             DRAWERS[n]()
             continue
         G = DRAWERS[n]()

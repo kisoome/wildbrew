@@ -2,7 +2,7 @@ extends RefCounted
 ## How each thing is carried: up while there is trouble about, put away when there isn't, and what people do with their hands meanwhile.
 ## All of it in the body's own space, x left, y up, z forward; hands from the middle of the chest (as in kata.gd).
 const KATA := preload("res://scripts/kata.gd")
-const KIND := {0: "staff", 3: "staff", 5: "scythe", 6: "spear", 4: "wand", 9: "wand", 10: "wand", 1: "sword", 2: "katana", 7: "slab", 8: "fists"}
+const KIND := {0: "staff", 3: "staff", 5: "scythe", 6: "spear", 4: "wand", 9: "wand", 10: "wand", 11: "wand", 1: "sword", 2: "katana", 7: "slab", 8: "fists"}
 const WAIT := {"fists": 4.0}      # how long they stay wary; everything else is out for a little longer
 ## y: where the business end points. x: which way the back of the edge looks (left out: upwards)
 const HOLD := {

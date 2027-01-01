@@ -4263,6 +4263,13 @@ func c_sleuth(a):
 			var d: Vector3 = (a[2] - P.global_position) * Vector3(1, 0, 1)
 			P.yaw = atan2(-d.x, -d.z)
 			P.pitch = float(a[3])
+			if a.size() > 4:      # look them in the chest
+				for i in 30:
+					await M.get_tree().process_frame
+					var e: Vector3 = (a[2] + Vector3(0, .9, 0) - P.cam.global_position).normalized()
+					P.yaw = atan2(-e.x, -e.z)
+					P.pitch = asin(e.y)
+				print("SEEN boiler aim is off by ", P.aim.distance_to(a[2] + Vector3(0, .9, 0)))
 		"cast":
 			var s: Dictionary = D.leg_spell(a[1])
 			G.net.cast(s, P.hand(), P.aim, 0)
@@ -4276,6 +4283,14 @@ func c_sleuth(a):
 				P.lg._release()
 		"hp":
 			P.hp = float(a[1])
+		"button":
+			G.look = P.LOOK.full(P.LOOK.IDEAS[a[1]])
+			P.restyle()
+			await G.wait(.6)
+			P.paws[1] = true
+			await G.wait(float(a[2]))
+			P.paws[1] = false
+			await G.wait(.1)
 		"car":
 			P.global_position = Vector3(2560, 6000, -3584)
 			G.luna._there(true)
@@ -4289,6 +4304,75 @@ func c_sleuth(a):
 			M.auto_in = Vector2.ZERO
 			return {"dy": a[0], "v": a[1]}
 	return {"p": P.global_position, "hp": P.hp, "owed": P.owed, "dy": P.steed.dy}
+
+
+## a friend sends you up, sticks a parcel on you, fetches you, and opens every valve. "part=boiler"
+func boiler() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .4
+	var P = G.player
+	put(spot)
+	var me: Vector3 = P.global_position
+	var F = G.net.pal
+	var full: float = G.max_hp()
+	var fresh := func(x: float) -> void:
+		P.hp = full
+		P.ghost_t = 0.0
+		P.st.clear()
+		P.free_t = -9.0
+		P.global_position = T.at(Vector3(spot.x + x, 0, spot.z))
+		P.vel = Vector3.ZERO
+	fresh.call(0.0)
+	me = P.global_position
+	await ask("sleuth", ["at", me + Vector3(2.4, 0, 0), me, 0.0, 1])
+	await G.wait(.7)
+	await ask("sleuth", ["cast", "goingup", .1])
+	var top := 0.0
+	var t := 0.0
+	while t < 3.5:
+		await G.wait(.03)
+		t += .03
+		top = maxf(top, P.global_position.y - me.y)
+	ok(top > 3.0 and P.hp < full, "sent up: %.1f m, %.0f of %.0f left" % [top, P.hp, full])
+	fresh.call(40.0)
+	me = P.global_position
+	await ask("sleuth", ["at", me + Vector3(9, 0, 0), me, .02, 1])
+	await G.wait(.7)
+	await ask("sleuth", ["cast", "partinggift", .1])
+	await G.wait(1.6)
+	var early: float = P.hp
+	await G.wait(3.4)
+	ok(early > full - 3 and P.hp < full - 10, "the parcel waits, then goes off: %.0f -> %.0f -> %.0f" % [full, early, P.hp])
+	fresh.call(80.0)
+	me = P.global_position
+	await ask("sleuth", ["at", me + Vector3(20, 0, 0), me, .0, 1])
+	await G.wait(.7)
+	await ask("sleuth", ["cast", "comehere", .1])
+	await G.wait(1.8)
+	var a: Dictionary = await ask("sleuth", [""])
+	ok(P.global_position.distance_to(a.p) < 6.0, "fetched: from 20 m to %.1f m, %.0f of %.0f left" % [P.global_position.distance_to(a.p), P.hp, full])
+	fresh.call(120.0)
+	me = P.global_position
+	await ask("sleuth", ["at", me + Vector3(16, 0, 0), me, -.05, 1])
+	await G.wait(.7)
+	await ask("sleuth", ["cast", "fullsteam", .1])
+	var low := full
+	t = 0.0
+	while t < 3.0:
+		await G.wait(.1)
+		t += .1
+		low = minf(low, P.hp)
+	ok(low < full - 10 and F.cast_k == "blast", "every valve: %.0f -> %.0f, you see '%s'" % [full, low, F.cast_k])
+	await G.wait(5.5)
+	for w in [["Horned detective", .06, 6.0, "pellets"], ["Horned detective", 1.1, 2.2, "heavy punch"], ["Boilerhand", .06, 2.0, "jab"], ["Boilerhand", 1.2, 8.0, "laser"]]:
+		fresh.call(-40.0)
+		me = P.global_position
+		await ask("sleuth", ["at", me + Vector3(w[2], 0, 0), me, .0, 1])
+		await G.wait(.7)
+		await ask("sleuth", ["button", w[0], w[1]])
+		await G.wait(.3)
+		ok(P.hp < full - 2, "%s: %.0f of %.0f left" % [w[3], P.hp, full])
 
 
 ## a friend reads you, runs into you, walks it off and lands on you; and how their buggy points. "part=sleuth"

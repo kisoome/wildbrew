@@ -1,4 +1,4 @@
-extends "res://scripts/sleuth.gd"
+extends "res://scripts/boiler.gd"
 ## Asking for better weather. A thread of light goes up from an open hand, and where it touches the clouds they move over,
 ## further and further, until there is nothing left that rain could fall out of.
 const NICE := 360.0      # seconds it stays that way

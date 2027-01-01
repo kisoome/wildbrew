@@ -19,6 +19,10 @@ func cast(s: Dictionary, from: Vector3, aim: Vector3) -> void:
 		"k_gas": _burst_(aim)
 		"k_blade": _blade(int(s.k), int(s.q))
 		"k_wind": _wind(int(s.k), int(s.q))
+		"k_shot": _pellets(from, aim, int(s.k))
+		"k_draw": _draw_back()
+		"k_heavy": _heavy(aim, int(s.k))
+		"k_jab": _jab(aim, int(s.k))
 		_: super(s, from, aim)
 
 

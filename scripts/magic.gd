@@ -526,6 +526,15 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 		for i in 2:
 			var m: MeshInstance3D = G.fx.mi(G.fx.lathe("beam", f, 1.0, 20, 14), G.fx.swirl_mat(G.fx.pal2(s.el, s.el2), {"rep": Vector2(2, 3.0 + i * 2), "scroll": Vector2(.4, -5.0 - i * 2), "twist": 2.0 - i * 3.0, "cut": .2 + i * .24, "fade_a": .0, "fade_b": .02, "power": 2.4 - i * .6}), Vector3.ZERO, n)
 			m.scale = Vector3(.16 + i * .16, 1, .16 + i * .16) * Vector3(s.size, 1, s.size)
+			if s0.id == "Aray":      # a lamp with a very good lens: thin, clean and straight
+				var lm := StandardMaterial3D.new()
+				lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lm.albedo_color = Color(1.0, .97, .86) if i == 0 else Color(1.0, .62, .20, .42)
+				if i == 1:
+					lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					lm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				m.material_override = lm
+				m.scale = Vector3(.017, 1, .017) if i == 0 else Vector3(.046, 1, .046)
 		beam = {"n": n, "s": s, "id": s0.id, "snd": 0.0, "w": 0.0}
 		beams[who] = beam
 	var s2: Dictionary = beam.s
@@ -548,7 +557,7 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 				var near := Geometry3D.get_closest_point_to_segment(q.mid(), from, aim)
 				if near.distance_to(q.mid()) < q.rad + .4 * s2.size:
 					strike(q, s2, 1.0, d.normalized() * 1.2, true)
-		if int(beam.w) % 4 == 0:
+		if int(beam.w) % 4 == 0 and s0.id != "Aray":      # (the lamp leaves everything standing)
 			var pw := power_of(s2) * 3.0
 			wor.hurt(aim, 1.2 * s2.size, pw, s2.el, d.normalized() * 5)
 			ground(aim, 1.5 * s2.size, s2.el)

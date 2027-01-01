@@ -1878,7 +1878,11 @@ func _suit() -> void:
 	var sets := [L.IDEAS["Moonwalker"], L.IDEAS["Moonwalker"].merged({"hat": 26, "hair": 14, "hairc": "b03a2e"}, true), {"v": 2, "hair": 29, "hat": 5, "top": 8, "pants": 7, "shoes": 9, "gloves": 9, "back": 9, "cape": 1, "neck": 1, "held": 8}]
 	if C.opt("idea") != "":
 		var d: Dictionary = L.IDEAS[C.opt("idea").replace("_", " ")]
-		sets = [d, d.merged({"back": 0}, true), {"v": 2, "hair": 31, "hairc": "b03a2e", "hat": 5, "horns": 8, "beard": 7, "mouth": 14, "top": 8, "pants": 7, "shoes": 10, "tail": 9, "tailc": "b83a3a", "back": 10, "cape": 1, "neck": 1, "held": 10}]
+		if C.opt("idea") == "Boilerhand":      # every robot part there is
+			var m := {"v": 2, "hair": 29, "hat": 5, "top": 8, "pants": 7, "shoes": 2, "cape": 1, "neck": 1, "held": 0}
+			sets = [d, L.IDEAS["Junkyard wireless"], L.IDEAS["Junkyard wireless"].merged({"hat": 27, "hatc": "2f8f86", "gloves": 14, "armour": 4, "back": 11}, true)] if C.opt("v") == "" else [m.merged({"gloves": 12}), m.merged({"gloves": 13}), m.merged({"gloves": 14})]
+		else:
+			sets = [d, d.merged({"back": 0}, true), {"v": 2, "hair": 31, "hairc": "b03a2e", "hat": 5, "horns": 8, "beard": 7, "mouth": 14, "top": 8, "pants": 7, "shoes": 10, "tail": 9, "tailc": "b83a3a", "back": 10, "cape": 1, "neck": 1, "held": 10}]
 	for i in 3:
 		G.look = L.full(sets[i])
 		P.restyle()
@@ -1889,7 +1893,7 @@ func _suit() -> void:
 			var f: Vector3 = P.facing()
 			var q: Vector3 = P.global_position + Vector3(0, .95, 0)
 			var s := f.cross(Vector3.UP)
-			_from(q + [f * 2.0 + s * .7, -f * 1.9 + s * .9, f * 1.4 + s * 1.7, -f * 1.5 - s * 1.5][k] + Vector3(0, .35, 0), q)
+			_from(q + [f * 2.0 - s * .7, -f * 1.9 + s * .9, f * 1.4 - s * 1.7, -f * 1.5 - s * 1.5][k] * float(C.opt("near", "1")) + Vector3(0, .35, 0), q)
 			await P.get_tree().process_frame
 			await B._put(4, 640, 720)
 		M.auto_in = Vector2.ZERO
@@ -2596,3 +2600,225 @@ func _bigcam() -> void:
 	M.auto_in = Vector2.ZERO
 	print("rooms bigcam distance ", snappedf(lo, .1), " to ", snappedf(hi, .1), " m, fastest change ", snappedf(jump, .1), " m/s, house left ", b.alive, " of ", b.pc.size(), ", you got ", snappedf((P.global_position - b.p).dot(f), .1), " m past it")
 	B._save("bigcam")
+
+
+## the boiler room's four: up, a parcel, over here, every valve open. "part=boiler"
+func _boiler() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.ui.hud.visible = false
+	B._grid(4, 3, 640, 480)
+	P.global_position = T.at(Vector3(420, 0, 7620))
+	G.look = P.LOOK.full(P.LOOK.IDEAS["Boilerhand"])
+	P.restyle()
+	await G.wait(1.5)
+	G.rules = G.STORY.duplicate()
+	var clear := func() -> void:
+		for c in G.creatures.duplicate():
+			if c.global_position.distance_to(P.global_position) < 140:
+				c.queue_free()
+				G.creatures.erase(c)
+		P.hp = G.max_hp()
+		P.ghost_t = 0.0
+	var mob := func(at: Vector3):
+		var c = M.spawn("boar", T.at(at), {})
+		c.maxhp = 4000.0; c.hp = 4000.0
+		return c
+	var see := func(back: float, side: float, up: float, ahead := 2.0) -> void:
+		var f: Vector3 = P.facing()
+		_from(P.global_position + f * back + f.cross(Vector3.UP) * side + Vector3(0, up, 0), P.global_position + Vector3(0, 1.2, 0) + f * ahead)
+	var cast_ := func(id: String) -> void: P.lg.cast(D.leg_spell(id), P.hand(), P.aim_pos())
+	var step_ := func() -> void:      # fresh ground
+		P.global_position = T.at(P.global_position + Vector3(0, 0, 60))
+		P.vel = Vector3.ZERO
+		M.photo = false
+		P.pitch = 0.0
+	clear.call()
+	M.photo = true
+	var f: Vector3 = P.facing()
+	var c = mob.call(P.global_position + f * 2.4)
+	var by = mob.call(P.global_position + f * 8.0)
+	await G.wait(.2)
+	cast_.call("goingup")
+	var top := 0.0
+	var shots := 0
+	var t := 0.0
+	var g0: float = T.h(c.global_position.x, c.global_position.z)
+	var hp_: float = P.hp
+	while t < 4.5:
+		await P.get_tree().process_frame
+		if P.hp < hp_ - .5:
+			print("rooms boiler hurt ", snappedf(t, .01), " by ", int(hp_ - P.hp), " vel ", P.vel, " nearest ", snappedf(c.global_position.distance_to(P.global_position), .1), " ", snappedf(by.global_position.distance_to(P.global_position), .1))
+		hp_ = P.hp
+		t += P.get_process_delta_time()
+		if is_instance_valid(c):
+			top = maxf(top, c.global_position.y - g0)
+		if shots < 3 and t > [.34, .75, 2.3][shots]:
+			see.call([1.0, -1.5, -5.0][shots], [4.5, 7.0, 7.0][shots], [1.4, 1.5, 4.0][shots], [1.0, 2.0, 7.0][shots])
+			await B._put(4, 640, 480)
+			shots += 1
+	print("rooms boiler up: ", snappedf(top, .1), " m, it lost ", int(4000 - c.hp), ", the one beside the landing ", int(4000 - by.hp), ", you ", int(P.hp), "/", int(G.max_hp()))
+	# the parcel: five in a row are to grow
+	clear.call()
+	M.photo = false
+	P.pitch = 0.0
+	await G.wait(.6)
+	f = P.facing()
+	var lost := []
+	for i in 2:
+		step_.call()
+		await G.wait(.8)
+		f = P.facing()
+		c = mob.call(P.global_position + f * 11.0)
+		c.put("root", 9.0)
+		await G.wait(.3)
+		P.aim = c.mid()
+		cast_.call("partinggift")
+		await G.wait(1.3)
+		if i == 0:
+			M.photo = true
+			_from(c.mid() + Vector3(2.0, 1.0, 2.0), c.mid())
+			await B._put(4, 640, 480)
+			await G.wait(1.98)
+			see.call(1.0, 9.0, 3.0, 9.0)
+			await B._put(4, 640, 480)
+			M.photo = false
+		await G.wait(3.0)
+		lost.append(int(4000 - c.hp))
+		clear.call()
+		await G.wait(.2)
+	print("rooms boiler parcel: ", lost, ", gifts ", P.lg.gifts)
+	# over here, turning round meanwhile
+	step_.call()
+	M.photo = false
+	await G.wait(.4)
+	c = mob.call(P.global_position + P.facing() * 24.0)
+	c.put("root", 2.0)
+	await G.wait(.3)
+	M.photo = true
+	P.aim = c.mid()
+	var was: float = c.global_position.distance_to(P.global_position)
+	cast_.call("comehere")
+	await G.wait(.24)
+	see.call(4.0, 7.5, 2.6, 6.0)
+	await B._put(4, 640, 480)
+	await G.wait(.22)
+	see.call(3.0, 4.0, 2.0, 5.0)
+	await B._put(4, 640, 480)
+	await G.wait(1.6)
+	print("rooms boiler chain: from ", snappedf(was, .1), " m to ", snappedf(c.global_position.distance_to(P.global_position), .1), " m, lost ", int(4000 - c.hp))
+	see.call(3.0, 4.0, 2.0, 1.0)
+	await B._put(4, 640, 480)
+	# every valve
+	clear.call()
+	step_.call()
+	M.photo = false
+	P.pitch = -.06
+	await G.wait(.6)
+	c = mob.call(P.global_position + P.facing() * 22.0)
+	c.put("root", 12.0)
+	await G.wait(.3)
+	var y0: float = P.global_position.y
+	cast_.call("fullsteam")
+	top = 0.0
+	for i in 4:
+		await G.wait([.6, 1.0, 2.0, 2.0][i])
+		top = maxf(top, P.global_position.y - y0)
+		M.photo = true
+		see.call([2.5, -5.0, 3.0, -7.0][i], [2.2, 3.0, 9.0, 4.0][i], [1.0, 3.2, 3.0, 4.0][i], [0.5, 9.0, 8.0, 12.0][i])
+		await B._put(4, 640, 480)
+		M.photo = false
+	await G.wait(4.0)
+	print("rooms boiler steam: floated ", snappedf(top, .1), " m, it lost ", int(4000 - c.hp) if is_instance_valid(c) else 4000, ", you ", int(P.hp), "/", int(G.max_hp()), ", beam over ", not P.lg.flowing)
+	B._save("boiler")
+
+
+## what the right button does with a double barrel and with a machine's arms. "part=second"
+func _second() -> void:
+	var P = G.player
+	var T = G.terrain
+	G.ui.hud.visible = false
+	B._grid(3, 2, 640, 480)
+	G.rules = G.STORY.duplicate()
+	var c = null
+	for w in [["Horned detective", "barrel"], ["Boilerhand", "boiler"]]:
+		P.global_position = T.at(Vector3(420, 0, 7620))
+		G.look = P.LOOK.full(P.LOOK.IDEAS[w[0]])
+		P.restyle()
+		P.pitch = 0.0
+		await G.wait(1.2)
+		print("rooms second ", w[0], " trade '", P.trade(), "' (", w[1], ")")
+		for hold_ in [0.0, 1.3]:
+			for q in G.creatures.duplicate():
+				if q.global_position.distance_to(P.global_position) < 90:
+					q.queue_free()
+					G.creatures.erase(q)
+			P.ghost_t = 0.0
+			P.hp = G.max_hp()
+			P.mana = 10.0
+			await G.wait(.4)
+			var f: Vector3 = P.facing()
+			c = M.spawn("boar", T.at(P.global_position + f * (7.0 if hold_ == 0 and w[1] == "barrel" or hold_ > 0 and w[1] == "boiler" else 2.0)), {})
+			c.maxhp = 3000.0; c.hp = 3000.0
+			c.put("root", 9.0)
+			await G.wait(.25)
+			var p0: Vector3 = P.global_position
+			P.paws[1] = true
+			if hold_ == 0:
+				await G.wait(.06)
+				P.paws[1] = false
+				await G.wait(.09)
+			else:
+				await G.wait(hold_ * .8)
+				if w[1] == "barrel":
+					M.photo = true
+					_from(P.global_position + f * 2.0 + f.cross(Vector3.UP) * -2.6 + Vector3(0, 1.2, 0), P.global_position + Vector3(0, .9, 0) + f * .6)
+					await B._put(3, 640, 480)
+					M.photo = false
+				await G.wait(hold_ * .2)
+				if w[1] == "boiler":
+					P.pitch = -.10
+					await G.wait(1.0)
+					print("rooms second laser before the picture: lost ", int(3000 - c.hp), " aim off by ", snappedf(P.aim.distance_to(c.mid()), .1))
+				if w[1] == "barrel":
+					P.paws[1] = false
+					await G.wait(.12)
+			M.photo = true
+			_from(P.global_position + f * 1.5 + f.cross(Vector3.UP) * -4.2 + Vector3(0, 1.4, 0), P.global_position + Vector3(0, .9, 0) + f * 1.8)
+			await B._put(3, 640, 480)
+			M.photo = false
+			P.paws[1] = false
+			await G.wait(.9)
+			print("rooms second ", w[1], " held ", hold_, ": it lost ", int(3000 - c.hp), ", mana 10 -> ", int(P.mana), ", you moved ", snappedf(p0.distance_to(P.global_position), .1), ", still shining ", P.mg.beams.size())
+	# it is to leave the ground and the trees alone
+	P.global_position = T.at(Vector3(420, 0, 7560))
+	P.pitch = -.45
+	await G.wait(.8)
+	var e0: Vector3 = P.aim
+	var h0: float = T.h(e0.x, e0.z)
+	P.paws[1] = true
+	await G.wait(2.0)
+	P.paws[1] = false
+	print("rooms second laser on the ground for 2 s: it is ", snappedf(h0 - T.h(e0.x, e0.z), .01), " m lower, weapon ", P.held_n)
+	G.look = P.LOOK.full({"v": 2, "held": 0})
+	P.restyle()
+	await G.wait(.3)
+	c = P.melee_t
+	P.melee()
+	print("rooms second staff swings as before: ", P.trade() == "" and P.melee_t > .3)
+	B._save("second")
+
+
+## the weapons in the wardrobe, the lamp in your hand. "part=rack"
+func _rack() -> void:
+	B._grid(1, 1, 1920, 1080)
+	G.look = G.player.LOOK.full(G.player.LOOK.IDEAS["Boilerhand"])
+	G.player.restyle()
+	var mi = load("res://scripts/mirror.gd")
+	G.ui.tab = mi.TABS.find("Extras")
+	G.ui.at_[G.ui.tab] = mi.MORE_.size() - 1
+	G.ui.mirror_ok = true
+	G.ui.show_panel("style")
+	await G.wait(3.0)
+	await B._put(1, 1920, 1080)
+	B._save("rack")

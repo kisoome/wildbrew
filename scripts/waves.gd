@@ -8,7 +8,7 @@ const HARD := [.65, 1.0, 1.5]      # how much of everything they have
 ## no use to anybody in here
 const IDLE := ["drum", "turnsky", "fairsky", "rainbow", "bouncy", "feather", "kicharge", "midas", "mind", "poly", "mirroreye", "dazzler", "ridecloud", "vanish", "clap", "keep", "rewind", "swapworld", "awaken", "wildwood", "cheese", "dance", "shrink", "bubble", "lullbeat", "autobeat"]
 ## and nice to have, but nobody wins with only this
-const MILD := ["giantleap", "walkoff", "barge", "colossus", "fly", "titan", "giant", "ward", "blink", "phoenix", "invis", "haste", "hexwall", "flowers", "sandshell", "golden", "gates", "wheel", "telek", "mist", "bindsight", "timestop", "clones", "gear", "manyme", "golem", "hounds", "raise", "promise", "conqueror", "room", "domain", "gravflip", "redmoon", "scales", "ridetoad", "ridesnake", "rideslug", "ridedragon", "giantself", "fever", "halfbeat", "crows", "blackvow"]
+const MILD := ["giantleap", "walkoff", "barge", "comehere", "colossus", "fly", "titan", "giant", "ward", "blink", "phoenix", "invis", "haste", "hexwall", "flowers", "sandshell", "golden", "gates", "wheel", "telek", "mist", "bindsight", "timestop", "clones", "gear", "manyme", "golem", "hounds", "raise", "promise", "conqueror", "room", "domain", "gravflip", "redmoon", "scales", "ridetoad", "ridesnake", "rideslug", "ridedragon", "giantself", "fever", "halfbeat", "crows", "blackvow"]
 # id: [name, what it does, magic for the picture, shape for the picture]
 const BLESS := {
 	"power": ["Heavier Hands", "Everything you cast hits a third harder", "fire", "nova"],

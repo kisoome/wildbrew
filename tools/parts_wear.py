@@ -616,6 +616,12 @@ def tops():
     for s, n in SIDES:
         b.torus(along(s, .20), .050, .0085, (0, -40 * s, 0), bone="fore" + n)
     spacesuit(T, P, S, H, shoe, glove, along)
+    boilerhand(T, P, S, H, glove, along)
+    scrapper(T, P, H, glove, along)
+    for i, who in ((12, (1,)), (13, (-1,)), (14, (1, -1))):
+        seamine(H, i, who, glove, along)
+    tyre_shoulder(lambda l="", c=P1, d=P1D, h=.0095, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.armour5{l}")) or G[-1])
+    boiler_shoulder(lambda l="", c=P1, d=P1D, h=.0095, kind="toon": G.append(Group(c, d, h=h, kind=f"{kind}.armour4{l}")) or G[-1])
     G += armour()
     G += base_clothes()
     side = {s: n for s, n in SIDES}
@@ -745,6 +751,190 @@ def spacesuit(T, P, S, H, shoe, glove, along):
     b = H(9, "b", red, rust, .0070)
     for s, n in SIDES:
         b.torus(along(s, .50), .059, .0095, (0, -40 * s, 0), bone="fore" + n)
+
+
+IRON, IROND = "#4c4a5c", "#2c2a3a"
+LAMP, LAMPD = "#ffd27a", "#ff8a2a"
+
+
+def boilerhand(T, P, S, H, glove, along):
+    """whoever kept the boilers warm down there, a piece at a time: enamel, copper, and a light on inside"""
+    a = T(26)      # a stove to live in
+    a.lathe((0, 0, 0), [(.118, .425), (.150, .470), (.168, .545), (.170, .625), (.150, .700), (.096, .752)], sq=(1, .88), bone="chest")
+    a.ell((0, -.168, .588), (.074, .060, .074), bone="chest", op="s", k=.006)
+    b = T(26, "b", P2, P2D, .0075, "shiny")
+    for z, r in ((.478, .156), (.682, .158)):
+        b.torus((0, 0, z), r, .0100, sq=(1, .88, 1.3), bone="chest")
+    b.torus((0, -.143, .588), .075, .0115, (90, 0, 0), bone="chest").torus((0, 0, .752), .092, .0125, sq=(1, .90, 1), bone="chest")
+    for i in range(7):
+        t = -1.25 + i * 2.5 / 6
+        b.ell((.158 * math.sin(t), -.139 * math.cos(t), .682), (.0080, .0080, .0080), bone="chest", k=.002)
+    for s, n in SIDES:
+        b.ell((.215 * s, .005, .580), (.053, .053, .053), bone="fore" + n)
+    x = T(26, "x", IRON, IROND, .0085)
+    for i in (-1, 0, 1):      # the bars in front of the fire
+        x.cap((.030 * i, -.146, .530), (.030 * i, -.146, .646), .0065, bone="chest", k=.002)
+    for s, n in SIDES:      # arms of ribbed hose
+        x.ell((.128 * s, 0, .682), (.064, .062, .060), bone="arm" + n)
+        for i in range(4):
+            u = i / 3
+            x.torus(((.148 + .050 * u) * s, .001 + .003 * u, .652 - .050 * u), .044, .0125, (0, -44 * s, 0), bone="arm" + n, k=.010)
+        x.cap((.130 * s, 0, .672), (.215 * s, .005, .58), .046, .043, bone="arm" + n)
+        for i in range(4):
+            x.torus(along(s, .30 + i * .20), .039, .0110, (0, -40 * s, 0), bone="fore" + n, k=.010)
+        x.cap(along(s, .05), along(s, 1.0), .042, .040, bone="fore" + n)
+    T(26, "x", LAMP, LAMPD, .0100, "glow").ell((0, -.104, .588), (.068, .034, .068), bone="chest")
+    a = P(14)      # legs of plate, with a bowl to sit in
+    a.ell((0, 0, .440), (.132, .114, .062), bone="hips").box((0, 0, .530), (.3, .3, .050), .01, bone="hips", op="s", k=.006)
+    for s, n in SIDES:
+        a.cap((.066 * s, 0, .375), (.070 * s, 0, .265), .063, .050, bone="leg" + n).cap((.072 * s, 0, .170), (.073 * s, 0, .095), .048, .058, bone="shin" + n)
+    b = P(14, "b", P2, P2D, .0080, "shiny")
+    for s, n in SIDES:
+        b.ell((.071 * s, -.004, .215), (.055, .056, .050), bone="shin" + n).ell((.071 * s, -.056, .215), (.018, .010, .018), bone="shin" + n, k=.004)
+        b.torus((.066 * s, 0, .345), .062, .0085, bone="leg" + n)
+    a = S(11)      # a pair of flat-irons
+    for s, n in SIDES:
+        a.tube([(.076 * s, .040, .050), (.077 * s, -.040, .046), (.079 * s, -.125, .034)], [.050, .052, .016], n=7, bone="foot" + n).box((.077 * s, -.04, -.005), (.10, .16, .022), .002, bone="foot" + n, op="s", k=.003)
+        a.cap((.073 * s, 0, .130), (.074 * s, .006, .070), .054, .052, bone="shin" + n, k=.01)
+    b = S(11, "b", P2, P2D, .0080, "shiny")
+    for s, n in SIDES:
+        b.tube([(.076 * s, .046, .010), (.077 * s, -.030, .010), (.080 * s, -.150, .010)], [.056, .058, .010], n=7, flat=(1, 1, 4.2), bone="foot" + n)
+        b.torus((.073 * s, 0, .136), .054, .0100, bone="shin" + n)
+    # one arm for the cups, one for the piles
+    a = glove(H(10, "b", P2, P2D, .0075, "shiny"), .010)
+    c, tilt = along(1, .62), (0, -40, 0)
+    m = H(10, h=.0095)
+    m.lathe(c, [(.064, -.078), (.096, -.056), (.103, .000), (.096, .052), (.058, .078)], e=tilt, bone="foreL")
+    m.cap(along(-1, .48), along(-1, .98), .056, .050, bone="foreR")
+    for u in (-.030, .030):
+        a.lathe(c, [(.096, u - .011), (.109, u - .008), (.109, u + .008), (.096, u + .011)], e=tilt, bone="foreL", k=.002)
+    a.torus(along(-1, .98), .049, .0100, (0, 40, 0), bone="foreR").torus(along(-1, .46), .055, .0090, (0, 40, 0), bone="foreR")
+    x = H(10, "x", IRON, IROND, .0100)
+    x.cap(along(1, .9), along(1, 2.0), .040, bone="foreL")      # the rod, and what it drives
+    x.lathe(c, [(.060, -.262), (.128, -.254), (.142, -.234), (.142, -.180), (.126, -.158), (.050, -.142)], e=tilt, bone="foreL", k=.004)
+    for i in range(3):
+        t = i * TAU / 3 + .5
+        R = np.array([math.cos(t) * .070, math.sin(t) * .070])
+        w = math.radians(-40)
+        q = lambda z: tuple(A(*c) + A(R[0] * math.cos(w) + z * math.sin(w), R[1], -R[0] * math.sin(w) + z * math.cos(w)))
+        a.cap(q(-.050), q(-.155), .0125, bone="foreL", k=.002)
+    a.lathe(c, [(.138, -.220), (.151, -.216), (.151, -.198), (.138, -.194)], e=tilt, bone="foreL", k=.002)
+
+
+def boiler_shoulder(N):
+    """half a boiler on the one side, a saucer on the other"""
+    a, b, x = N(), N("b", P2, P2D, .0080, "shiny"), N("x", IRON, IROND, .0085)
+    a.ell((.205, .004, .705), (.122, .124, .112), (0, 24, 0), bone="armL").box((.170, 0, .575), (.3, .3, .095), .004, (0, 24, 0), bone="armL", op="s", k=.006)
+    a.ell((-.158, 0, .705), (.070, .076, .042), (0, -28, 0), bone="armR")
+    b.torus((.186, .004, .668), .120, .0125, (0, 24, 0), bone="armL").torus((-.160, 0, .692), .068, .0085, (0, -28, 0), bone="armR")
+    b.torus((.262, -.092, .742), .031, .0085, (62, 0, 34), bone="armL")      # how hot it is in there
+    for i in range(5):
+        t = -.9 + i * .9
+        b.ell((.186 + .118 * math.cos(t) * .93, .004 + .124 * math.sin(t), .668 - .118 * math.cos(t) * .40), (.0095,) * 3, bone="armL", k=.002)
+    x.cap((.236, .030, .795), (.258, .036, .870), .026, .022, bone="armL").torus((.260, .037, .872), .024, .0075, (0, 16, 0), bone="armL", k=.003)
+    x.tube([(.155, .105, .735), (.095, .150, .700), (.030, .140, .630)], [.016] * 3, n=8, bone="chest", k=.004)
+    N("x", "#fff6dc", "#e8d2a0", .0070).ell((.258, -.088, .740), (.030, .012, .030), (-28, 0, 34), bone="armL")
+
+
+def scrapper(T, P, H, glove, along):
+    """put together from what was lying about: no two pieces were ever meant for each other"""
+    a = T(27)      # the drum of a washing machine, standing a little crooked
+    a.lathe((0, 0, 0), [(.128, .425), (.146, .455), (.148, .560), (.120, .600)], sq=(1, .90), bone="hips")
+    a.box((.066, .004, .664), (.088, .108, .072), .030, (0, 7, 0), bone="chest", k=.006)
+    b = T(27, "b", P2, P2D, .0090)
+    b.ell((-.062, -.002, .668), (.104, .122, .088), (0, -12, 0), bone="chest").box((.240, 0, .67), (.2, .3, .3), .004, (0, 7, 0), bone="chest", op="s", k=.004)
+    b.torus((0, -.126, .512), .060, .0120, (90, 0, 0), bone="hips")
+    x = T(27, "x", "#b9b4c8", "#77718c", .0080, "shiny")
+    x.torus((0, 0, .588), .122, .0130, sq=(1, .92, 1), bone="chest").torus((0, 0, .750), .066, .0150, bone="chest")
+    for z in (.630, .665, .700):      # big stitches of wire down the front, where the two halves meet
+        x.cap((-.008, -.118, z - .008), (.040, -.116, z + .008), .0060, bone="chest", k=.002)
+    for s, n in SIDES:
+        x.cap((.115 * s, 0, .690), (.135 * s, 0, .668), .050, .046, bone="arm" + n)
+    x.cap((-.140, .001, .662), (-.215, .005, .580), .033, .030, bone="armR").cap(along(-1, .0), along(-1, .95), .036, .034, bone="foreR").ell((-.215, .005, .580), (.046, .046, .046), bone="foreR")
+    x.cap((.140, .001, .662), (.215, .005, .580), .044, .042, bone="armL").ell((.215, .005, .580), (.056, .056, .056), bone="foreL").cap(along(1, 0), along(1, .9), .044, .042, bone="foreL")
+    T(27, "x", "#bff4e4", "#58b8b4", .0085, "shiny").ell((0, -.112, .512), (.056, .030, .056), bone="hips")      # the door of it
+    a = P(15)      # a pan to sit in, and springs
+    a.ell((0, 0, .435), (.134, .116, .056), bone="hips").box((0, 0, .530), (.3, .3, .054), .01, bone="hips", op="s", k=.006)
+    for s, n in SIDES:
+        a.cap((.066 * s, 0, .385), (.067 * s, 0, .350), .060, .054, bone="leg" + n).cap((.072 * s, 0, .130), (.073 * s, 0, .085), .050, .058, bone="shin" + n)
+    b = P(15, "b", P2, P2D, .0070, "shiny")
+    for s, n in SIDES:
+        for i in range(4):
+            b.torus((.068 * s, 0, .318 - .032 * i), .046, .0100, (9, 0, 0), bone=("leg" if i < 3 else "shin") + n, k=.002)
+        for i in range(2):
+            b.torus((.071 * s, 0, .188 - .032 * i), .046, .0100, (9, 0, 0), bone="shin" + n, k=.002)
+    x = P(15, "x", IRON, IROND, .0080)
+    for s, n in SIDES:
+        x.cap((.067 * s, 0, .36), (.070 * s, 0, .215), .029, bone="leg" + n).cap((.070 * s, 0, .215), (.073 * s, 0, .09), .029, bone="shin" + n)
+    # the magnet off a crane
+    c, w = along(1, 1.05), math.radians(-40)
+    at = lambda u, z: tuple(A(*c) + A(u * math.cos(w) + z * math.sin(w), 0, -u * math.sin(w) + z * math.cos(w)))
+    m = H(11, h=.0110)
+    R = [(-.120 * math.cos(t), -.135 + .120 * math.sin(t)) for t in np.linspace(0, math.pi, 7)]
+    m.tube([at(-.120, -.185)] + [at(*q) for q in R] + [at(.120, -.185)], [.056] * 9, n=20, bone="foreL")
+    m.cap(along(-1, .55), along(-1, .98), .048, .046, bone="foreR")
+    b = H(11, "b", P2, P2D, .0080, "shiny")
+    for k in (-1, 1):
+        b.box(at(.120 * k, -.218), (.060, .060, .036), .014, (0, -40, 0), bone="foreL", k=.002)
+    glove(b, .008).ell((.325, -.02, .43), (.085, .10, .085), op="s", k=.004)
+    x = H(11, "x", IRON, IROND, .0085)
+    x.cap(along(1, .25), at(0, -.014), .056, .050, bone="foreL").ell(at(0, -.014), (.064, .064, .064), bone="foreL")
+    for k in (-1, 1):      # a clamp on both halves
+        x.torus(at(.120 * k, -.165), .055, .0115, (0, -40, 0), bone="foreL", k=.004)
+    x.tube([(.190, .050, .640), (.262, .085, .560), at(.02, .02)], [.0115] * 3, n=9, bone="foreL", k=.003)
+
+
+def seamine(H, n, who, glove, along):
+    """something round out of the harbour, on the left, the right, or both"""
+    a, b, x = H(n, h=.0105), H(n, "b", P2, P2D, .0080, "shiny"), H(n, "x", IRON, IROND, .0085)
+    for s, q in SIDES:
+        bone, tilt = "fore" + q, (0, -40 * s, 0)
+        if s not in who:      # an ordinary mitten for the other one
+            x.cap(along(s, .60), along(s, .98), .046, .044, bone=bone)
+            b.torus(along(s, .58), .046, .0090, tilt, bone=bone)
+            continue
+        c, w = along(s, 1.95), math.radians(-40 * s)
+        at = lambda d, r: tuple(A(*c) + r * A(d[0] * math.cos(w) + d[2] * math.sin(w), d[1], -d[0] * math.sin(w) + d[2] * math.cos(w)))
+        a.ell(c, .138, bone=bone)
+        x.cap(along(s, .35), along(s, .95), .054, .062, bone=bone).torus(at((0, 0, 1), .118), .070, .0170, tilt, bone=bone, k=.004)
+        x.torus(c, .137, .0085, tilt, bone=bone)      # where the two halves were bolted together
+        for i in range(8):
+            t = i * TAU / 8 + .2
+            b.ell(at((math.cos(t), math.sin(t), 0), .145), .0100, bone=bone, k=.002)
+        for el, k, o in ((-90, 1, 0), (-38, 5, .3), (36, 4, .8)):      # short, blunt, and not to be touched
+            for i in range(k):
+                t, e = o + i * TAU / k, math.radians(el)
+                d = (math.cos(t) * math.cos(e), math.sin(t) * math.cos(e), math.sin(e))
+                x.cap(at(d, .120), at(d, .147), .034, .030, bone=bone, k=.003)
+                b.cap(at(d, .140), at(d, .176), .0200, .0165, bone=bone, k=.002)
+    if len(who) < 2:
+        s = -who[0]
+        m = "hand" + dict(SIDES)[s]
+        x.ell((.317 * s, -.015, .455), (.040, .046, .050), (0, -35 * s, 0), bone=m, k=.012)
+        for i in range(4):
+            y = -.042 + i * .019
+            x.cap((.330 * s, y, .43), (.345 * s, y - .004, .392 + abs(i - 1.4) * .006), .0205, .0185, bone=m, k=.006)
+        x.cap((.305 * s, -.045, .462), (.300 * s, -.068, .428), .021, .019, bone=m, k=.01)
+
+
+def tyre_shoulder(N):
+    """a wheel nobody had come back for"""
+    a, b, x = N(), N("b", P2, P2D, .0080, "shiny"), N("x", "#34303f", "#1e1b28", .0100)
+    x.torus((.205, 0, .712), .092, .0400, (0, 62, 0), bone="armL", k=.004)
+    for i in range(12):
+        t = i * TAU / 12
+        w = math.radians(62)
+        q = A(.128 * math.cos(t), .128 * math.sin(t), 0)
+        x.ell((.205 + q[0] * math.cos(w), q[1], .712 - q[0] * math.sin(w)), (.017, .017, .017), bone="armL", k=.006)
+    a.ell((.212, 0, .716), (.070, .070, .030), (0, 62, 0), bone="armL").box((-.150, 0, .708), (.058, .074, .014), .010, (0, -24, 0), bone="armR")
+    b.ell((.236, 0, .729), (.026, .026, .018), (0, 62, 0), bone="armL", k=.003)
+    for i in range(5):
+        t = i * TAU / 5
+        w = math.radians(62)
+        q = A(.046 * math.cos(t), .046 * math.sin(t), .022)
+        b.ell((.212 + q[0] * math.cos(w) + q[2] * math.sin(w), q[1], .716 - q[0] * math.sin(w) + q[2] * math.cos(w)), (.0100,) * 3, bone="armL", k=.002)
+    for y in (-.045, .045):
+        b.ell((-.160, y, .722), (.0105,) * 3, bone="armR", k=.002)
 
 
 def draw_line(g, w=1., o=.0):
@@ -926,6 +1116,15 @@ def backs():
     b.box((0, .262, .675), (.050, .006, .016), .004).torus((0, .190, .470), .1, .008, sq=(1.18, .72, 1))
     c.cap((.080, .20, .760), (.080, .20, .860), .0055).ell((.080, .20, .868), (.013, .013, .013))
     # 10 a book too heavy to carry and too bad to put down: chained up, on a harness with a flask
+    # a boiler with its own chimney
+    a, b, c = N("back", 11, h=.0110, bone="cape1"), N("back", 11, "b", P2, P2D, .0080, "shiny", bone="cape1"), N("back", 11, "x", "#4c4a5c", "#2c2a3a", .0085, bone="cape1")
+    a.lathe((0, .215, 0), [(.040, .440), (.092, .465), (.104, .520), (.104, .660), (.088, .715), (.040, .738)], sq=(1.08, .86))
+    for z in (.505, .675):
+        b.torus((0, .215, z), .104, .0095, sq=(1.08, .86, 1.3))
+    b.torus((0, .306, .590), .040, .0095, (90, 0, 0)).ell((0, .215, .742), (.036, .030, .020))
+    c.tube([(-.060, .215, .715), (-.074, .222, .820), (-.078, .226, .960)], [.030, .028, .027], n=7).torus((-.078, .226, .960), .030, .0095, k=.003)
+    c.tube([(.070, .190, .700), (.120, .150, .745), (.120, .060, .740)], [.014] * 3, n=8).tube([(.095, .215, .500), (.150, .190, .440), (.120, .110, .450)], [.014] * 3, n=8)
+    N("back", 11, "x", "#fff6dc", "#e8d2a0", .0070, bone="cape1").ell((0, .300, .590), (.038, .012, .038))
     a, b, c, e = N("back", 10, "", "#7a4a2e", "#452618", .0100, bone="cape1"), N("back", 10, "b", "#d8b45a", "#96702a", .0070, "shiny", bone="cape1"), N("back", 10, "x", "#f2e6c8", "#bfa884", .0085, bone="cape1"), N("back", 10, "x", "#8a92ac", "#4c5268", .0055, "shiny", bone="cape1")
     U = lambda x, y, z: tuple(float(q) for q in A(math.cos(.30) * x - math.sin(.30) * z, .182 + y, .580 + math.sin(.30) * x + math.cos(.30) * z))
     R_ = (0, -math.degrees(.30), 0)
@@ -1176,6 +1375,38 @@ def hats():
             b.ell((0, .006, .948), (.254, .246, .248)).ell((0, .006, .948), (.238, .230, .232), op="s", k=.003).box((0, .262, .95), (.4, .25, .4), .01, (18, 0, 0), op="s", k=.008).box((0, 0, .70), (.4, .4, .372), .01, (-8, 0, 0), op="s", k=.008)
             for s in (1, -1):
                 b.box((.30 * s, 0, 1.0), (.115, .4, .4), .01, op="s", k=.01)
+    # 27 a kettle with somebody in it: one round window, a lid and a whistle
+    a, b, x = N(27, h=.0105), N(27, "b", P2, P2D, .0085, "shiny"), N(27, "x", IRON, IROND, .0085)
+    a.lathe((0, .004, 0), [(.120, .775), (.186, .800), (.212, .870), (.214, .960), (.196, 1.040), (.150, 1.075)], sq=(1, .95)).ell((0, -.205, .925), (.104, .066, .104), op="s", k=.006)
+    b.lathe((0, .004, 0), [(.204, 1.030), (.206, 1.048), (.160, 1.098), (.080, 1.128), (.030, 1.134)], sq=(1, .95)).ell((0, .004, 1.150), (.030, .030, .026), k=.004)
+    b.torus((0, -.184, .925), .104, .0155, (90, 0, 0)).torus((0, .004, .792), .166, .0130, sq=(1, .95, 1))
+    for i in range(6):
+        t = i * TAU / 6 + .52
+        b.ell((.104 * math.sin(t), -.198, .925 + .104 * math.cos(t)), (.0105, .0080, .0105), k=.002)
+    b.tube([(.120, .030, 1.080), (.160, .034, 1.130), (.160, .034, 1.205)], [.020, .018, .018], n=6).torus((.160, .034, 1.205), .020, .0075, k=.002).cap((.160, .034, 1.222), (.160, .034, 1.250), .025, .012)
+    for s in (1, -1):
+        b.cap((.196 * s, .010, .925), (.226 * s, .010, .925), .046, .038, k=.002)
+        x.cap((.214 * s, .010, .925), (.240 * s, .010, .925), .024, .020)
+    x.lathe((0, .004, 0), [(.118, .745), (.126, .775), (.118, .800)], sq=(1, .95))
+    for i in range(3):
+        x.box((0, .206 - .004 * i, .880 + .040 * i), (.085 - .010 * i, .012, .0085), .006, k=.002)
+    N(27, "x", LAMP, LAMPD, .0095, "glow").ell((0, -.150, .925), (.094, .048, .094))
+    # 28 an old wireless: what it thinks of you can be read off the dial
+    a, b, x = N(28, h=.0110), N(28, "b", P2, P2D, .0085, "shiny"), N(28, "x", IRON, IROND, .0085)
+    a.box((0, .004, .945), (.222, .186, .168), .062).box((0, -.205, .945), (.176, .034, .122), .030, op="s", k=.005)
+    b.box((0, .004, 1.108), (.120, .050, .010), .009).cap((-.110, .004, 1.100), (-.110, .004, 1.136), .011).cap((.110, .004, 1.100), (.110, .004, 1.136), .011)
+    b.tube([(-.110, .004, 1.134), (0, .004, 1.160), (.110, .004, 1.134)], [.0135] * 3, n=8, k=.003)
+    for s in (1, -1):
+        b.cap((.216 * s, .010, .940), (.252 * s, .010, .940), .046, .040, k=.002).box((.252 * s, .010, .940), (.008, .010, .036), .004, k=.002)
+    for q in (-.120, .120):
+        b.cap((q, -.170, .858), (q, -.196, .858), .021, .018)
+    x.box((0, -.168, .945), (.172, .010, .118), .024)
+    for i in range(4):      # the cloth it talks through
+        b.cap((-.070, -.180, .838 + .015 * i), (.070, -.180, .838 + .015 * i), .0050, k=.001)
+    x.cap((.165, .100, 1.085), (.215, .120, 1.340), .0085, .0060).ell((.215, .120, 1.345), (.016, .016, .016))
+    x.cap((0, 0, .745), (0, 0, .800), .078, .078)
+    l = N(28, "x", "#bff4e4", "#3ec8b8", .0095, "glow")
+    l.ell((-.082, -.172, .965), (.056, .020, .056)).ell((.088, -.172, .965), (.040, .020, .040))      # two valves, not the same make
     # 22 cat's hood
     a, b = dome(N(22), .012, .965), N(22, "b", P2, P2D, .0080)
     a.ell((0, .0, .93), (.184, .171, .180), op="s", k=.01).box((0, -.2, .90), (.15, .16, .115), .05, op="s", k=.02)
@@ -1248,6 +1479,25 @@ def held():
     _b("sheath2", [s, g, c])
 
 
+def lamp():
+    """what ships used to talk with at night, sawn off its stand: a drum, a hood, two shutters and a very good lens"""
+    brass = Group("#d9a441", "#8f5f22", h=.0065, kind="shiny")
+    brass.torus((.012, 0, .372), .062, .0095).torus((.012, 0, .215), .058, .0080).lathe((.012, 0, 0), [(.018, .068), (.030, .085), (.046, .108), (.052, .122)], k=.003)
+    for i in range(6):
+        t = i * TAU / 6
+        brass.ell((.012 + .066 * math.cos(t), .066 * math.sin(t), .372), (.0062, .0062, .0062), k=.001)
+    brass.tube([(.012, .060, .150), (.012, .098, .185), (.012, .098, .290), (.012, .062, .330)], [.0085] * 4, n=10, k=.002)      # a second handle on top
+    drum = Group("#2f8f86", "#1b5a5c", h=.0080)
+    drum.lathe((.012, 0, 0), [(.050, .118), (.060, .135), (.060, .340), (.066, .378), (.072, .420)]).ell((.012, 0, .425), (.058, .058, .058), op="s", k=.004)
+    dark = Group("#4c4a5c", "#2c2a3a", h=.0060)
+    dark.tube([(.012, .030, -.150), (.012, .010, -.080), (.012, 0, .000), (.012, 0, .080)], [.0220, .0185, .0170, .0200], n=9).torus((.012, -.040, .045), .020, .0042, (0, 90, 0), k=.002)
+    for i in range(3):      # where the heat gets out
+        dark.torus((.012, 0, .160 + .018 * i), .0595, .0045, k=.001)
+    for s in (1, -1):
+        dark.box((.012 + .030 * s, 0, .398), (.0030, .046, .006), .002, (0, 24 * s, 0))
+    _b("held11", [brass, drum, dark, Group("#fff2c8", "#ffb040", h=.0060, kind="glow").ell((.012, 0, .378), (.052, .052, .020))])
+
+
 def _b(name, G):
     reset()
     for g in G:
@@ -1255,5 +1505,5 @@ def _b(name, G):
     build(name, G)
 
 
-DRAWERS = dict(wear=tops, back=backs, hats=hats, held=held)
+DRAWERS = dict(wear=tops, back=backs, hats=hats, held=held, lamp=lamp)
 CAP = dict(wear=3000, back=2600, hats=2600, held=1500)
