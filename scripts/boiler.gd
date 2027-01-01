@@ -480,6 +480,7 @@ func _heavy(aim: Vector3, z: int) -> void:
 		own.push_t = own.t + .16
 	var t := 0.0
 	var did := false
+	var broke := false
 	while t < .30 and not own.dead:
 		await frame()
 		t += mine()
@@ -492,8 +493,17 @@ func _heavy(aim: Vector3, z: int) -> void:
 		for c in foes(p, 1.35 * own.size):
 			did = true
 			mag.strike(c, S("earth", lerpf(28, 105, k)), 1, d * lerpf(7.0, 20.0, k) + Vector3(0, lerpf(2.5, 6.0, k), 0))
-		if did:
+		if not did:
+			var what := _in_the_way(own.mid(), p + d * .45 * own.size)
+			if what != "":      # a tree, a wall, the floor: that is heard as well
+				did = true
+				broke = true
+				Sfx.at(what, p, 1 + 3 * k, 1.05 - .25 * k)
+				G.fx.dust(p, .8 + 1.2 * k)
+				wor.hurt(p + d * .3 * own.size, 1.2 + .5 * k, 20 + 110 * k, "earth", d * (4 + 9 * k))
+		elif not broke:
 			_refill(6 + 8 * k)
+		if did:
 			Sfx.at("hit", p, 5, .9 - .3 * k)
 			Sfx.at("boom_s", p, -2 + 6 * k, 1.0)
 			_hoop(p, d, .3, lerpf(1.6, 3.6, k), .26, BRASS, 5.0, .2)
@@ -501,8 +511,20 @@ func _heavy(aim: Vector3, z: int) -> void:
 			_shake(.15 + .35 * k, p)
 			if not ghost:
 				G.fx.hitstop = maxf(G.fx.hitstop, .03 + .05 * k)
+	if broke:
+		return
 	var at: Vector3 = own.mid() + d * 1.6 * own.size
 	wor.hurt(at, 1.2 + .5 * k, 20 + 110 * k, "earth", d * (4 + 9 * k))
+
+
+## what a fist going from a to b runs into that is not alive, as the sound it makes
+func _in_the_way(a: Vector3, b: Vector3) -> String:
+	for e in wor.near(b, .6 * own.size):
+		if not e.has("solid") and wor.TREE[e.k][0] > 8 and b.y > e.p.y - .5 and b.y < e.p.y + G.prop_aabb(e.k).end.y * e.s + .4:
+			return "bones" if wor.fire.woody(e.k) else "rubble"
+	if b.y < ter.h(b.x, b.z) + .05 or not ter.struck(a, b).is_empty():
+		return "rubble"
+	return ""
 
 
 ## short, straight, and on to the next one

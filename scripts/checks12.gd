@@ -2230,6 +2230,69 @@ func _sown() -> void:
 	B._save("sown")
 
 
+## the charged fist against everything that is not alive. "part=thump"
+func _thump() -> void:
+	var P = G.player
+	var T = G.terrain
+	var D_ = P.LOOK
+	G.look = D_.full(D_.IDEAS["Horned detective"])
+	P.restyle()
+	var W = G.world
+	var o: Vector3 = T.at(Vector3(420, 0, 7620))
+	W.need(o, 200.0)
+	var tree = null
+	var rock = null
+	for e in W.near(o, 190.0):
+		if e.on and e.k.begins_with("tree") and tree == null:
+			tree = e
+		if e.on and e.k.begins_with("rock") and rock == null:
+			rock = e
+	var house = null
+	for b in W.B.list:
+		if b.kind == "house" and b.alive > 0 and not b.has("nap") and b.pc.any(func(q): return q.on and q.k.ends_with("wall")):
+			house = b
+			break
+	var wall = null if house == null else house.pc.filter(func(q): return q.on and q.k.ends_with("wall"))[0]
+	for q in [["air", o], ["floor", o], ["tree", tree.p if tree else null], ["rock", rock.p if rock else null], ["house", wall.x.origin if wall else null]]:
+		if q[1] == null:
+			print("rooms thump ", q[0], ": none about")
+			continue
+		var out_: Vector3 = Vector3(1, 0, 0) if q[0] != "house" else ((q[1] - house.p) * Vector3(1, 0, 1)).normalized()
+		P.global_position = T.at(q[1] + (out_ * 2.1 if q[0] != "air" and q[0] != "floor" else Vector3.ZERO))
+		P.vel = Vector3.ZERO
+		await G.wait(.7)
+		var aim: Vector3 = P.mid() - out_ * 10.0
+		if q[0] == "floor":
+			aim = P.mid() - out_ * .8 + Vector3(0, -6, 0)
+		Sfx.heard = []
+		P.lg._tell_("heavy4", "k_heavy", aim, {"k": 4})
+		await G.wait(.6)
+		print("rooms thump ", q[0], ": ", Sfx.heard.filter(func(n): return n in ["hit", "boom_s", "bones", "rubble", "whoosh_big"]))
+	Sfx.heard = null
+
+
+## every crop around the distance where the painted field takes over. "part=handover"
+func _handover() -> void:
+	var P = G.player
+	G.ui.hud.visible = false
+	M.photo = true
+	M.sky.wx.force = "clear"
+	B._grid(5, 4, 512, 320)
+	for k in ["c_cabbage", "c_pumpkin", "c_wheat", "c_corn"]:
+		var f: Array = G.world.crops.filter(func(q): return q[4] == k)[0]
+		var last: float = G.world.TREE[k][3]
+		var c: Vector3 = f[0]
+		for far_ in [last - 26.0, last - 12.0, last - 5.0, last, last + 24.0]:
+			var at: Vector3 = c + Vector3(.72, .60, .35).normalized() * far_
+			P.global_position = at + Vector3(.72, .60, .35) * 9.0
+			P.states["still"] = G.now + 9
+			_from(at, c)
+			await G.wait(1.3 if far_ == last - 26.0 else .5)
+			_from(at, c)
+			await B._put(5, 512, 320)
+	B._save("handover")
+
+
 ## nobody chats with somebody they are trying to hit. "part=cross"
 func _cross() -> void:
 	var P = G.player

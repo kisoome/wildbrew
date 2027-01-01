@@ -23,7 +23,9 @@ void fragment() {
 	float d = distance(wp, cam_pos);
 	float n2 = texture(noise_tex, wp.xz * .09).r;
 	float n3 = texture(noise_tex, wp.xz * .33).r;
-	float in_ = smoothstep(62., 104., d);
+	int k = int(cu.x + .5);
+	float last = vec4(85., 90., 70., 80.)[k];      // where the real ones stop (TREE in world.gd): by then all of this has to be here
+	float in_ = smoothstep(last - 24., last - 3., d);
 	float e = min(cu.z * .5 - abs(q.x), cu.w * .5 - abs(q.y));
 	float here_ = in_ * mix(cu.y, 1., .35) * 1.25 - (1. - smoothstep(-.3, 1.1, e)) * .55;
 	if (here_ < mix(n3, n2, .35) * .9 + .1) discard;
@@ -31,7 +33,6 @@ void fragment() {
 		vec4 p = textureLod(pmap, wuv(wp.xz), 0.);
 		if (max(max(p.r, p.b), p.g) + (n2 - .5) * .3 > .36) discard;
 	}
-	int k = int(cu.x + .5);
 	vec3 a = vec3[4](vec3(.80, .58, .17), vec3(.33, .52, .17), vec3(.35, .56, .24), vec3(.24, .44, .17))[k];
 	vec3 b = vec3[4](vec3(.52, .40, .14), vec3(.18, .34, .13), vec3(.19, .30, .15), vec3(.16, .29, .12))[k];
 	float step_ = vec4(1.0, 1.4, 1.35, 1.7)[k];
