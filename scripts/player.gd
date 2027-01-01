@@ -823,7 +823,7 @@ func _second(dt: float, ui: bool) -> void:
 			sec_on = true
 			ray_t = 0.0
 			G.net.know(RAY)
-			Sfx.at("ray", mid(), -8, 1.6)
+			Sfx.at("ray", mid(), -17, 1.6)
 		ray_t -= dt
 		var tick := ray_t <= 0
 		if tick:

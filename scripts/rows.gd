@@ -115,6 +115,7 @@ func copy(k: String, p: Vector3, ry: float) -> Dictionary:
 	b["nap"] = k
 	b["X"] = Transform3D(Basis(Vector3.UP, ry), p)
 	b.r = K.r
+	G.world.B.grown(b)
 	_lie(b)
 	K.l.append(b)
 	all.append(b)

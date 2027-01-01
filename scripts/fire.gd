@@ -135,8 +135,9 @@ func ignite(e: Dictionary) -> void:
 
 
 func ignite_build(b: Dictionary, p: Vector3, r: float) -> void:
-	if G.net.client:
+	if G.net.client or G.now - b.get("lit_at", -9.0) < .2:      # (a beam asks far more often than that)
 		return
+	b["lit_at"] = G.now
 	G.world.B.row.open(b)
 	var n := 0
 	var lit := PackedInt32Array()
@@ -294,7 +295,7 @@ func _grass(d: float) -> void:
 			for e in G.world.near(c.p, 1.6):
 				if randf() < .6:
 					ignite(e)
-			for b in G.world.B.list:
+			for b in G.world.B.by(c.p, 1.5):
 				if b.alive > 0 and b.p.distance_to(c.p) < b.r + 1.5:
 					ignite_build(b, c.p + Vector3(0, .8, 0), 1.5)
 		tongues.append([c.p + Vector3(sin(c.ph * 40) * .5, -.05, cos(c.ph * 40) * .5), .95 + c.ph * .5, c.ph, st])

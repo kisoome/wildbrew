@@ -2822,3 +2822,58 @@ func _rack() -> void:
 	await G.wait(3.0)
 	await B._put(1, 1920, 1080)
 	B._save("rack")
+
+
+## what the long beam costs when it goes through a town. "part=steamlag"
+func _steamlag() -> void:
+	var P = G.player
+	var T = G.terrain
+	var C_ = G.life.crowd
+	G.folk_on = true
+	C_.reset()
+	var c: Vector3 = C_.towns["capital"].c
+	var far = null
+	for b in G.world.B.list:
+		if b.alive > 0 and b.p.distance_to(c) < 160 and (far == null or b.pc.size() > far.pc.size()):
+			far = b
+	print("rooms steamlag buildings in all ", G.world.B.list.size(), " kind ", far.kind)
+	print("rooms steamlag aims at a house of ", far.pc.size(), " pieces, ", far.r, " m, houses near ", G.world.B.list.filter(func(b): return b.p.distance_to(far.p) < 60).size())
+	var dir: Vector3 = ((far.p - c) * Vector3(1, 0, 1)).normalized()
+	P.global_position = T.at(far.p - dir * (far.r + 16.0)) + Vector3(0, .5, 0)
+	P.yaw = atan2(-dir.x, -dir.z)
+	P.pitch = .05
+	G.god = true
+	await G.wait(5.0)
+	var vp: RID = M.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for run in 2:
+		if run == 1:
+			P.lg.cast(D.leg_spell("fullsteam"), P.hand(), P.aim_pos())
+			await G.wait(1.0)
+		var fr := []
+		var cpu := 0.0
+		var gpu := 0.0
+		var pr := 0.0
+		var ph := 0.0
+		var t0 := Time.get_ticks_usec()
+		while Time.get_ticks_usec() - t0 < (3000000 if run == 0 else 6000000):
+			var a := Time.get_ticks_usec()
+			if run == 1:
+				var to: Vector3 = (far.p + Vector3(sin((a - t0) / 1e6 * 1.5) * far.r * .6, 2.5, 0) - P.cam.global_position).normalized()
+				P.yaw = atan2(-to.x, -to.z)
+				P.pitch = asin(to.y)
+			await M.get_tree().process_frame
+			fr.append((Time.get_ticks_usec() - a) / 1000.0)
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			pr += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		var n := fr.size()
+		var all := 0.0
+		for x in fr:
+			all += x
+		fr.sort()
+		print("rooms steamlag ", "before" if run == 0 else "beam", " on a house: ", n, " frames, mean ", snappedf(all / n, .1), " ms, worst tenth ", snappedf(fr[int(n * .9)], .1), ", worst ", snappedf(fr[-1], .1), " | scripts ", snappedf(pr / n, .1), " physics ", snappedf(ph / n, .1), " draw ", snappedf(cpu / n, .1), " gpu ", snappedf(gpu / n, .1), " | bodies ", Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		if run == 1:
+			print("rooms steamlag   pieces left in it ", far.alive)
+

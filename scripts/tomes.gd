@@ -81,6 +81,7 @@ func _torrent(P: Dictionary) -> void:
 	var tk := 0.0
 	var gk := 0.0
 	var dug := 0
+	var odd := false
 	var e := Vector3.ZERO
 	var beaten := false
 	flowing = true
@@ -166,7 +167,8 @@ func _torrent(P: Dictionary) -> void:
 		for q in foes(o + d * ln * .5, ln * .5 + 4):
 			if Geometry3D.get_closest_point_to_segment(q.mid(), o, e).distance_to(q.mid()) < R * 1.3 + q.rad:
 				mag.strike(q, S(el, P.dot), 1, d * 10 + Vector3(0, 2, 0), true)
-		var x := 7.0 + R * 2.4   # the trench starts where the grass is not yours
+		odd = not odd
+		var x := 7.0 + R * 2.4 + (R * 1.9 + 1.0 if odd else 0.0)   # the trench starts where the grass is not yours. Every other step of it at a time
 		while x < ln:
 			var q := o + d * x
 			var gap = q.y - ter.h(q.x, q.z)
@@ -175,7 +177,7 @@ func _torrent(P: Dictionary) -> void:
 			if gap < R * 1.8:
 				ter.crater(q, R * 1.4, .6, .04)
 				ter.daub(q, R * 2.0, 0, 1.0)
-			x += R * 1.9 + 1.0
+			x += (R * 1.9 + 1.0) * 2.0
 		if at_end:
 			dug += 1
 			if dug % 2 == 0:

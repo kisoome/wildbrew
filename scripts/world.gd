@@ -114,6 +114,7 @@ var flats = null         # photographs of all of it, for far away (flats.gd)
 var mazes = null         # what keeps labyrinths honest (mazes.gd)
 
 
+
 func setup() -> void:
 	B = load("res://scripts/builds.gd").new()
 	add_child(B)
@@ -795,7 +796,7 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 	if told:
 		G.net.blast = [p, r * 1.3, push, G.net.clock + .5]
 		if el == "fire" or el == "storm":
-			for b in B.list:
+			for b in B.by(p, r):
 				if b.alive > 0 and b.p.distance_to(p) < b.r + r:
 					fire.ignite_build(b, p, r)
 	else:

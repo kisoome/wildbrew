@@ -548,7 +548,7 @@ func do_beam(s0: Dictionary, from: Vector3, aim: Vector3, tick: bool, who := 0) 
 	beam["t"] = G.now
 	beam["seen"] = Time.get_ticks_msec()
 	G.fx.light(aim, D.EL[s2.el].mid, 8, 3, .12)
-	Sfx.hum("%d_beam" % get_instance_id(), "beam", -4, .8 + hash(s2.el) % 5 * .1, from)
+	Sfx.hum("%d_beam" % get_instance_id(), "beam", -14 if s0.id == "Aray" else -4, .8 + hash(s2.el) % 5 * .1, from)
 	if tick:
 		G.fx.burst(aim, s2.el, 6, 6, .26, .4)
 		beam.w += 1

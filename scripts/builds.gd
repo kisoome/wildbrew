@@ -19,6 +19,9 @@ var tones := {}
 var row                  # streets of houses that are only there when you look closely (rows.gd)
 
 
+var plots := {}              # which buildings stand where, in squares of 40 m
+var huge := []               # and the ones too big for a square
+
 func setup() -> void:
 	row = load("res://scripts/rows.gd").new()
 	add_child(row)
@@ -40,7 +43,31 @@ func setup() -> void:
 func _new(p: Vector3, kind := "", lim := 2) -> Dictionary:
 	var b := {"p": p, "pc": [], "r": 0.0, "body": RID(), "mm": {}, "alive": 0, "kind": kind, "lim": lim, "burn": {}}
 	list.append(b)
+	var k := Vector2i(floori(p.x / 40.0), floori(p.z / 40.0))
+	if not plots.has(k):
+		plots[k] = []
+	plots[k].append(b)
 	return b
+
+
+## what a blow at p could reach. There are thousands of buildings, and a beam asks hundreds of times a second
+func by(p: Vector3, r: float) -> Array:
+	if r > 400.0:
+		return list
+	var out := huge.duplicate()
+	var r_ := r + 40.0
+	for z in range(floori((p.z - r_) / 40.0), floori((p.z + r_) / 40.0) + 1):
+		for x in range(floori((p.x - r_) / 40.0), floori((p.x + r_) / 40.0) + 1):
+			for b in plots.get(Vector2i(x, z), []):
+				if not b.has("huge") and b.p.distance_squared_to(p) < (b.r + r) * (b.r + r):
+					out.append(b)
+	return out
+
+
+func grown(b: Dictionary) -> void:
+	if b.r > 40.0 and not b.has("huge"):
+		b["huge"] = true
+		huge.append(b)
 
 
 func _pc(b: Dictionary, k: String, xf: Transform3D, half: Vector3, col := Color.WHITE) -> void:
@@ -48,6 +75,7 @@ func _pc(b: Dictionary, k: String, xf: Transform3D, half: Vector3, col := Color.
 	var e := Vector3(absf(m.x.x) * half.x + absf(m.y.x) * half.y + absf(m.z.x) * half.z, absf(m.x.y) * half.x + absf(m.y.y) * half.y + absf(m.z.y) * half.z, absf(m.x.z) * half.x + absf(m.y.z) * half.y + absf(m.z.z) * half.z)
 	b.pc.append({"k": k, "x": xf, "half": half, "e": e, "on": true, "col": col, "ch": 0.0})
 	b.r = maxf(b.r, (xf.origin - b.p).length() + maxf(1.0, half.x))
+	grown(b)
 
 
 ## the colour of a whole piece at once
@@ -154,6 +182,7 @@ func _finish(b: Dictionary, see := 0.0) -> void:
 		q["ly"] = y
 		lay[y] = lay.get(y, 0) + 1
 	b["lay"] = lay
+	b["box"] = box.grow(3.0)
 	if b.kind in ["ward", "rubble"]:
 		box = box.grow(7.0)
 	if b.has("first"):      # the first of its kind in a street: the others are copies of it
@@ -643,10 +672,12 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 	if dmg < 12 and el != "fire" and el != "storm":
 		return
 	var rr := r * clampf(dmg / 42.0, .25, 1.0)
-	for b in list:
+	for b in by(p, r):
 		if b.has("nap") and b.p.distance_to(p) < b.r + r:
 			row.open(b)
 		if b.alive <= 0 or b.p.distance_to(p) > b.r + r or G.now - b.get("cut_at", -9.0) < .7:
+			continue
+		if b.has("box") and not b.box.grow(r).has_point(p):      # round it, and still nowhere near a wall
 			continue
 		if el == "fire" or el == "storm":
 			G.world.fire.ignite_build(b, p, r)
