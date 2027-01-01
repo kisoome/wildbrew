@@ -3,13 +3,13 @@ extends Node
 ## Who decides what: the caster decides what a spell hits, everyone looks after their own health,
 ## and whoever hosts runs the creatures, the fire and the clock. Changes to the land are sent as they happen.
 const PORT := 24680
-const VER := 16
+const VER := 18
 const MOST := 8          # players in one world, the host included
 const RATE := 1.0 / 30.0
 const ST := ["burn", "chill", "frozen", "wet", "shock", "stag", "root", "dazzle", "curse", "mark", "sunder", "bleed", "heavy", "slow", "float", "bubble", "gold", "dance", "shrink", "poly", "charm", "redmoon"]
 ## the only things a friend's computer may ask this one to do to the world
 const OPS := [
-	["crater_", "stamp_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
+	["crater_", "impact_", "stamp_", "raise_", "carve_", "lift_", "daub_", "heal_", "dice_", "bore_", "cut_", "pour_", "slice_", "slit_", "settle_"],
 	["hurt_", "storey_", "fell_id", "vanish_id", "regrow_id", "regrow_all", "rebuild_", "gem_", "plant_id", "pieces", "wipe_"],
 	["spark", "douse_", "cell_in", "ignite_in", "build_in", "out_in"],
 ]
@@ -537,6 +537,8 @@ func soften(n: float, m: float) -> float:
 func _ev(k: String, a: Array) -> void:
 	from = multiplayer.get_remote_sender_id()
 	if k in EV and (pals.has(from) or k in ["hello", "welcome", "bye"]):
+		if G.luna != null and G.luna.on and not k in ["ops", "tile", "welcome"]:      # there are many of every place up there. The one next to you, please
+			a = G.luna.nearest(a)
 		call("_on_" + k, a)
 
 
@@ -692,7 +694,7 @@ func cast(s: Dictionary, from: Vector3, aim: Vector3, sd: int) -> void:
 
 func _on_cast(a: Array) -> void:
 	var q: Dictionary = pals[from]
-	if q.spells.has(a[0]):
+	if q.spells.has(a[0]) and (not q.node.away() or q.spells[a[0]].get("leg", "") == "moon"):      # (that one concerns both places)
 		if a[2].distance_to(G.player.mid()) < 5.0:
 			aim_t = clock
 		q.node.replay(q.spells[a[0]], a[1], a[2], int(a[3]), str(a[4]))
@@ -709,6 +711,8 @@ func _on_clash(a: Array) -> void:
 
 
 func _on_swing(_a: Array) -> void:
+	if pals[from].node.away():
+		return
 	pals[from].node.swing()
 	G.main.legends.ape_swing(pals[from].node)
 
@@ -1124,7 +1128,7 @@ func _mobs(d: PackedByteArray) -> void:
 func op(w: int, fn: String, a: Array):
 	note(w, fn, a)
 	depth += 1
-	var r = [G.terrain, G.world, G.world.fire if G.world else null][w].callv(fn, a)
+	var r = G.terrain.deed(fn, a) if w == 0 else [G.world, G.world.fire if G.world else null][w - 1].callv(fn, a)
 	depth -= 1
 	return r
 
@@ -1145,7 +1149,10 @@ func _on_ops(a: Array) -> void:
 		if w == 0 and q[1] != "daub_":
 			_dug(from)
 		if w >= 0 and w < 3 and q[1] in OPS[w]:
-			[G.terrain, G.world, G.world.fire][w].callv(q[1], q[2])
+			if w == 0:
+				G.terrain.deed(q[1], q[2])
+			else:
+				[G.world, G.world.fire][w - 1].callv(q[1], q[2])
 	applying = false
 
 
@@ -1222,8 +1229,9 @@ func _on_day(a: Array) -> void:
 
 
 func _on_moon(a: Array) -> void:
-	if a.size() == 1 and a[0] is Vector3 and a[0].is_finite() and a[0].length() > .1:
-		G.main.sky.smash(a[0])
+	if a.size() > 0 and a[0] is Vector3 and a[0].is_finite() and a[0].length() > .1:
+		G.luna.by = from
+		G.main.sky.smash(a[0], a.size() > 1 and a[1] is bool and a[1], a[2] if a.size() > 2 and a[2] is Vector3 and a[2].is_finite() and a[2].y > 5000.0 else null)
 
 
 func _on_slide(a: Array) -> void:

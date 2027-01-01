@@ -16,6 +16,7 @@ var biome_name := ""
 var offer_cache := []
 var offer_day := -1
 var sun: DirectionalLight3D
+var sun_v := Vector3.UP      # towards it, whether it is up or not
 var env: Environment
 var sky_m: ShaderMaterial
 var sky: Node3D
@@ -118,6 +119,9 @@ func _build() -> void:
 	G.player = load("res://scripts/player.gd").new()
 	add_child(G.player)
 	G.player.setup()
+	G.luna = load("res://scripts/luna.gd").new()
+	add_child(G.luna)
+	G.luna.setup()
 	_lap("player")
 	G.player.global_position = G.terrain.at(Vector3(1, 0, 6))
 	for h in G.world.hearts:
@@ -497,6 +501,8 @@ func begin(mode: String) -> void:
 		G.ui.banner("The Colosseum", "Warm up with any spell you like until it starts. X opens the workbench", Color("ffe07a"))
 	if guest:
 		var at: Vector3 = G.net.info.at   # step out next to your friend
+		if at.y > 600.0 and at.y < 5000.0:      # who is on the way to the moon just now
+			at = G.terrain.at(Vector3(1, 0, 6))
 		var to: Vector3 = G.terrain.at(at + Vector3(2.5, 0, 1.0))
 		p.global_position = to if absf(to.y - at.y) < 3.0 and to.y > .3 else at
 		return
@@ -662,6 +668,8 @@ func _director(dt: float) -> void:
 		elif not c.guard and not c.keep and not c.boss:
 			n += 1
 	calm = calm.filter(func(q): return q[1] > G.now)
+	if pl.y > 900.0:
+		return
 	if n >= (13 if night else 9) * (1.0 + .6 * mini(4, both.size() - 1)):
 		return
 	var a := randf() * TAU
@@ -909,6 +917,8 @@ func _near_use() -> Array:
 	var p: Vector3 = G.player.global_position
 	if saga.here("mog") and saga.where("mog").distance_to(p) < 4.2:
 		return ["shop", null, "E   Trade with Mogwort"]
+	if G.luna.on and G.luna.post.near(p):
+		return ["spaceman", null, "E   Talk to " + G.luna.post.NAME]
 	if G.duel.on and G.duel.phase == "wilds":
 		for i in G.duel.things:
 			var z: Dictionary = G.duel.things[i]
@@ -976,6 +986,7 @@ func use() -> void:
 			Sfx.at("voice", saga.where(u[1]), -2, {"joss": .8, "quill": 1.1, "pomme": 1.25, "hush": .6}[u[1]])
 			G.ui.show_panel("stall")
 		"door": saga.knock()
+		"spaceman": G.luna.post.talk()
 		"loon": saga.board(u[1])
 		"chest": G.world.open_chest(u[1])
 		"prize": G.duel.want(u[1])
@@ -1232,13 +1243,15 @@ func _process(dt: float) -> void:
 		RenderingServer.global_shader_parameter_set("player_pos", foot)
 	var eye: Vector3 = G.player.cam.global_position
 	RenderingServer.global_shader_parameter_set("cam_pos", eye)
-	G.terrain.roam(eye)
-	_turf()
+	G.terrain.roam(G.luna.ground_eye(eye))
+	if not G.luna.hid:
+		_turf()
 	sea.position = Vector3(snappedf(eye.x, 32.0), 0, snappedf(eye.z, 32.0))
 	slow_t -= dt
 	if slow_t <= 0:
 		slow_t = .25
-		G.terrain.lod(G.player.cam.global_position)
+		if not G.luna.hid:
+			G.terrain.lod(G.player.cam.global_position)
 		var c = (G.player.cam.global_position / 64.0).round() * 64.0
 		for n in get_tree().get_nodes_in_group("wide"):      # what is strewn about wherever you happen to be
 			n.custom_aabb = AABB(c - Vector3(960, 500, 960), Vector3(1920, 1000, 1920))
@@ -1260,6 +1273,11 @@ func dawn() -> void:
 
 func _slow() -> void:
 	var p: Vector3 = G.player.global_position
+	if G.luna.on or G.luna.space > .55:      # nothing sings out here
+		fight_t -= .25
+		Sfx.play_music("music_night")
+		Sfx.nature({})
+		return
 	var b: String = BN[G.terrain.biome_at(p.x, p.z)]
 	if b != biome_name:
 		biome_name = b
@@ -1307,12 +1325,29 @@ func _slow() -> void:
 	Sfx.nature(goal)
 
 func _light() -> void:
+	if G.luna != null and G.luna.on:      # no air, no weather, one hard light
+		RenderingServer.global_shader_parameter_set("sun_vec", G.luna.LIGHT)
+		RenderingServer.global_shader_parameter_set("night", .45)
+		RenderingServer.global_shader_parameter_set("weather", Vector4.ZERO)
+		RenderingServer.global_shader_parameter_set("in_cloud", Vector4.ZERO)
+		RenderingServer.global_shader_parameter_set("haze", Vector4(.02, .02, .05, 0))
+		RenderingServer.global_shader_parameter_set("wind_amt", .15)
+		sun.look_at_from_position(G.luna.LIGHT * 10, Vector3.ZERO)
+		sun.light_color = Color(1.0, .9836, .9456)
+		sun.light_energy = 1.22
+		sun.shadow_opacity = 1.0
+		env.adjustment_saturation = 1.10
+		env.adjustment_brightness = 1.0
+		env.fog_density = 0.0
+		sky_m.set_shader_parameter("eclipse", G.fx.mood_a)
+		return
 	var a := (G.day_t - .25) * TAU
 	var nk: float = smoothstep(0.0, 1.0, sky.night_k)
 	var el := lerpf(sin(a), minf(sin(a), -.75), nk)
 	var sv := Vector3(cos(a) * .9, el * .85 + .06, .52).normalized()
 	var night := smoothstep(.06, -.16, el)
 	RenderingServer.global_shader_parameter_set("sun_vec", sv)
+	sun_v = sv
 	RenderingServer.global_shader_parameter_set("night", night)
 	sky.shine = night
 	var day_e := smoothstep(-.02, .22, el)
@@ -1339,6 +1374,13 @@ func _light() -> void:
 	fog = fog.lerp(w.tint.lerp(Color(w.tint.r * .20, w.tint.g * .22, w.tint.b * .34), night), th)
 	fog = fog.lerp(Color(.80, .86, 1.0), w.flash * .5)
 	sun.light_energy *= 1.0 - w.v.dark
+	if G.luna.red > .01:
+		var hk: float = smoothstep(.1, .9, G.luna.heat) if G.luna.fell != null else smoothstep(0.0, .8, G.luna.red) * .85      # (and then by what is left of it)
+		var md: Vector3 = ((G.luna.fell if G.luna.fell != null else G.luna.fell_p + Vector3(0, 140, 0)) - G.player.cam.global_position).normalized()
+		v = v.normalized().slerp(Vector3(md.x, maxf(md.y, .25), md.z).normalized(), hk)
+		sun.look_at_from_position(v * 10, Vector3.ZERO)
+		sun.light_color = sun.light_color.lerp(Color(1.0, .40, .13), hk)
+		sun.light_energy = lerpf(sun.light_energy, 1.25, hk)
 	sun.shadow_opacity = 1.0 - .72 * maxf(w.v.cover, w.v.veil)
 	env.adjustment_saturation = 1.10 - .30 * w.v.dark
 	env.adjustment_brightness = 1.0 - .13 * w.v.dark * (1.0 - night * .6) + w.flash * .10
@@ -1346,7 +1388,7 @@ func _light() -> void:
 	var hz: Color = env.fog_light_color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set("haze", Vector4(hz.r, hz.g, hz.b, w.v.add))
 	env.fog_light_energy = 1.0
-	env.fog_density = sky.fog_d * lerpf(1.0, 1.5, maxf(night, dusk * .6)) + ma * .0012 + w.v.add
+	env.fog_density = 0.0 if G.luna.space > .6 else (1.0 - G.luna.space / .6) * sky.fog_d * lerpf(1.0, 1.5, maxf(night, dusk * .6)) + ma * .0012 + w.v.add
 	sky_m.set_shader_parameter("eclipse", ma)
 	for l in get_tree().get_nodes_in_group("lamps"):
 		l.light_energy = 2.6 * smoothstep(.15, .6, maxf(night, dusk * .7))

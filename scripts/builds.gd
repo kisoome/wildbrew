@@ -640,6 +640,36 @@ func hit(p: Vector3, r: float, dmg: float, push: Vector3, el := "") -> void:
 		settle(b)
 
 
+## something so large that nobody counts the bricks. Part of a bigger thing that everybody runs for themselves
+func raze(p: Vector3, r: float) -> void:
+	var l := list.filter(func(b): return b.alive > 0 and b.p.distance_to(p) < r)
+	l.sort_custom(func(a, b): return a.p.distance_to(p) < b.p.distance_to(p))
+	await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	for b in l:
+		if b.alive <= 0:
+			continue
+		PhysicsServer3D.body_set_space(b.body, RID())
+		var n := 0
+		for i in b.pc.size():
+			if b.pc[i].on:
+				n += 1
+				var was: bool = G.net.applying
+				G.net.applying = true      # (no need to tell)
+				if n % 12 == 0 and n < 60:
+					break_piece(b, i, p, 30.0, Vector3(0, 6, 0))
+				else:
+					_hide(b, i)
+				G.net.applying = was
+			if i % 8 == 7 and Time.get_ticks_usec() - t0 > 3500:      # so much of every frame, and no more
+				await get_tree().process_frame
+				t0 = Time.get_ticks_usec()
+		PhysicsServer3D.body_set_space(b.body, get_world_3d().space)
+		G.fx.dust(b.p + Vector3(0, 1.5, 0), 4.0)
+		if b.has("spin") and is_instance_valid(b.spin):
+			_mill(b, {"x": Transform3D(Basis(), b.p + Vector3(0, 99, 0))})
+
+
 ## has the ground under this house gone down since anyone last looked?
 func sunk(b: Dictionary) -> bool:
 	var now := PackedFloat32Array()

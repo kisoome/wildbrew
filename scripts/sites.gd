@@ -96,7 +96,7 @@ func _home() -> void:
 	W.add_prop("tree_ancient", at(-34, -34) - Vector3(0, .3, 0), 1.35, .6)
 	B.cottage(at(-6, -5), .35, 5, 4)
 	W.cauldron = W._static("cauldron", at(3.2, 1.2), 0, 1.15)
-	W.solid(W.cauldron.position, .75, 1.4)
+	W.cauldron.set_meta("e", W.solid(W.cauldron.position, .75, 1.4))
 	var l := light(Vector3.ZERO, Color("6affa0"), 6)
 	W.remove_child(l)
 	W.cauldron.add_child(l)

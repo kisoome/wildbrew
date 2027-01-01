@@ -60,7 +60,7 @@ func _process(dt: float) -> void:
 			var q := {"p": p, "tree": null, "hush": 0.0, "bye": false, "v": 0.0, "loud": .55 + (h / 11 % 40) / 100.0}
 			if h % 2 == 0:
 				for e in G.world.near(p, 11.0):
-					if e.on and float(G.world.TREE[e.k][4]) == 1 and not e.k.begins_with("crag") and not e.k.begins_with("redrock") and not e.k.begins_with("cactus"):
+					if e.on and e.k in G.world.TREE and float(G.world.TREE[e.k][4]) == 1 and not e.k.begins_with("crag") and not e.k.begins_with("redrock") and not e.k.begins_with("cactus"):
 						q.tree = e
 						q.p = e.p + Vector3(0, 2.6, 0)
 						break

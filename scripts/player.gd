@@ -10,7 +10,7 @@ var yaw := 0.0
 var pitch := -.18
 var cam: Camera3D
 var cam_d := 5.4
-const CHARGED := ["fourarms", "nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
+const CHARGED := ["giantleap", "fourarms", "nuke", "supernova", "zeus", "shrine", "hollow", "furnace", "punch", "kame", "finalflash", "drill", "everyone", "windstar", "bloodline", "promise", "oneaday", "cometstream", "greatball", "spiral", "sparrow", "moonmake", "golden", "blackvow", "creation", "thornspear", "galick", "manyme", "noon", "evening", "kirin", "mirroreye", "redmoon", "sandstream", "sandshell", "ridetoad", "ridesnake", "rideslug", "bigdon", "fever", "tribeam"]   # hold, aim, let go
 const RUSH := ["spiral", "sparrow"]      # the ones you run with, and up walls if need be
 const PALM := ["ridetoad", "ridesnake", "rideslug"]      # the ones with a hand flat on the ground: you stay where it is
 var rush_t := -9.0       # running by yourself until then
@@ -89,6 +89,8 @@ var last_hurt := -99.0
 var fall_from := 0.0
 var raincloud: Node3D
 var coyote := 0.0
+var wet := false         # swimming
+var under := false       # and not at the top of it, but down
 var reach_t := 0.0
 var cape := Vector3.ZERO
 var cloth := Vector2.ZERO      # how far the cape is off your back, and to the side
@@ -873,18 +875,19 @@ func try_cast(first: bool, tick := false) -> void:
 		var sd := randi()
 		mg.rng.seed = sd
 		lg.rng.seed = sd
+		var to_: Vector3 = G.luna.home if s.get("leg", "") == "moon" and G.luna.on else aim      # pulled down from up there: onto the place you left
 		if G.net.live:
 			var id = s.id
 			s = mg.resolve(s)
 			s.id = id
 			_wide(s)
-			G.net.cast(s, hand(), aim, sd)
+			G.net.cast(s, hand(), to_, sd)
 		else:
 			s = s.duplicate()
 			_wide(s)
 		G.fx.light(hand(), D.EL[s.el].mid, 8, 4, .2)
 		L.free = false
-		mg.cast(s, hand(), aim)
+		mg.cast(s, hand(), to_)
 		if not L.free:
 			L.more_hands(s)
 		if L.free:   # only half a spell so far: no charge yet
@@ -1136,9 +1139,10 @@ func _ails(dt: float) -> void:
 # ------------------------------------------------------------ moving
 func look(e: InputEventMouseMotion) -> void:
 	yaw -= e.relative.x * .0026
-	pitch = clampf(pitch - e.relative.y * .0024, -1.35, 1.15)
+	pitch = clampf(pitch - e.relative.y * .0024, -1.35 if G.luna.space < .1 else -1.55, 1.15 if G.luna.space < .1 else 1.5)
 
 
+var tilt := Basis()      # how far the eye is off, when up has just changed its mind (luna.gd)
 var deck = null          # the moving floor under you
 var deck_t := -9.0
 
@@ -1200,7 +1204,8 @@ func _physics_process(dt: float) -> void:
 			var hn: Vector3 = G.terrain.normal(global_position.x, global_position.z, global_position.y)
 			var up_ := -(hn.x * wish.x + hn.z * wish.z) / maxf(.05, hn.y)
 			sp /= sqrt(1.0 + up_ * up_)
-	var grav := 24.0 * (.35 if has_buff("void") else 1.0)
+	var grav = (24.0 if not G.luna.on else G.luna.G_UP) * (.35 if has_buff("void") else 1.0)
+	G.luna.crouch(dt, not ui and (Input.is_physical_key_pressed(KEY_SPACE) or gas), not fly and not steed.on(), not pinned)
 	var gnd: float = G.terrain.walk(global_position.x, global_position.z, global_position.y)
 	var surf_walk: bool = has_side("wave") or has_state("haste")
 	var wat: float = G.terrain.pond(global_position.x, global_position.z, global_position.y)   # where the water stands
@@ -1208,6 +1213,16 @@ func _physics_process(dt: float) -> void:
 		gnd = wat + .06
 	var deep := wat - gnd > .95
 	var swim := deep and global_position.y < wat - .55
+	wet = swim
+	var sink: bool = not ui and Input.is_physical_key_pressed(KEY_CTRL)
+	if not swim or fly or steed.on():
+		under = false
+	elif sink and not under and not pinned and not surf_walk:
+		under = true
+		G.fx.burst(Vector3(global_position.x, wat, global_position.z), "water", 16, 4.0, .22, .6)
+		Sfx.at("splash", global_position, -8)
+	elif under and not sink and global_position.y > wat - .80:
+		under = false
 	if wat - global_position.y > .35 and not surf_walk:   # it takes you along
 		vel += G.terrain.water.current(global_position.x, global_position.z).limit_length(12) * dt * (3.2 if swim else 1.1)
 	var quick := has_state("quick")
@@ -1245,6 +1260,8 @@ func _physics_process(dt: float) -> void:
 		vel = vel.lerp(Quaternion(Vector3.UP, wn) * (wish * sp) - wn * 2.0, minf(1, dt * 14))
 		air = false
 		coyote = .12
+	elif not pinned and not swim and G.luna.drive(dt, iv, ui):
+		pass
 	elif fly:
 		var up := 0.0
 		if not ui:
@@ -1281,8 +1298,18 @@ func _physics_process(dt: float) -> void:
 		var hv := Vector3(vel.x, 0, vel.z).lerp(wish * sp, minf(1, dt * ac))
 		vel.x = hv.x
 		vel.z = hv.z
-		if swim:
-			vel.y = lerpf(vel.y, (wat - .62 + sin(t * 2) * .05 - global_position.y) * 5.0, minf(1, dt * 6))
+		if under:      # where you look, and up and down with the keys; otherwise you hang there
+			var up := 0.0 if ui or pinned else float(Input.is_physical_key_pressed(KEY_SPACE)) - float(sink)
+			var look3 := Vector3(f.x * cos(pitch), sin(pitch), f.z * cos(pitch))
+			var w3 := (look3 * -iv.y + rgt * iv.x) * sp if not pinned else Vector3.ZERO
+			w3.y += up * (5.0 if race != 6 else 9.0) + sin(t * 1.6) * .06
+			vel = vel.lerp(w3.limit_length(maxf(sp, 5.0 if race != 6 else 9.0)), minf(1, dt * 4.0))
+			if sink or up <= 0 and w3.y < .1:
+				vel.y = minf(vel.y, (wat - .82 - global_position.y) * 5.0 + .4)
+			air = false
+			coyote = 0.0
+		elif swim:
+			vel.y = lerpf(vel.y, clampf((wat - .62 + sin(t * 2) * .05 - global_position.y) * 5.0, -7.0, 7.0), minf(1, dt * 6))      # (you come up, you are not shot out)
 			air = false
 			coyote = .1
 		elif has("float") or has("bubble"):
@@ -1297,6 +1324,7 @@ func _physics_process(dt: float) -> void:
 			vel.y = maxf(vel.y - grav * dt, -62.0)
 			if glide > 0:
 				vel.y = maxf(vel.y, lerpf(vel.y, -2.3, minf(1, dt * 9)))
+	vel.y = G.luna.lid(global_position.y, vel.y)
 	var fv := vel.y   # how fast we were falling, before the ground had its say
 	velocity = vel
 	if G.terrain.slabs.live.size() > 0 and not fly:   # riding a mountain down
@@ -1325,7 +1353,7 @@ func _physics_process(dt: float) -> void:
 	var back := 0.0      # some of them bounce
 	if wall_on:
 		np.y = maxf(np.y, gnd)
-	elif np.y <= gnd or (not air and not (is_on_floor() and np.y > gnd + .015) and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly):
+	elif np.y <= gnd or (not air and not (is_on_floor() and np.y > gnd + .015) and np.y < gnd + .55 + (qs * .05 if quick else 0.0) and vel.y <= .5 and not fly and not under):
 		if np.y < gnd - .01 or not air:
 			if was and fv < -2:
 				_land(-fv)
@@ -1346,8 +1374,13 @@ func _physics_process(dt: float) -> void:
 	elif not swim:
 		air = true
 		coyote -= dt
-	np.x = clampf(np.x, -G.EDGE, G.EDGE)
-	np.z = clampf(np.z, -G.EDGE, G.EDGE)
+	if G.luna.space <= 0:
+		np.x = clampf(np.x, -G.EDGE, G.EDGE)
+		np.z = clampf(np.z, -G.EDGE, G.EDGE)
+	if steed.on() and np.y > 850.0 and not G.luna.on:      # the air is too thin for wings
+		np.y = 850.0
+	elif steed.on() and G.luna.on:
+		np.y = minf(np.y, G.luna.UP + G.luna.LID_UP)
 	if np.y < G.terrain.caves.LOW - 2 or is_nan(np.x):
 		np = safe
 		vel = Vector3.ZERO
@@ -1389,7 +1422,7 @@ func _physics_process(dt: float) -> void:
 		_fists(dt)
 	if not wall_on:      # a steep hill is a wall as well, as long as you keep running
 		wn = nrm if (charging_run() or crawl) and not air and nrm.y < .86 else Vector3.UP
-	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly)
+	_pose(own, Vector2(vel.x, vel.z).length() if not wall_on else vel.length(), swim, fly or G.luna.going)
 
 
 ## how much mana comes back in a second. It trickles as long as anybody is fighting: a big spell is a decision, and a potion worth brewing.
@@ -1475,7 +1508,7 @@ func jump() -> void:
 		air = true
 		Sfx.at("jump", global_position, -6)
 		return
-	if dead or charging() and not charging_run() or has_state("fly") or has_state("wisp") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
+	if dead or under or charging() and not charging_run() or has_state("fly") or has_state("wisp") or has_state("still") or has_state("heap") or has("root") or has("frozen") or has("gold") or has("bubble"):
 		return
 	if coyote > 0 or jumps > 0:
 		if coyote <= 0:
@@ -1487,6 +1520,10 @@ func jump() -> void:
 			vel.y = steed.jump_v()
 			Sfx.at("jump", global_position, 0, .6)
 			return
+		if G.luna.on and is_same(G.player, self) and not steed.on():      # it depends on how long you hold it
+			coyote = .12
+			air = false
+			return
 		vel.y = 9.4 * (1.5 if has_buff("wind") else 1.0) * (1.7 if has_state("titan") else 1.0) * (1.0 + (size - 1) * .3) * kin.spring()
 		Sfx.at("jump", global_position, -9)
 
@@ -1494,6 +1531,8 @@ func jump() -> void:
 ## what is underfoot, for footsteps
 func _ground_snd() -> String:
 	var p := global_position
+	if G.luna.on:
+		return "step_sand"
 	if G.terrain.roofed(p):
 		return "step_stone"
 	if is_on_floor() and p.y > G.terrain.h(p.x, p.z) + .3:
@@ -1529,6 +1568,8 @@ func soft_fall() -> bool:
 
 
 func _land(v: float) -> void:
+	if G.luna.landed(v):
+		return
 	if v > 6:
 		G.fx.dust(global_position, minf(2.4, v * .08))
 		Sfx.at(_ground_snd(), global_position, minf(4.0, -4 + v * .5), .8)
@@ -1740,6 +1781,14 @@ func _over(d: float) -> float:   # how high above the ground the camera keeps
 	return lerpf(.35, lerpf(.55, 1.2, clampf(zoom_d / 3.0, 0.0, 1.0)), clampf((d - 2.0) / 4.0, 0.0, 1.0))
 
 
+var wl_ := -99.0
+var low_ := false
+func _down_there(gp: Vector3, head: Vector3) -> bool:
+	var l: float = G.terrain.pond(gp.x, gp.z, gp.y)
+	low_ = l > -50.0 and head.y < l - (.05 if low_ else .25)
+	return low_
+
+
 func _camera(dt: float) -> void:
 	var see = G.duel.watch()   # out of the fight: look over somebody else's shoulder
 	var gp: Vector3 = global_position if see == null else see.global_position
@@ -1752,7 +1801,7 @@ func _camera(dt: float) -> void:
 	zoom_o = zoom_o.lerp(zoom_og if zoom_t > 0 else Vector2.ZERO, zk)
 	var want := (5.2 if not has_state("fly") else 7.0) * lerpf(1.0, size, .8) + zoom_d
 	cam_d = lerpf(cam_d, want, minf(1, dt * 4))
-	var q := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var q := Basis.from_euler(Vector3(pitch, yaw, 0)) * tilt
 	var room := clampf(cam_r / maxf(cam_d, 1.0), 0.0, 1.0)   # with a wall at your back it all stays close
 	var piv := gp + Vector3(0, 1.55 * size + (zoom_d * .10 + zoom_o.y) * room, 0) + q.x * (.55 * size + zoom_o.x * room)
 	if zoom_o.length() > .1:   # not through a wall
@@ -1807,12 +1856,20 @@ func _camera(dt: float) -> void:
 	if inside or G.terrain.covered(p):      # down here the sea and the hilltop are none of its business
 		if over.y > .01:
 			p += Vector3.UP * G.terrain.clear_way(p, Vector3.UP, over.y, .3)
-		var wet: float = G.terrain.pond(p.x, p.z, p.y) + .25
-		if p.y < wet:
-			p.y += G.terrain.clear_way(p, Vector3.UP, wet - p.y, .25)
+		var wl: float = G.terrain.pond(p.x, p.z, p.y)
+		if _down_there(gp, head):
+			if wl > -50.0 and p.y > wl - .4:
+				p.y -= G.terrain.clear_way(p, Vector3.DOWN, p.y - wl + .4, .25)
+		elif p.y < wl + .25:
+			p.y += G.terrain.clear_way(p, Vector3.UP, wl + .25 - p.y, .25)
 	else:
 		p += over
-		p.y = maxf(p.y, maxf(G.terrain.h(p.x, p.z) + .33, .3))
+		var bed: float = G.terrain.h(p.x, p.z)
+		var wl: float = G.terrain.pond(p.x, p.z)      # as high as the water stands right there, and not as the sea does
+		wl_ = wl if absf(wl - wl_) > .6 else lerpf(wl_, wl, 1.0 - exp(-dt * 10.0))
+		if wl > -50.0:      # the eye is where your head is: above, or below. Never half and half
+			p.y = minf(p.y, wl_ - .4) if _down_there(gp, head) else maxf(p.y, wl_ + .3)
+		p.y = maxf(p.y, bed + .33)
 	var sh: float = G.fx.trauma * G.fx.trauma
 	var tt := Time.get_ticks_msec() * .001
 	cam.global_position = p + q * Vector3(sin(tt * 47) * sh * .35, sin(tt * 53 + 1) * sh * .35, 0)
@@ -2370,7 +2427,7 @@ func _pose_all(dt: float, sp: float, swim: bool, fly: bool) -> void:
 		b("legL", -.7 - up * .4, 0, .05, k); b("legR", .35 + up * .2, 0, -.05, k); b("shinL", 1.0, 0, 0, k); b("shinR", .7, 0, 0, k)
 		b("armL", -.3, 0, 1.3 - up * .4, k); b("foreL", -.5, 0, 0, k)
 	elif swim:
-		b("hips", .9 * minf(go * 2, 1), 0, 0, k); b("chest", 0, sn * .2, 0, k); b("head", -.6 * minf(go * 2, 1), 0, 0, k)
+		b("hips", .9 * minf(go * 2, 1) - clampf(vel.y * .16, -.7, .55) * (1.0 if absf(vel.y) > .6 else 0.0), 0, 0, k); b("chest", 0, sn * .2, 0, k); b("head", -.6 * minf(go * 2, 1), 0, 0, k)
 		b("legL", sn * .5, 0, 0, k); b("legR", -sn * .5, 0, 0, k); b("shinL", .3, 0, 0, k); b("shinR", .3, 0, 0, k); b("armL", -1.5 + cs, 0, .6, k); b("foreL", -.3, 0, 0, k)
 	else:
 		var br := sin(t * 2.0) * (1 - minf(go, 1))

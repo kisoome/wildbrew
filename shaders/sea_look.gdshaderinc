@@ -64,4 +64,19 @@ void fragment() {
 	vec3 amb = mix(vec3(.55), vec3(.15, .2, .42), night);
 	amb = mix(amb, mood.rgb + .08, mood.a * .6);
 	EMISSION = c * amb + gl * vec3(1.6, 1.4, 1.) * (1. - night * .7) * (1. - ice);
+	if (drowned > .5) {      // from below: a round window of daylight overhead, and around it the water looking at itself
+		vec3 up_ = normalize(wp - cam_pos);
+		float far_ = distance(wp, cam_pos);
+		float near_by = 1. - smoothstep(25., 90., far_);
+		float rip = ((n1 - .5) * .5 + (n2 - .5) * .5) * near_by;
+		float win_ = smoothstep(.50, .74, up_.y + rip * .9);
+		vec3 day = mix(mix(vec3(.62, .93, .95), vec3(.13, .21, .50), night), vec3(.95, .66, .52), dusk * .35);
+		vec3 self_ = mix(vec3(.07, .42, .56), vec3(.03, .09, .28), night);
+		vec3 b = mix(self_, day, win_);
+		b += caust * near_by * mix(vec3(.20, .26, .24), vec3(.05, .08, .16), night);
+		b = mix(b, mix(icec * .7, icec * .25, night), ice * .8);
+		ALBEDO = vec3(0.);
+		EMISSION = b;
+		FOG = vec4(0.);
+	}
 }

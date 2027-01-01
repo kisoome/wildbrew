@@ -13,6 +13,10 @@ var mood_goal := 0.0
 var mood_until := 0.0
 var flash_a := 0.0
 var blind := 0.0          # seconds until you can see again
+var blind_most := 1.0
+var blind_p := Vector3.ZERO      # what you were looking at
+var blind_u := Vector2(.5, .5)
+var deaf := 0.0
 var flash_c := Color.WHITE
 var ripple := 0.0
 var grey := 0.0
@@ -29,9 +33,14 @@ var comic_t := 0.0
 var comic_p := Vector3.ZERO
 var zone: MeshInstance3D  # another place laid over this one
 var zone_t := 0.0
+var noise_im: Image       # what the sky makes its clouds of
+var sun_open := 0.0       # how much of the sun gets through to the eye
+var sun_goal := 0.0
+var sun_next := 0.0
 var texts := []
 var glints := {}
 const RIB := preload("res://scripts/ribbon.gd")
+var sea      # what it looks like down there
 
 
 func setup() -> void:
@@ -41,8 +50,11 @@ func setup() -> void:
 	n.fractal_octaves = 5
 	var im := n.get_seamless_image(512, 512)
 	im.convert(Image.FORMAT_L8)
+	noise_im = im.duplicate()
 	im.generate_mipmaps()
 	RenderingServer.global_shader_parameter_set("noise_tex", ImageTexture.create_from_image(im))
+	sea = preload("res://scripts/deeps.gd").new()
+	add_child(sea)
 	for i in 10:
 		var l := OmniLight3D.new()
 		l.visible = false
@@ -679,6 +691,88 @@ func _comic(dt: float) -> void:
 	post.set_shader_parameter("ink_n", float(comics.size() * 31 + int(comic_t * 24.0)))
 
 
+## you looked straight into something very bright: white, then the shape of it wherever you look, and a ringing in your ears
+func blinded(p: Vector3, secs: float) -> void:
+	if secs < blind:
+		return
+	blind = secs
+	blind_most = secs
+	var cam := get_viewport().get_camera_3d()
+	blind_u = Vector2(.5, .5)
+	if cam and not cam.is_position_behind(p):
+		blind_u = (cam.unproject_position(p) / get_viewport().get_visible_rect().size).clamp(Vector2.ZERO, Vector2.ONE)
+	Sfx.ui("earring", 0)
+	shake(.5)
+
+
+## light in the lens when you look towards the sun. The land, the walls and the painted clouds are asked here;
+## leaves, people and whatever else stands in the way are seen by the picture itself (post.gdshader)
+func _sunlight(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or G.luna == null or G.main.sky == null:
+		return
+	var L = G.luna
+	var d: Vector3 = L.sun_dir()
+	var bare: float = 1.0 if L.on else L.space
+	var v: Dictionary = G.main.sky.wx.v
+	var k := 1.0 if bare > .9 else smoothstep(.0, .07, d.y)
+	k *= lerpf(1.0 - smoothstep(.3, .8, maxf(v.cover, v.veil)), 1.0, bare) * (1.0 - mood_a * (1.0 - L.space)) * (1.0 - L.red * (1.0 - L.space))
+	var eye := cam.global_position
+	var at := Vector2(-9, -9)
+	if k > .01 and not cam.is_position_behind(eye + d * 100.0):
+		at = cam.unproject_position(eye + d * 100.0) / get_viewport().get_visible_rect().size
+	var off := maxf(absf(at.x - .5), absf(at.y - .5)) - .5
+	if k <= .01 or off > .0:
+		sun_open = move_toward(sun_open, 0.0, dt * 5.0)
+	else:
+		sun_next -= dt
+		if sun_next <= 0:
+			sun_next = .08
+			sun_goal = _sun_way(eye, d, bare)
+		sun_open = move_toward(sun_open, sun_goal, dt * 5.0)
+	post.set_shader_parameter("flare", (1.0 - sea.k) * k * sun_open * (1.0 - smoothstep(-.05, .0, off)))
+	post.set_shader_parameter("sun_at", at)
+	post.set_shader_parameter("wide", get_viewport().get_visible_rect().size.aspect())
+	post.set_shader_parameter("sun_r", lerpf(.040, .046, bare) / tan(deg_to_rad(cam.fov) * .5) * .5)
+	post.set_shader_parameter("sun_c", Color(1.0, .66, .36).lerp(Color(1.0, .90, .70), smoothstep(.08, .45, d.y)).lerp(Color(1.0, .96, .88), bare))
+
+
+func _sun_way(eye: Vector3, d: Vector3, bare: float) -> float:
+	var on: bool = G.luna.on
+	if on or eye.y < 700.0:
+		var far := 900.0
+		var e: Vector3 = G.terrain.ray(eye, d, far, not on)
+		if e.distance_to(eye) < far - 1.0:
+			return 0.0
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + d * 260.0, 1)
+		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return 0.0
+	if on or bare > .9:
+		return 1.0
+	var S = G.main.sky      # (the same sums as in sky.gdshader)
+	var cover: float = lerpf(.60, .36, mood_a) + S.clear_k * .5 - G.main.sky.wx.v.cover * .10 * (1.0 - S.clear_k)
+	var x := d.cross(Vector3.UP).normalized()
+	var y := x.cross(d)
+	var hid := 0.0
+	for o in [Vector2.ZERO, Vector2(.035, 0), Vector2(-.035, 0), Vector2(0, .035), Vector2(0, -.035)]:
+		var e: Vector3 = (d + x * o.x + y * o.y).normalized()
+		var p := Vector2(e.x, e.z) / (maxf(e.y, 0.0) + .22) * .12 + Vector2(.0011, .0005) * fmod(G.now, 3600.0)
+		var n := _dot(p) * .50 + _dot(p * 2.3 + Vector2(3.1, 3.1)) * .26 + _dot(p * 5.1 + Vector2(1.7, 1.7)) * .15 + _dot(p * 12.7 + Vector2(4.3, 4.3)) * .09
+		hid += smoothstep(cover, cover + .014, n) * smoothstep(0.0, .14, e.y) / 5.0
+	return lerpf(1.0 - hid, 1.0, bare)
+
+
+func _dot(p: Vector2) -> float:
+	var s := noise_im.get_size()
+	var q := p * Vector2(s) - Vector2(.5, .5)
+	var i := Vector2i(q.floor())
+	var f := q - q.floor()
+	var a := []
+	for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		a.append(noise_im.get_pixel(posmod(i.x + o.x, s.x), posmod(i.y + o.y, s.y)).r)
+	return lerpf(lerpf(a[0], a[1], f.x), lerpf(a[2], a[3], f.x), f.y)
+
+
 func flash(c: Color, a := .7) -> void:
 	flash_c = c
 	flash_a = maxf(flash_a, a)
@@ -748,9 +842,14 @@ func _process(dt: float) -> void:
 	trauma = maxf(0, trauma - dt * 1.35)
 	flash_a = maxf(0, flash_a - dt * 2.4)
 	blind = maxf(0, blind - dt)
-	if blind > 0:
-		flash_c = Color(1, 1, .96)
-		flash_a = maxf(flash_a, smoothstep(0.0, 1.5, blind))
+	var w := clampf(blind / blind_most, 0.0, 1.0)
+	if post:
+		post.set_shader_parameter("dazed", w)
+		post.set_shader_parameter("burnt", blind_u)
+	var wm := maxf(w, sea.k * .62)
+	if deaf != wm:
+		deaf = wm
+		Sfx.muffle(wm)
 	hurt = maxf(0, hurt - dt * 1.6)
 	if Time.get_ticks_msec() / 1000.0 > mood_until:
 		mood_goal = 0.0
@@ -771,6 +870,7 @@ func _process(dt: float) -> void:
 		tone_a = move_toward(tone_a, tone_goal if G.now < tone_until else 0.0, dt * (3.0 if G.now < tone_until else .8))
 		post.set_shader_parameter("tone", Color(tone_c, tone_a))
 		_comic(dt)
+		_sunlight(dt)
 	if zone and zone.visible:
 		zone_t -= dt
 		if zone_t < 0:

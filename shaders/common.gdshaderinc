@@ -23,14 +23,18 @@ global uniform float night;
 global uniform vec4 weather;     // how overcast, how wet the ground is, how much a storm hides, lightning
 global uniform vec4 haze;        // the colour of the air, and how thick a storm makes it
 global uniform float wind_amt;
+global uniform sampler2D luna : filter_linear, repeat_enable;       // the ground of the moon
+global uniform sampler2D luna_p : filter_linear, repeat_enable;     // and what has been done to it
+global uniform float drowned;    // 1: your eye is under water
+global uniform vec4 luna_at;     // 1: that is where you are
 
 // The pictures of what is close hold 2 km and wrap round, so a place always has the same spot in them. Those of the whole world do not
 vec2 wuv(vec2 p) { return (p + .5) / 2048.; }
 vec2 cuv(vec2 p) { return (p + 4096.) / 8192.; }
-bool here(vec2 p) { return all(greaterThan(p, win.xy)) && all(lessThan(p, win.zw)); }
-float land(vec2 p) { return here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLod(hfar, (p + 4097.5) / 8192., 0.).r; }
+bool here(vec2 p) { return luna_at.x < .5 && all(greaterThan(p, win.xy)) && all(lessThan(p, win.zw)); }
+float land(vec2 p) { return luna_at.x > .5 ? textureLod(luna, (p + .5) / 1024., 0.).r : here(p) ? textureLod(hmap, wuv(p), 0.).r : textureLod(hfar, (p + 4097.5) / 8192., 0.).r; }
 // how high the water stands here when nobody has touched it
-float level(vec2 p) { float l = textureLod(lvlmap, cuv(p), 0.).r; return l < -900. ? 0. : l; }
+float level(vec2 p) { if (luna_at.x > .5) return -99.; float l = textureLod(lvlmap, cuv(p), 0.).r; return l < -900. ? 0. : l; }
 vec3 land_n(vec2 p, float e) {
 	return normalize(vec3(land(p - vec2(e, 0.)) - land(p + vec2(e, 0.)), 2. * e, land(p - vec2(0., e)) - land(p + vec2(0., e))));
 }

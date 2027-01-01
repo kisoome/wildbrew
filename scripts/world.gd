@@ -93,6 +93,7 @@ var LAVA_P := Vector2.ZERO
 var stand := {}          # Mogwort's table, wherever it is now
 var stand0 := {}         # and where it has always been
 var cauldron: Node3D
+var hush := false      # the land is still moving
 var beacon: Node3D         # the lighthouse lamp
 var door := {}             # the Last Door
 var seals := []            # where the four seals light up
@@ -745,6 +746,8 @@ func hurt_(p: Vector3, r: float, dmg: float, el: String, push: Vector3) -> void:
 			fell(e, (e.p - p + push).normalized(), edge if edge != null or el != "metal" or blunt else _slant(e.p, G.prop_aabb(e.k).end.y * e.s))
 	if G.main and G.main.saga:
 		G.main.saga.knock_cart(p, r, dmg)
+	if G.luna and G.luna.on and p.y > 5000.0:
+		G.luna.post.blast(p, r)
 	for c in chests:
 		if not told and c.on and c.p.distance_to(p) < r and dmg > 25:
 			open_chest(c)
@@ -1129,6 +1132,8 @@ func stirred(rc: Rect2i) -> void:
 
 
 func _unfloat() -> void:
+	if hush:
+		return
 	var l := loose
 	loose = []
 	var H: int = G.terrain.H
@@ -1282,6 +1287,8 @@ func pluck(it: Dictionary) -> void:
 
 
 func _wild_tick() -> void:
+	if G.luna != null and (G.luna.on or G.luna.hid):
+		return
 	var p: Vector3 = G.player.cam.global_position
 	var c := Vector2i(int(floor(p.x / 32.0)), int(floor(p.z / 32.0)))
 	var made := 0

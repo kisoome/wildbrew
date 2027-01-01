@@ -203,7 +203,7 @@ func _start(a: Array) -> void:
 	kept = {}
 	for k in KEEP:
 		kept[k] = G.get(k)
-	back_to = G.player.global_position
+	back_to = G.luna.down(G.player.global_position)
 	on = true
 	opt = a[1]
 	points = {}

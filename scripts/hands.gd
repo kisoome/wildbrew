@@ -142,3 +142,55 @@ func _pummel(h: Dictionary) -> void:
 			_shake(.32, p)
 	for q in l:
 		q.n.queue_free()
+
+
+## bend your knees. Further. And then let go of the ground
+func _giantleap(_f: Vector3, _a: Vector3) -> void:
+	if copy or not _keep_hold("giantleap"):
+		return
+	var H := hold
+	var t := 0.0
+	var tick_ := 0.0
+	var most: float = .62 if G.duel != null and G.duel.on else 1.0      # nobody leaves the arena
+	while t < .25 or _held(H):
+		if own.dead:
+			return
+		await frame()
+		var dt := mine()
+		t += dt; tick_ -= dt
+		var u := minf(1.0, t / 1.9)
+		own.land_t = maxf(own.land_t, .28)
+		own.states["charge"] = G.now + .2
+		_hum("charge", "charge", lerpf(-10.0, 0.0, u), lerpf(.5, 1.3, u * u))
+		if t >= 1.9 and t - dt < 1.9:
+			_full(pp(), Color(.85, .92, 1))
+		if tick_ <= 0:
+			tick_ = .09
+			_shake(.05 + .17 * u)
+			G.fx.dust(ground(pp() + _disc(1.5 + 2.5 * u)), .5 + u)
+			if u > .3:
+				wor.scatter("p_stone0", ground(pp() + _disc(2.0 + 3.0 * u)) + Vector3(0, .2, 0), 1, 2, Vector3(0, 4.0 + 5.0 * u, 0), .3, Color("c8c0b0"))
+			if u > .55 and not own.air:
+				ter.daub(pp(), 2.0 + 3.0 * u, 2, .8)
+	var k := minf(most, clampf((t - .1) / 1.8, 0, 1))
+	var full := k >= .97
+	var g := ground(pp())
+	var d: Vector3 = (own.aim_pos() - own.mid()).normalized()
+	if not ghost and actor == null:
+		d = -own.eye.basis.z
+		G.luna.leap(k)
+	d.y = maxf(d.y, .35)
+	d = d.normalized()
+	_snd("whoosh_big", 3, 1.1 - .4 * k)
+	Sfx.at("boom_l" if k > .5 else "boom_s", g, 2 + 4 * k, .8)
+	_shake(.3 + .6 * k)
+	G.fx.boom(g + Vector3(0, .5, 0), 2.5 + 8.0 * k, "wind", "earth")
+	G.fx.ring(g, 6.0 + 26.0 * k, "wind", .7, .2)
+	G.fx.dust(g, 2.0 + 4.0 * k)
+	ter.crater(g, 2.5 + 8.0 * k, .8 + 3.6 * k)
+	wor.hurt(g, 3.0 + 7.0 * k, 80 + 260 * k, "wind")
+	for c in foes(g, 3.0 + 8.0 * k):
+		mag.strike(c, S("wind", 30 + 110 * k), 1, (c.global_position - g).normalized() * 12 + Vector3(0, 9, 0), true)
+	for i in (5 if full else 2):      # rings that open behind you
+		_hoop(own.mid() + d * (2.0 + i * 9.0), d, 1.2, 5.0 + i * 1.6 + 4.0 * k, .45 + i * .08, Color(.85, .95, 1), 4.0, .12)
+		await G.wait(.045)

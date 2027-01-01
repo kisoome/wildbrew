@@ -13,6 +13,7 @@ var age := 0.0
 var maxhp_ := 100.0
 var pw := 1.0
 var beam := ""
+var winds := ""          # what they are winding up
 var beam_t := 0.0
 var told_ := {}
 var plate: Label3D
@@ -66,8 +67,18 @@ func my_look() -> Dictionary:
 
 
 ## the latest word from their computer
+## on the moon while you are not, or the other way round
+func away() -> bool:
+	return G.luna.apart(np)
+
+
+func hidden() -> bool:
+	return super() or away()
+
+
 func take(a: Array) -> void:
-	np = a[0]; nv = a[1]; ny = a[2]; npt = a[3]; na = a[4]
+	np = G.luna._near(a[0]); nv = a[1]; ny = a[2]; npt = a[3]; na = G.luna._near(a[4])
+	winds = a[9]
 	hp = a[5]
 	maxhp_ = maxf(1.0, a[6])
 	var fl: int = a[7]
@@ -89,7 +100,7 @@ func take(a: Array) -> void:
 	if first:
 		first = false
 		global_position = np
-	if a[9] != "":
+	if a[9] != "" and not away():
 		lg.touch(a[9])
 	elif lg.hold.has("id") and Time.get_ticks_msec() - lg.hold.get("born", 0) > 250:
 		lg._release()
@@ -246,6 +257,11 @@ func _physics_process(dt: float) -> void:
 	shown_hp = lerpf(shown_hp, clampf(hp / maxhp_, 0, 1), minf(1, dt * 10))
 	bar.material_override.set_shader_parameter("v", shown_hp)
 	bar.material_override.set_shader_parameter("col", Color("ff7a8a") if G.net.at_war() else Color("7cf08a"))
+	if away():
+		global_position = np
+		for k in mg.beams.keys():
+			mg.stop_beam(k)
+		return
 	if dead:
 		_death(dt)
 		return

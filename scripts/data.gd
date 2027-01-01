@@ -135,7 +135,7 @@ const SAGA := {
 	"The Long Journey": ["plainmagic", "hexwall", "judge", "hellblaze", "lightrain", "flowers", "oneline", "spears", "bindsight", "scales", "hailstone"],
 	"Seven Wishes": ["promise", "blackvow", "creation", "thornspear", "petals", "bladehill", "swallow", "treasury"],
 	"The Drum Festival": ["drum", "bigdon", "redbeat", "bluebeat", "lullbeat", "halfbeat", "autobeat", "fever"],
-	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms"],
+	"Guest Stars": ["punch", "flurry", "crescent", "gear", "oneaday", "cometstream", "fourarms", "giantleap"],
 	"Wildbrew's Own": [],
 }
 
@@ -166,7 +166,7 @@ var LEG := {
 	"dance": ["Compulsory Disco", "jestercap sunpetal moonflower", 40, 16, "arcane", "No one may stop dancing.", "A jester between the sun and the moon."],
 	"cheese": ["Dairy Tempest", "mooncheese cloudpuff jestercap", 45, 14, "light", "It's raining gouda.", "Cheese in a cloud. Seriously."],
 	"cleave": ["Sever", "ironroot skyfeather voidpearl", 60, 14, "metal", "Hold and draw a line across your view, then let go: everything behind it comes apart along it. Close the shape to cut a piece right out. Drawn sideways across a mountain, it takes the top off, and if the cut is slanted the top slides away.", "Iron, swift feather, heavy pearl. One clean stroke."],
-	"moon": ["Moonfall", "mooncheese starshard voidpearl", 100, 40, "light", "Pulls the actual moon out of the sky. It grows back.", "Cheese of the moon, a star, and enough gravity."],
+	"moon": ["Moonfall", "mooncheese starshard voidpearl", 100, 40, "light", "Pulls the actual moon out of the sky, on fire, with anybody who is standing on it. It has to be up there to be pulled down, and only Unmake the Hour brings it back.", "Cheese of the moon, a star, and enough gravity."],
 	"lance": ["Heaven's Needle", "sunpetal starshard stormquartz", 70, 18, "light", "A gate opens above the clouds and the light comes through. Steer it.", "Sun, star and storm in a straight line."],
 	"keep": ["Instant Keep", "rumblestone ironroot oakheart", 35, 14, "earth", "Raises a ring of stone around you.", "Rock, iron, oak: things castles are made of."],
 	"ward": ["Not Today", "dewbell rumblestone ironroot", 30, 12, "light", "Hold, and nothing gets in: no blast, no blade, no curse, nothing that drags or freezes. It wears down as you hold it, faster when it is hit, and it can be broken. The sooner you let go, the sooner it is back.", "Stone to be stubborn, iron to hold it, and dew so you can see out."],
@@ -216,6 +216,7 @@ var LEG := {
 	"scales": ["Scales of Obedience", "goldleaf wanderingeye oldbone", 65, 24, "metal", "Your weight against theirs. Lesser creatures kneel and serve you, the rest have a bad few seconds.", "Gold, an eye, and what is left of the last person who tried."],
 	"hailstone": ["Stone, Quickly", "rumblestone antler ironroot", 35, 5, "earth", "Sixteen pieces of the ground, at the speed of an argument.", "Stone, horn and iron. The exam allowed it."],
 	"golden": ["Angry Enough", "sunpetal stormquartz tusk", 70, 45, "light", "Hold it in for as long as you like; let go, and your hair stands up and turns gold. For half a minute you fly, run faster, hit half again as hard, and every spell you cast comes out bigger.", "Sun, lightning, and a very short temper."],
+	"giantleap": ["One Giant Leap", "mooncheese skyfeather tusk", 45, 14, "wind", "Hold to wind up, let go to jump where you look. Wound up all the way, nothing holds you: aim at the moon while it is up, and that is where you land.", "Something from up there, something that flies, and legs."],
 	"fourarms": ["Many Hands, Light Work", "tusk golemcore bloodberry", 60, 45, "fire", "Hold, and two more arms grow: for half a minute four fists land with every swing, and what leaves your hand leaves all four. Hold until they glow, and you can stand under a falling moon, or anything else that size, and push back.", "Tusk, a stone heart and blood. Whatever is coming down, you will want both pairs."],
 	"fairsky": ["Better Weather, Please", "sunpetal cloudpuff dewbell", 30, 20, "light", "Raise a hand and ask. A thread of light goes up into the clouds and they make room, further and further, until no rain, snow, ash or sand is left for as far as you can see. It stays nice for a good while.", "Sun, cloud and rain, in that order, and ask politely."],
 	"kicharge": ["Shout Until It Works", "stormquartz bloodberry honeycomb", 0, 7, "light", "Stand still, clench both fists and yell. Your mana comes back.", "Lightning, blood, and something sweet for the throat."],
@@ -306,7 +307,7 @@ const PRICE := {
 	"quake": 3, "blackfire": 3, "bindsight": 3, "room": 3, "scales": 2, "hellblaze": 2, "judge": 2, "lightrain": 2, "spears": 2, "bigbang": 2, "tribeam": 3, "drill": 2, "saw": 2, "spiral": 2,
 	"greatball": 2, "repulse": 2, "sandgrip": 2, "gates": 2, "lapse": 2, "reversal": 2, "blackflash": 2, "hounds": 2, "wheel": 2, "elephant": 2, "gatling": 2, "oni": 2, "firefist": 2,
 	"bigdon": 2, "fever": 2, "autobeat": 2, "halfbeat": 2,
-	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3,
+	"conqueror": 2, "crescent": 2, "treasury": 2, "riverwyrm": 2, "cometstream": 2, "oneline": 2, "bloodline": 2, "ridecloud": 3, "giantleap": 2,
 }
 
 

@@ -124,7 +124,7 @@ func _keys(K: Dictionary, dt: float) -> void:
 	var bot: Dictionary = K.get("bot", {})      # for checks: what somebody would be holding
 	var held := func(k: int, n: String) -> bool: return on and (Input.is_physical_key_pressed(k) or bot.get(n, false))
 	K.gas = held.call(KEY_SHIFT, "gas") and (own.air or hanging())
-	K.two = held.call(KEY_CTRL, "both") and not own.has_state("fly")      # both of them at once, for as long as it is held (flying by magic it is the key for down)
+	K.two = held.call(KEY_CTRL, "both") and not own.has_state("fly") and not own.wet      # both of them at once, for as long as it is held (flying by magic it is the key for down)
 	if not own.air:
 		K.up = true
 	var sp: bool = held.call(KEY_SPACE, "jump")

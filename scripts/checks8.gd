@@ -4258,3 +4258,7 @@ func P_down() -> void:
 	G.player.shield = 0
 	G.player.hp = 0.0
 	G.player.die()
+
+
+func _luna() -> void:
+	await load("res://scripts/checks12.gd").new().go(self)

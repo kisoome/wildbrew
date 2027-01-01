@@ -2130,20 +2130,21 @@ func moonshot() -> void:
 	G.main.reset_world()
 	P.global_position = T.at(Vector3(-191, 0, 20)) + Vector3(0, .1, 0)
 	P.vel = Vector3.ZERO
-	var m: Vector3 = K.moon_pos()
-	P.yaw = atan2(-m.x, -m.z)
-	P.pitch = asin(m.y)
-	# by day there is nothing up there to hit
+	# by day it is on the other side of the world
 	G.day_t = .5
 	await G.wait(1.0)
-	await _wave(.5)
-	await G.wait(2.5)
-	C.ok(not K.moon_dead and K.mt == 0, "by day the wave goes past")
+	C.ok(not K.moon_there() and K.moon_pos().y < 0, "under the horizon by day")
+	A.free = false
+	A._moon(P.facing(), P.global_position + P.facing() * 30)
+	C.ok(A.free and G.luna.fell == null, "and out of reach")
 	# by night there is
 	G.day_t = .0
 	await G.wait(1.0)
 	C.wipe(M)
 	C.ok(K.moon_up(), "the moon is up")
+	var m: Vector3 = K.moon_pos()
+	P.yaw = atan2(-m.x, -m.z)
+	P.pitch = asin(m.y)
 	P.yaw += .5
 	await _wave(.5)
 	await G.wait(2.5)
@@ -2184,7 +2185,8 @@ func moonshot() -> void:
 	C.ok(K.mt > K.BURST, "it cannot die twice")
 	A._rewind(P.facing(), P.global_position)
 	var low := false
-	for i in 400:
+	var t1 := G.now
+	while G.now - t1 < 12.0:
 		await M.get_tree().process_frame
 		if K.moon_dead == false and K.mt < 3.0 and not low and pic:
 			low = true

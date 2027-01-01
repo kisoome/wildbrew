@@ -3,7 +3,6 @@ extends Node3D
 const CELLS := preload("res://scripts/cells.gd")
 const TILE := 7600.0     # the same clouds again after so many metres
 const PER := 640.0       # and so long, from the first wisp to the last
-const MOON := Vector3(-.35, .55, -.6)
 const AIR := {  # fog colour, fog thickness, what drifts in the air
 	"meadow": [Color(.70, .83, .96), .00022, "seeds"], "forest": [Color(.62, .80, .78), .00036, "seeds"], "peaks": [Color(.84, .91, 1.0), .00040, "snow"], "volcano": [Color(.50, .34, .33), .00075, "embers"], "canyon": [Color(.96, .80, .68), .00026, "sand"],
 	"lake": [Color(.70, .87, .98), .00022, "seeds"], "swamp": [Color(.50, .64, .54), .0016, "spores"], "autumn": [Color(.98, .84, .68), .00028, "leaves"], "desert": [Color(.98, .85, .66), .00038, "sand"], "jungle": [Color(.62, .84, .74), .00060, "spores"]}
@@ -26,6 +25,7 @@ var glare := 0.0         # its end lights up the country
 var gloom := 0.0         # and nights without it are darker
 var mt := 0.0            # seconds since it was hit. Unmaking runs it backwards
 var back_v := 1.0
+var pace := 1.0         # how fast it goes: slower when there is somebody on it
 var wreck: Node3D
 var plates: Mesh
 var hole := 0.0          # how far the clouds have been pushed aside, as an angle
@@ -133,7 +133,16 @@ func part(t: float) -> void:
 
 
 func moon_pos() -> Vector3:
-	return MOON.normalized()
+	if G.luna == null:
+		return Vector3(0, .8, -.6)
+	if not G.luna.on:
+		return (G.luna.centre() - G.player.cam.global_position).normalized()
+	return G.luna.dir()
+
+
+## how much nearer it is than it usually is
+func _larger() -> float:
+	return clampf(G.luna.DIST / maxf(200.0, G.player.cam.global_position.distance_to(G.luna.centre())), 1.0, 9.0) if G.luna != null and not G.luna.on else 1.0
 
 
 func reset() -> void:
@@ -141,6 +150,8 @@ func reset() -> void:
 	if wx:
 		wx.reset()
 	moon_dead = false; mt = 0.0; glare = 0.0; hole = 0.0
+	if G.luna:
+		G.luna.let_go()
 	if wreck:
 		wreck.queue_free()
 		wreck = null
@@ -162,7 +173,7 @@ func _process(dt: float) -> void:
 	G.main.sky_m.set_shader_parameter("moon_gone", moon_gone)
 	_parting(d)
 	for q in mms:
-		q.visible = clear_k < .98
+		q.visible = clear_k < .98 and not G.luna.hid
 		q.position.x = fmod(wx.clock() * 1.6, TILE)
 		var eye: Vector3 = G.player.cam.global_position
 		q.custom_aabb = AABB(Vector3(eye.x - q.position.x - TILE * .52, 150, eye.z - TILE * .52), Vector3(TILE * 1.04, 600, TILE * 1.04))
@@ -173,6 +184,8 @@ func _process(dt: float) -> void:
 		mats[i].set_shader_parameter("sky_t", fposmod(wx.clock() / PER, 1.0))
 	_soaked(G.player.cam.global_position)
 	_breaking(d)
+	if G.luna.hid:      # no weather out here
+		return
 	var c: Vector3 = G.player.cam.global_position
 	var b: String = G.terrain.biome_at(c.x, c.z)
 	var a: Array = AIR[b]
@@ -225,7 +238,7 @@ const BURST := 2.4       # the same number as in moon_break.gdshader
 
 ## is it up there to be shot at?
 func moon_up() -> bool:
-	return not moon_dead and mt <= 0 and moon_gone < .5 and shine > .3
+	return not moon_dead and mt <= 0 and moon_gone < .5 and not G.luna.on and (wx.v.cover < .7 and G.luna.dir().y > .02 or G.luna.fell != null)
 
 
 ## as long as there is something for a beam to stop at
@@ -234,12 +247,14 @@ func moon_there() -> bool:
 
 
 ## d: which way the shot went, so that it cracks from where it was hit
-func smash(d: Vector3) -> void:
+func smash(d: Vector3, busy := false, at_ = null) -> void:
 	if moon_dead or moon_gone > .5 and mt <= 0:
 		return
 	moon_dead = true
 	moon_gone = 1.0
+	pace = .42 if busy else 1.0
 	mt = maxf(mt, .001)
+	G.luna.struck(d, at_)
 	if wreck == null:
 		_wreck()
 	var m := moon_pos()
@@ -267,6 +282,7 @@ func moon_back() -> void:
 	if not moon_dead:
 		return
 	moon_dead = false
+	G.terrain.whole_moon()
 	mt = minf(mt, BURST + 5.0)
 	back_v = mt / 3.4
 	hole_most = hole
@@ -304,6 +320,10 @@ func _breaking(d: float) -> void:
 		if warm_t < 60 and G.main.legends:
 			if wreck == null:
 				_wreck()
+				for o in 2:      # and the fire round a falling one
+					var s = G.main.legends._ball(G.shader_mat("doomshell", {"heat": 1.0, "inside": float(o)}), Vector3.ZERO, wreck)
+					s.extra_cull_margin = 600
+					wreck.get_meta("l").append(s)
 			warm_t += 1
 			var cam: Camera3D = G.player.cam
 			wreck.scale = Vector3.ONE * .002
@@ -318,7 +338,7 @@ func _breaking(d: float) -> void:
 		warm_t = 60
 		wreck.scale = Vector3.ONE * SIZE
 	var was := mt
-	mt += d if moon_dead else -d * back_v
+	mt += d * (pace if mt < BURST else 1.0) if moon_dead else -d * back_v
 	if mt <= 0:   # whole again
 		mt = 0.0
 		glare = 0.0
@@ -328,7 +348,8 @@ func _breaking(d: float) -> void:
 		G.fx.flash(Color(.85, .9, 1), .25)
 		return
 	wreck.global_position = G.player.cam.global_position + moon_pos() * FAR
-	wreck.visible = mt < BURST + 12.0 or shine > .02
+	wreck.visible = (mt < BURST + 12.0 or shine > .02) and not G.luna.on
+	wreck.scale = Vector3.ONE * SIZE * _larger()
 	_pose()
 	if moon_dead:
 		if mt < BURST:
@@ -336,6 +357,7 @@ func _breaking(d: float) -> void:
 			if int(was * 2.5) != int(mt * 2.5):
 				Sfx.ui("rubble", -2 + mt * 2, .5 + mt * .12)
 		if was < BURST and mt >= BURST:
+			G.luna.burst_()
 			G.fx.flash(Color(1, .88, .62), .75)
 			if shine > .3:
 				G.main.legends._ink(wreck.global_position, [[1, Color(1, .97, .88), Color(.12, .02, .02), .08], [2, Color(.10, .02, .03), Color(1, .55, .15), .07]])

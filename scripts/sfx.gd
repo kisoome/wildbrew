@@ -93,6 +93,19 @@ func _loop(st: AudioStreamWAV) -> AudioStreamWAV:
 	return st
 
 
+## 1: as if under water, 0: as always
+var dull: AudioEffectLowPassFilter
+func muffle(k: float) -> void:
+	if dull == null:
+		dull = AudioEffectLowPassFilter.new()
+		for b in ["Sounds", "Nature", "Music"]:
+			AudioServer.add_bus_effect(AudioServer.get_bus_index(b), dull)
+	dull.cutoff_hz = lerpf(20000.0, 420.0, pow(smoothstep(0.0, .75, k), .35))
+	for b in ["Sounds", "Nature", "Music"]:
+		var i := AudioServer.get_bus_index(b)
+		AudioServer.set_bus_effect_enabled(i, AudioServer.get_bus_effect_count(i) - 1, k > .001)
+
+
 func set_vol(b: String, v: float, keep := true) -> void:
 	vol[b] = v
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), linear_to_db(maxf(v, .001)))

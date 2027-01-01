@@ -14,6 +14,7 @@ To run it from the source instead, install Godot Engine from Steam (free) and do
 | --- | --- |
 | WASD, mouse | Move, look |
 | Space / Shift | Jump / sprint |
+| Ctrl / Space in water | Dive / come up |
 | Left mouse | Cast (hold for beams, bending and the biggest spells, then let go) |
 | Left, right, left, right | Push back, when your beam and somebody else's meet head-on |
 | Right mouse | Staff swing, restores mana |
@@ -63,6 +64,12 @@ Six cellars go deep underground. A cork plugs the way in two places in each, and
 
 Four sleeping bosses hold the seals on the Last Door, north of the Fallen Keep: one each in Rootwood, the Frostcrown, the Singing Dunes and the Hollowbog. Break all four, open the door, and deal with what comes out. The corner of the screen counts the seals, and the journal (M) says where to look. The game carries on afterwards, and beaten bosses come back after a few days if you want a rematch.
 
+### The moon
+
+It goes round the planet, and while it is up you can go there: aim One Giant Leap at it and wind it up all the way. The same jump takes you home. Nothing else that flies gets that far. It is real ground that you can walk round and dig up, and whoever stayed below sees the craters. Somebody landed there long before you.
+
+Moonfall pulls it down. It stays gone until somebody casts Unmake the Hour.
+
 ### Brewing
 
 You brew at a cauldron. There is one by your house and one in every town and inn, and Mogwort sells small ones to carry: set one down and it burns for five minutes. Then the fire goes out and it stays where it is. Any fire spell lights it again.
@@ -97,7 +104,7 @@ Pause has separate volumes for sounds, music and nature.
 
 Throw three ingredients in the cauldron. The first sets the element, the second the shape, the third the twist. Cleansing the four blighted hearts unlocks two more slots: one fuses in a second element, the other adds a second twist.
 
-Some trios make one of 147 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
+Some trios make one of 148 legendary spells, in any order. Six of them call something to ride: a dragon, a wolf, a cloud, a toad, a snake or a slug. One is a drum: wear it, and the left mouse button is the skin and the right one the rim. Friends hear every beat.
 
 The last three depend on how long you keep your hand on the ground. Tap, and something small and embarrassed turns up; hold, and it goes all the way to something the size of a hill. Each has its own moves on the right mouse button, and big ones keep eating mana.
 

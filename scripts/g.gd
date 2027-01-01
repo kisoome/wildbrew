@@ -9,6 +9,7 @@ var fx
 var magic
 var ui
 var life
+var luna = null         # the moon, and the way there
 var net: Node            # whoever is at the other end, if anyone
 var duel                # the duel, when there is one
 var by := 0              # whose hand is behind the damage being dealt: 0 yours, -1 nobody's, else a player number

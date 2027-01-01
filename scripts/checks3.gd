@@ -3180,7 +3180,7 @@ func flared() -> void:
 	fix()
 	await cast(s, G.net.rival.mid())
 	await G.wait(.7)
-	ok((await ask("blind"))[0] == 0.0, "nor friends who cannot hurt each other")
+	ok((await ask("blind"))[0] > 2.0, "with friendly fire off you still should not have looked")
 	var l := []
 	for i in 2:
 		var g: Node3D = M.spawn("golem", T.at(spot + Vector3(-8 if i else 8, 0, 3)), {})
@@ -3913,3 +3913,263 @@ func wind_ask_(L) -> Dictionary:
 func c_wire26(_a) -> Dictionary:
 	var n = G.net.rival.n
 	return {"mode": n.wire.get("mode", "?"), "wind": n.wire.get("wind", false), "ago": n.t - float(n.wire.get("burst", -9.0)), "ba": n.wire.get("ba", 9.0)}
+
+
+# ------------------------------------------------------------ one of you on the moon
+func c_diver(_a) -> Dictionary:
+	var f = G.net.pals.values()[0].node if G.net.pals.size() > 0 and G.net.pals.values()[0].has("node") else null
+	for q in G.creatures:
+		if q.kind == "player" and not is_same(q, G.player):
+			f = q
+	return {"p": f.global_position if f else Vector3.ZERO, "w": T.pond(f.global_position.x, f.global_position.z) if f else 0.0}
+
+
+## one goes swimming, the other has to see them go under
+func ondive() -> void:
+	var P = G.player
+	var key := func(k: int, on: bool) -> void:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.pressed = on
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+	G.ui.close()
+	var z := 0.0
+	for i in range(0, 4000, 10):
+		if T.h(float(i), 3900.0) < -9.0:
+			z = float(i)
+			break
+	P.global_position = Vector3(z, .5, 3900)
+	P.vel = Vector3.ZERO
+	await G.wait(3.0)
+	var a: Dictionary = await ask("diver")
+	ok(P.wet and a.p.distance_to(P.global_position) < 1.0, "both see the same swimmer: here %s, there %s" % [P.global_position, a.p])
+	key.call(KEY_CTRL, true)
+	await G.wait(1.5)
+	key.call(KEY_CTRL, false)
+	await G.wait(1.5)
+	a = await ask("diver")
+	ok(P.under and P.global_position.y < -3.0 and a.p.distance_to(P.global_position) < 1.0, "and the same diver: here %.1f, there %.1f" % [P.global_position.y, a.p.y])
+	key.call(KEY_SPACE, true)
+	await G.wait(2.6)
+	key.call(KEY_SPACE, false)
+	await G.wait(1.5)
+	a = await ask("diver")
+	ok(not P.under and a.p.y > -1.2, "and up again: here %.1f, there %.1f" % [P.global_position.y, a.p.y])
+
+
+func c_onmoon(a):
+	var P = G.player
+	var L = G.luna
+	if a.size() > 0:      # put there: how far from the middle
+		G.main.sky.moon_dead = false
+		G.main.sky.mt = 0.0
+		G.main.sky.moon_gone = 0.0
+		fix()
+		L.home = Vector3(1, 0, 6)
+		P.vel = Vector3.ZERO
+		P.global_position = Vector3(2560 + a[0], T._h_up(2560 + a[0], -3584) + .3, -3584)
+		await G.wait(.8)
+	return {"on": L.on, "p": P.global_position, "hp": P.hp, "h": T._h_up(L.hit.x, L.hit.z), "hit": L.hit, "side": T._h_up(2700, -3500), "dead": P.dead, "gone": G.main.sky.moon_dead, "pal_seen": not G.net.pal.away(), "bangs": L.bangs[1].size(), "mt": G.main.sky.mt, "mod": T.mod.keys().filter(func(k): return T.lunar(k)).size()}
+
+
+func onmoon() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .85
+	put(spot)
+	await G.wait(.5)
+	var a: Dictionary = await ask("onmoon", [0.0])
+	ok(a.on, "the friend is up there, at %s" % a.p.snapped(Vector3.ONE))
+	await G.wait(.6)
+	var F = G.net.rival
+	ok(G.net.pal.away() and not a.pal_seen and F.hidden(), "you do not see each other standing about")
+	ok(G.luna.crowd() and G.luna.towards(G.net.pal.np).is_finite(), "but know where the other is")
+	# a hole dug up there is a hole for me as well
+	var h0: float = T._h_up(2700, -3500)
+	await ask("hole", [Vector3(2700, h0, -3500), 24.0, 12.0])
+	await G.wait(.6)
+	var h1: float = T._h_up(2700, -3500)
+	a = await ask("onmoon")
+	ok(h0 - h1 > 6.0 and absf(a.side - h1) < .05, "a crater dug on the moon is here too: %.1f m deep, there %.1f" % [h0 - h1, h0 - a.side])
+	# big things down here flash for whoever looks down
+	G.net.op(0, "crater_", [T.at(spot + Vector3(30, 0, -30)), 14.0, 6.0, .2])
+	await G.wait(.4)
+	a = await ask("onmoon")
+	ok(a.on and a.bangs > 0, "a crater down here is a flash from up there (%d)" % a.bangs)
+	# and now the real thing
+	await ask("onmoon", [170.0])
+	fix()
+	var P = G.player
+	var s := D.leg_spell("kame")
+	G.bar[0] = s
+	P.sel = 0
+	P.cds.clear()
+	P.global_position = T.at(spot) + Vector3(0, .2, 0)
+	var t := 0.0
+	var shot := -1.0
+	var hurt := -1.0
+	var thrown := -1.0
+	var deep := 0.0
+	var low := 1e9
+	P.mana = 9999
+	_at_sky(P)
+	P.try_cast(true)
+	a = await ask("onmoon")
+	var hm := 0.0
+	while t < 22.0 and thrown < 0:
+		P.mana = 9999
+		for i in 6:
+			_at_sky(P)
+			await M.get_tree().process_frame
+			t += M.get_process_delta_time()
+		if t > 2.8 and P.lg.hold.has("id"):
+			P.lg._release()
+		a = await ask("onmoon")
+		if a.gone and shot < 0:
+			shot = t
+			hm = a.h
+			print("FAIL? it lands at %s, here it says %s, dug from there %s" % [a.hit, G.luna.hit, G.luna.spot(G.main.sky.moon_pos())])
+		if shot >= 0:
+			if a.on:
+				deep = maxf(deep, hm - a.h)
+			low = minf(low, a.hp)
+			if hurt < 0 and a.hp < G.max_hp() - 2:
+				hurt = t - shot
+			if not a.on:
+				thrown = t - shot
+	ok(shot > 0 and G.main.sky.moon_dead, "the wave reached the moon on both sides (%.1f s)" % shot)
+	ok(deep > 6.0 and hurt > 0, "it came down up there: %.1f m deep, hurt after %.1f s, lowest %.0f" % [deep, hurt, low])
+	ok(thrown > 3.0, "and the moon went, %.1f s later, with the friend thrown off it" % thrown)
+	await G.wait(1.0)
+	a = await ask("onmoon")
+	ok(a.gone and a.mod == 0 and T.mod.keys().filter(func(k): return T.lunar(k)).is_empty(), "no old holes left on either side")
+
+
+## Moonfall with somebody on it, and then pulled down by the one who stands on it
+func onfall() -> void:
+	await ask("rules", [{"mobs": false, "hurt": true, "ff": true, "hp": 1.0}])
+	M.clear_mobs()
+	G.day_t = .85
+	var P = G.player
+	var L = G.luna
+	var S = M.sky
+	for turn in 2:
+		G.day_t = .85
+		put(spot)
+		await G.wait(1.5)
+		var a: Dictionary = await ask("onmoon", [0.0])
+		ok(a.on, "turn %d: the friend is up there" % turn)
+		await ask("hole", [Vector3(2700, T._h_up(2700, -3500), -3500), 20.0, 8.0])
+		await G.wait(.5)
+		var p: Vector3 = T.at(spot + Vector3(150, 0, 40)) if turn == 0 else T.at(Vector3(1, 0, 6))
+		if turn == 1:
+			put(T.at(Vector3(160, 0, 60)))
+			await G.wait(.3)
+		var h0: float = T.h(p.x, p.z)
+		var n0 := _stand(p)
+		var hp: float = a.hp
+		if turn == 0:
+			G.bar[0] = D.leg_spell("moon")
+			P.sel = 0
+			P.cds.clear()
+			P.mana = 9999
+			P.aim = p
+			P.try_cast(true)
+		else:
+			await ask("pull")
+		var t := 0.0
+		var here_ := -1.0
+		var there_ := -1.0
+		var fell_ := false
+		var t0 := Time.get_ticks_msec()
+		var said := 0.0
+		var hp_: float = P.hp
+		while t < 17.0 and (here_ < 0 or there_ < 0):
+			await M.get_tree().process_frame
+			t = (Time.get_ticks_msec() - t0) * .001
+			if absf(P.hp - hp_) > .5:
+				print("MOVES hurt: %.1f s, %.0f to %.0f, at %s going %s ground %.0f foe %s" % [t, hp_, P.hp, P.global_position.snapped(Vector3.ONE), P.vel.snapped(Vector3.ONE), T.h(P.global_position.x, P.global_position.z), P.foe])
+				hp_ = P.hp
+			if t > said:
+				said += 1.0
+				var z_: Dictionary = await ask("fallen", [p])
+				print("MOVES turn %d %.1f s: here fell %s busy %s day %.3f, there fell %s busy %s day %.3f on %s home %s fps %d at %s" % [turn, t, L.fell, P.lg.moon_busy, G.day_t, z_.fell, z_.busy, z_.day, z_.on, z_.home, z_.fps, z_.p])
+			fell_ = fell_ or L.fell != null
+			if here_ < 0 and S.moon_gone > .5:
+				here_ = t
+			if there_ < 0:
+				a = await ask("onmoon")
+				if not a.on:
+					there_ = t
+		ok(fell_ and here_ > 7.0 and there_ > 7.0 and absf(here_ - there_) < 1.0, "it came down on both sides: after %.1f s here, %.1f s there" % [here_, there_])
+		for i in 60:
+			await M.get_tree().process_frame
+			if absf(P.hp - hp_) > .5:
+				print("MOVES hurt after: frame %d, %.0f to %.0f, at %s going %s ground %.0f foe %s" % [i, hp_, P.hp, P.global_position.snapped(Vector3.ONE), P.vel.snapped(Vector3.ONE), T.h(P.global_position.x, P.global_position.z), P.foe])
+				hp_ = P.hp
+		await G.wait(.6)
+		a = await ask("onmoon")
+		ok(not a.on and a.hp < hp - 40 and not a.dead, "the friend was thrown off it: at %s, health %.0f of %.0f" % [a.p.snapped(Vector3.ONE), a.hp, hp])
+		var q: float = (await ask("fallen", [p])).h
+		ok(h0 - T.h(p.x, p.z) > 12.0 and absf(q - T.h(p.x, p.z)) < .1, "the same hole on both sides: %.1f m deep, there %.1f" % [h0 - T.h(p.x, p.z), h0 - q])
+		var far_: float = T.h(p.x + 120, p.z) - (await ask("fallen", [p + Vector3(120, 0, 0)])).h
+		ok(absf(far_) < .1, "and 120 m from the middle as well (%.2f)" % far_)
+		ok(a.mod == 0 and T.mod.keys().filter(func(k): return T.lunar(k)).is_empty(), "the next moon is a whole one")
+		await G.wait(4.0)
+		ok(not P.dead, "whoever stands 170 m away lives (%.0f)" % P.hp)
+		var z0: Dictionary = await ask("fallen", [p])
+		var n1 := _stand(p)
+		ok(n1[0] == z0.homes and n1[1] == z0.trees and n1[1] < n0[1] * .05 + 4 and n1[0] <= n0[0] * .05, "the same is gone on both sides: stones of houses %d to %d, there %d. Trees and such %d to %d, there %d" % [n0[0], n1[0], z0.homes, n0[1], n1[1], z0.trees])
+		ok(not L.there() and not (await ask("fallen", [p])).there, "and there is no moon on either side")
+		put(spot)
+		G.bar[0] = D.leg_spell("rewind")
+		P.cds.clear()
+		P.mana = 9999
+		P.try_cast(true)
+		t = 0.0
+		while t < 14.0 and not (L.there() and (await ask("fallen", [p])).there):
+			await G.wait(.3)
+			t += .3
+		ok(L.there() and t < 14.0, "until the hour is unmade: back on both sides, after %.0f s" % t)
+		await G.wait(2.0)
+		q = (await ask("fallen", [p])).h
+		ok(absf(T.h(p.x, p.z) - h0) < .1 and absf(q - h0) < .1, "and the land with it")
+		await G.wait(1.5)
+		z0 = await ask("fallen", [p])
+		n1 = _stand(p)
+		ok(n1[0] == n0[0] and z0.homes == n0[0] and absi(n1[1] - n0[1]) < 4 and absi(z0.trees - n0[1]) < 4, "and every house and tree: %d and %d stones of %d, %d and %d trees of %d" % [n1[0], z0.homes, n0[0], n1[1], z0.trees, n0[1]])
+		G.day_t = .85
+
+
+func c_fallen(a) -> Dictionary:
+	return {"homes": _stand(a[0])[0], "trees": _stand(a[0])[1], "h": T.h(a[0].x, a[0].z), "there": G.luna.there(), "fell": G.luna.fell, "busy": G.player.lg.moon_busy, "day": G.day_t, "on": G.luna.on, "home": G.luna.home, "fps": Engine.get_frames_per_second(), "p": G.player.global_position}
+
+
+## stones of houses and trees still there, near p
+func _stand(p: Vector3) -> Array:
+	var n := 0
+	for b in G.world.B.list:
+		if b.p.distance_to(p) < 220.0:
+			n += b.alive
+	return [n, G.world.near(p, 200.0).filter(func(e): return not e.has("solid")).size()]
+
+
+func c_pull(_a) -> void:
+	var P = G.player
+	G.bar[0] = D.leg_spell("moon")
+	P.sel = 0
+	P.cds.clear()
+	P.mana = 9999
+	P.aim = P.mid() + P.facing() * 40
+	P.try_cast(true)
+
+
+func _at_sky(P) -> void:
+	var d: Vector3 = M.sky.moon_pos()
+	P.yaw = atan2(-d.x, -d.z)
+	P.pitch = asin(clampf(d.y, -1, 1))
+
+
+func c_hole(a) -> void:
+	G.net.op(0, "crater_", [a[0], a[1], a[2], .2])

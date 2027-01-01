@@ -24,7 +24,8 @@ func setup(w) -> void:
 			if p.y < .8 or G.terrain.normal(p.x, p.z).y < .93 or G.terrain.pond(p.x, p.z) > p.y - .1 or G.terrain.dist_path(p) < 2.5 or W.push_out(p, 1.7).distance_to(p) > .05 or W.B.list.any(func(b): return b.p.distance_to(p) < b.r + 2.0):
 				continue
 			var q := _make(p, k * 1.3)
-			W.solid(p, .7, 1.4)
+			q["e"] = W.solid(p, .7, 1.4)
+			q["a"] = always.size()
 			fixed.append(q)
 			always.append(p)
 			break
@@ -88,6 +89,11 @@ func _process(dt: float) -> void:
 				_burn(q, 1.0)
 			if q.fire:
 				q.fire.visible = d < 150.0
+			if d < 500.0 and _sink(q.n, q.a, q.e):
+				q.p = always[q.a]
+				if q.fire:
+					q.fire.global_position = q.p + Vector3(0, .12, 0)
+		_sink(W.cauldron, 0, W.cauldron.get_meta("e"))
 	for q in list:
 		var was: float = q.left
 		q.left = maxf(0.0, q.left - dt)
@@ -107,6 +113,18 @@ func _process(dt: float) -> void:
 				q.n.create_tween().tween_property(q.n, "position:y", y, .3).set_ease(Tween.EASE_IN)
 				if q.fire:
 					q.fire.global_position = q.p + Vector3(0, .16, 0)
+
+
+## the ground went, or came back: those that always stand there stand on what there is
+func _sink(n: Node3D, i: int, e: Dictionary) -> bool:
+	var p: Vector3 = always[i]
+	var y: float = G.terrain.h(p.x, p.z)
+	if absf(y - p.y) < .1:
+		return false
+	always[i].y = y
+	e.p = always[i]
+	n.create_tween().tween_property(n, "position:y", y, clampf(sqrt(absf(p.y - y) / 11.0), .2, 2.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	return true
 
 
 ## --------------------------------------------------------- brewing

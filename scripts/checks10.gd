@@ -648,10 +648,13 @@ func _arms() -> void:
 		many = maxi(many, G.magic.get_children().filter(func(q): return "vel" in q or "v" in q and "life" in q).size())
 	C.ok(many >= 4, "one bolt leaves as %d" % many)
 	# under a moon of your own
-	for r in [["moonmake", 13.0, true], ["moonmake", 0.0, false], ["meteor", 13.0, true], ["moon", 13.0, true]]:
+	for r in [["moonmake", 13.0, true], ["moonmake", 0.0, false], ["meteor", 13.0, true], ["moon", 13.0, true]].filter(func(q): return C.opt("just", q[0]) == q[0]):
 		M.sky.moon_dead = false
 		P.lg.moon_busy = false
 		await C.view(M, Vector3(318, 0, -172), 0.0, .0)
+		if r[0] == "moon":
+			G.day_t = .97
+			await G.wait(3.0)
 		P.hp = G.max_hp()
 		await held_("fourarms", P.mid() + P.facing() * 10, 2.9)
 		C.ok(P.has_state("brawn"), "held for long enough: ready for more")
@@ -668,6 +671,8 @@ func _arms() -> void:
 			await G.get_tree().process_frame
 			t += G.get_process_delta_time()
 			var h = X.holds.get(G.net.me)
+			if r[0] == "moon" and h == null and G.luna.fell != null and Engine.get_process_frames() % 200 == 0:
+				print("rooms dbg t %.1f gap %.0f brawn %s arms %s me %s dead %s no %s was %s" % [t, G.luna.fell.y - G.luna.R - P.global_position.y, P.has_state("brawn"), P.has_state("arms"), P.global_position.snapped(Vector3.ONE), P.dead, X.no, X.was])
 			if h != null:
 				got = true
 				hold_t += G.get_process_delta_time()
@@ -680,10 +685,14 @@ func _arms() -> void:
 		var g1: float = G.terrain.h(w0.x, w0.z)
 		var out_: float = G.terrain.h(w0.x + 16, w0.z)
 		print("rooms ", r[0], " held ", got, " for ", snappedf(hold_t, .1), " s, ", how, ", hands within ", snappedf(far, .1), ", ground ", snappedf(g1 - g0, .1), ", and 16 m away ", snappedf(out_ - G.terrain.h0(w0.x + 16, w0.z) if G.terrain.has_method("h0") else 0.0, .1), ", hp ", int(P.hp))
+		if not got:
+			print("rooms not caught: luna fell %s, heat %.2f, brawn %s, arms %s, at %s, aim %s, dead %s" % [G.luna.fell, G.luna.heat, P.has_state("brawn"), P.has_state("arms"), P.global_position, w0, P.dead])
 		C.ok(got, r[0] + ": it is caught")
 		C.ok(how == ("won" if r[2] else "lost"), r[0] + ": " + how)
 		C.ok(far < 3.2, "and the hands are on it")
 		C.ok(not P.lg.moon_busy or r[0] != "moon", "the moon is home again")
+		if r[0] == "moon":
+			C.ok(G.luna.there() and G.luna.fell == null, "caught, so it still hangs up there")
 		C.ok(P.has_state("arms") == r[2], "arms afterwards: %s" % P.has_state("arms"))
 		C.ok(X.holds.is_empty() and P.more == null or P.more != null and P.more.h == null, "nobody is holding anything any more")
 		G.terrain.rewind() if G.terrain.has_method("rewind") else null

@@ -165,151 +165,178 @@ func _lance(_f: Vector3, aim: Vector3) -> void:
 		G.fx.free_later(gates[i], .62 + .1 * (3 - i))
 
 
-## the moon that hangs in the sky is the one that comes down
+## the moon that hangs in the sky is the one that comes down, as large as it is, and whoever is standing on it comes along
 func _moon(_f: Vector3, aim: Vector3) -> void:
+	const FALL := 8.0
 	var sky = G.main.sky
+	var L = G.luna
 	if sky.moon_dead or sky.mt > 0:
 		_toast("There is no moon left to pull down. Unmake the Hour would bring it back", Color("c8d4ff"))
 		if not ghost:
 			Sfx.ui("deny", -8)
 		free = true
 		return
-	if moon_busy:
+	if moon_busy or L.fell != null:
 		_toast("The moon is already on its way", Color("c8d4ff"))
 		free = true
 		return
+	if not ghost and not L.risen():
+		_toast("The moon is not up. It rises when the sun goes down" if not L.on else "The land you came from is turned away right now. It comes round again", Color("c8d4ff"))
+		Sfx.ui("deny", -8)
+		free = true
+		return
 	moon_busy = true
-	var p := ground(aim)
-	sky.starry(19.0)
-	_mood(Color(.10, .12, .32), .45, 15)
+	var p := ground(L.down(aim))
+	sky.starry(30.0)
 	_snd("horn", 0, .5)
+	_back_off(5.0, 11.0, 0.0, 1.0)
+	if L.on:
+		G.ui.banner("The moon is falling", "And you are standing on it", Color("ffb080"))
 	await G.wait(1.25)
-	var n := MeshInstance3D.new()
-	n.mesh = G.mesh("moon")
-	n.material_override = G.shader_mat("moon", {})
-	add_child(n)
-	n.extra_cull_margin = 400
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var unit: float = 2.0 / n.mesh.get_aabb().get_longest_axis_size()
-	var a: Vector3 = own.cam.global_position + sky.moon_pos() * 620.0
-	var b := p + Vector3(0, 7, 0)
-	n.global_position = a
-	n.scale = Vector3.ONE * unit * 46.0
-	sky.moon_gone = 1.0
+	if sky.moon_dead or L.fell != null:
+		moon_busy = false
+		return
+	L.pull(p)
 	# it works itself loose first
 	var t := 0.0
-	_snd("rubble", 4, .45)
+	Sfx.ui("rubble", 4, .45)
 	while t < 1.2:
 		await frame()
 		t += tick()
-		n.global_position = a + G.rv(1.0) * 5.0 * t
-		n.rotation.z = sin(t * 30) * .03
-		_shake(.10 + t * .12)
-	_flash(Color(.85, .9, 1), .3)
-	_snd("boom_l", 0, .6)
-	_snd("whoosh_big", 4, .4)
-	var hot: MeshInstance3D = G.fx.mi(G.fx.sphere(), G.fx.orb_mat([Color(2, 2, 2), Color("bcd0ff"), Color("5a6ae8")], 1.9, .55, 2.0), Vector3.ZERO, self)
-	var tr: Node = G.fx.trail(n, "light", 15.0, 60, 1.1)
-	var shade: MeshInstance3D = G.fx.decal(p, 40, 4, "shadow", 5.2, 0, 1.0, [Color(.02, .02, .10), Color(.02, .02, .10), Color(.02, .02, .10)])
-	G.fx.decal(p, 26, 0, "light", 4.2, 2.6, 1.4)
-	mag.field(p + Vector3(0, 14, 0), 36, 26, 0, 24, 3.6)
+		L.fell = L.fell_from + G.rv(1.0) * 14.0 * t
+		G.fx.shake(.10 + t * .12)
+	G.fx.flash(Color(1, .80, .62), .3)
+	Sfx.ui("boom_l", 0, .6)
+	Sfx.ui("whoosh_big", 4, .4)
 	t = 0.0
 	var off := Vector3.ZERO
 	var kept := false
-	while t < 4.2:
+	var pulls := false
+	var bits := 0.0
+	const UPW := Vector3.UP
+	while t < FALL:
 		await frame()
 		var dt := tick()
-		var r0: float = n.scale.x / unit * .98
-		var mt := _borne(n.global_position, (b - a).normalized(), r0, 1.3, [Color(1.7, 1.75, 2.0), Color("bcd0ff")], dt) if t > .5 else 0
+		if L.fell == null:      # the world began again
+			moon_busy = false
+			return
+		if sky.moon_dead:       # shot out of the sky on its way. It stays where it is while it breaks
+			moon_busy = false
+			return
+		var under: Vector3 = L.fell - UPW * L.R
+		var mt := _borne(under - L.nose * 20.0, L.nose, 20.0, 1.3, [Color(1.8, 1.3, .7), Color("ffa050")], dt) if t > FALL * .55 else 0
 		if mt == 1:      # four hands on it, and it does not get any further
-			n.global_position = held_at
-			hot.global_position = held_at - (b - a).normalized() * r0 * .42
-			off = held_at - a.lerp(b, pow(minf(t / 4.2, 1), 2.3))
-			if is_instance_valid(shade):
-				shade.visible = false
+			var was_: Vector3 = L.fell
+			L.fell = held_at + L.nose * 20.0 + UPW * L.R
+			off = L.fell - L.lower(_left(t / FALL))
+			L.heat = lerpf(L.heat, .8, minf(1.0, dt * 2.0))
+			if was_.distance_to(L.fell) > 60.0:
+				L.fell = was_.move_toward(L.fell, 60.0)
 			continue
 		if mt == 2:
 			kept = true
 			break
 		t += dt
 		off = off.lerp(Vector3.ZERO, 1.0 - exp(-dt * 6.0))
-		var k := pow(minf(t / 4.2, 1), 2.3)
-		var was := n.global_position
-		n.global_position = a.lerp(b, k) + off
-		var sz := lerpf(46.0, 19.0, smoothstep(0.0, .85, k))
-		n.scale = Vector3.ONE * unit * sz
-		n.rotation.y += dt * .25
-		var fall := (b - a).normalized()
-		hot.global_position = n.global_position - fall * sz * .42   # the flames stream off the back of it; the face stays clear
-		if n.global_position.distance_to(was) > .01:
-			hot.look_at(hot.global_position + (n.global_position - was).normalized(), Vector3.RIGHT)
-		hot.scale = Vector3.ONE * sz * lerpf(.6, 1.14, smoothstep(.05, .5, k))
-		if is_instance_valid(tr):
-			tr.width = sz * .8
-		_shake(.08 + t * .11, p)
-	hot.queue_free()
-	tr.dead = true
-	if is_instance_valid(shade):
-		shade.queue_free()
+		var u := minf(t / FALL, 1.0)
+		L.fell = L.lower(_left(u)) + off
+		L.heat = smoothstep(.16, .70, u)
+		Sfx.hum("moonfall", "amb_volcano", lerpf(-16.0, 5.0, u), lerpf(.45, .8, u))
+		G.fx.shake(.05 + u * u * .42)
+		if not pulls and t > FALL - 3.6:
+			pulls = true
+			mag.field(p + Vector3(0, 14, 0), 36, 26, 0, 24, 3.6)
+		bits -= dt
+		if bits < 0 and u > .42 and not L.on:      # what it loses on the way comes down before it
+			bits = lerpf(.45, .14, u)
+			_bit(G.player.cam.global_position if G.player.cam.global_position.distance_to(p) < 500.0 else p)
 	if kept:      # back where it belongs, a good deal faster than it came
-		_snd("whoosh_big", 8, .5)
-		_flash(Color(.85, .9, 1), .5)
-		var s0: Vector3 = n.global_position
-		var z0: float = n.scale.x / unit
-		G.fx.trail(n, "light", z0 * .7, 40, .9)
-		var home: Vector3 = own.cam.global_position + sky.moon_pos() * 620.0 if own.cam != null else a
+		Sfx.ui("whoosh_big", 8, .5)
+		G.fx.flash(Color(.85, .9, 1), .5)
+		var s0: Vector3 = L.fell
+		var h0: float = L.heat
 		t = 0.0
-		while t < 1.5:
+		while t < 1.9 and L.fell != null:
 			await frame()
 			t += tick()
-			var u := 1.0 - pow(1.0 - minf(t / 1.5, 1.0), 2.4)
-			n.global_position = s0.lerp(home, u)
-			n.rotation.x += tick() * 5.0 * (1.0 - u)
-			n.scale = Vector3.ONE * unit * lerpf(z0, 46.0, u)
-		n.queue_free()
-		if not sky.moon_dead:
-			sky.moon_gone = 0.0
+			var u := 1.0 - pow(1.0 - minf(t / 1.9, 1.0), 2.4)
+			L.fell = s0.lerp(L.home + L.dir() * L.DIST, u)
+			L.heat = h0 * (1.0 - smoothstep(0.0, .5, u))
+		L.let_go()
 		moon_busy = false
 		return
-	_snd("nuke", 2, 1.15)
-	_ink(p, [[1, Color(1, 1, 1), Color(.03, .03, .12), .10], [2, Color(.02, .02, .10), Color(.80, .88, 1), .09], [3, Color(.30, .36, .90), Color(0.03, 0.04, 0.14), .07]])
-	_inferno(p, 24, [Color(.98, .98, 1), Color(.60, .66, .95), Color(.24, .24, .36)], 5.0, false)
-	_fling(p, 14, 40, "light", .7, 2.4)
-	_flash(Color(.9, .95, 1), 1.0)
+	Sfx.ui("nuke", 4, .8)
+	Sfx.ui("boom_l", 6, .4)
+	G.fx.comic(p, [[1, Color(1, .96, .84), Color(.16, .02, .02), .10], [2, Color(.10, .01, .02), Color(1, .62, .20), .09], [3, Color(.95, .32, .08), Color(0.10, 0.01, 0.02), .07]])
+	G.fx.flash(Color(1, .95, .85), 1.3)
 	G.fx.ripple = .01
-	_shake(1)
+	G.fx.shake(1)
 	G.fx.hitstop = .14
-	ter.crater(p, 32, 14, .38)
-	for i in 3:
-		G.fx.ring(p, 45 + i * 28, "light", 1.3 + i * .5, .16 - i * .03)
-	G.fx.boom(p + Vector3(0, 3, 0), 9, "light")
+	L.crashed(G.net.me if not ghost and G.net.live else 0 if not ghost else G.main.clash.number(self))
+	await frame()      # one thing at a time: it is a lot of work, and the flash covers it
+	_inferno(p, 125, [Color(1, .93, .66), Color(1, .42, .09), Color(.20, .07, .09)], 6.5, true)
+	G.fx.mood(Color(.40, .10, .04), .55, 4.5)
+	_fling(p, 22, 74, "fire", 1.5, 3.2)
+	await frame()
+	if not ghost:
+		ter.impact(p, 235.0, 52.0)
+	await frame()
+	for i in 4:
+		G.fx.ring(p, 160 + i * 130, "fire", 1.7 + i * .5, .16 - i * .03)
+	G.fx.boom(p + Vector3(0, 3, 0), 16, "fire")
 	for i in 20:
 		var q := i * TAU / 20
-		G.fx.puffs(ground(p + Vector3(cos(q), 0, sin(q)) * 28) + Vector3(0, 2, 0), 7, "light", 6, 3.0, Color(.75, .74, .85), .5, -.4)
-	for c in foes(p, 48):
-		mag.strike(c, S("light", 1200), clampf(1.1 - c.global_position.distance_to(p) / 60, .25, 1), (c.global_position - p).normalized() * 36 + Vector3(0, 17, 0))
-	if pp().distance_to(p) < 50:
-		own.vel += (pp() - p).normalized() * 20 + Vector3(0, 9, 0)
+		G.fx.puffs(ground(p + Vector3(cos(q), 0, sin(q)) * 190) + Vector3(0, 4, 0), 30, "earth", 5, 4.6, Color(.46, .30, .28), .5, -.4)
+	for c in foes(p, 250):
+		var l: float = c.global_position.distance_to(p)
+		mag.strike(c, S("fire", 1200), clampf(1.15 - l / 100, .25, 1) if l < 84 else lerpf(.05, .02, (l - 84) / 166), (c.global_position - p).normalized() * 36 + Vector3(0, 17, 0))
+	var pl := pp().distance_to(p)
+	if pl < 260 and not L.on and pp().y < 5000:      # the ground goes, and you go with it
+		own.vel += ((pp() - p) * Vector3(1, 0, 1)).normalized() * lerpf(46.0, 14.0, pl / 260.0) + Vector3(0, lerpf(34.0, 9.0, pl / 260.0), 0)
 		own.air = true
-	wor.hurt(p, 40, 900, "earth")
-	wor.scatter("p_stone0", p + Vector3(0, 3, 0), 60, 32, Vector3(0, 15, 0), 1.8, Color("d8d8ec"))
-	n.global_position = b
-	await G.wait(2.6)
-	t = 0
-	_snd("horn", -4, .8)
-	var goal: Vector3 = own.cam.global_position + sky.moon_pos() * 620.0
-	while t < 3.6:   # and up it goes again, a little embarrassed
+		own.states["leapt"] = G.now + 9.0
+	wor.scatter("p_stone0", p + Vector3(0, 3, 0), 60, 70, Vector3(0, 24, 0), 3.4, Color("a89aa4"))
+	# outwards, ring by ring: most of it is simply gone
+	if not ghost:
+		for i in 12:
+			await frame()
+			G.net.op(1, "wipe_", [p, i * 21.0, (i + 1) * 21.0, Vector3.ZERO, -2.0])
 		await frame()
-		t += tick()
-		var k := pow(t / 3.6, 2.4)
-		n.global_position = b.lerp(goal, k)
-		n.scale = Vector3.ONE * unit * lerpf(19.0, 46.0, smoothstep(.1, 1.0, k))
-		if randf() < .3:
-			G.fx.burst(n.global_position - Vector3(0, 12, 0), "light", 6, 5, .5, 1.0)
-	n.queue_free()
-	if not sky.moon_dead:
-		sky.moon_gone = 0.0
+		wor.hurt(p, 225, 900, "earth")
 	moon_busy = false
+	if ghost or actor != null:
+		return
+	# and what flew furthest comes down last
+	for i in 9:
+		await G.wait(randf_range(.12, .5))
+		var o := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(290.0, 430.0)
+		_late(p + o, randf_range(7.0, 15.0))
+
+
+func _late(c: Vector3, r: float) -> void:
+	var to := ground(c)
+	var v := (to - (to + Vector3(G.to(60.0), 190.0, G.to(60.0)))) / 1.6
+	_scrap(to - v * 1.6, v, "fire", r * .22, 1.7)
+	await G.wait(1.6)
+	G.fx.boom(to + Vector3(0, 1, 0), r * .7, "fire")
+	G.fx.ring(to, r * 2.4, "earth", .7, .15)
+	G.fx.shake(.25, to)
+	ter.crater(to, r, r * .42)
+	wor.hurt(to, r * 1.3, 500, "earth")
+
+
+## how far it still has to go. Something that size never seems to hurry
+func _left(u: float) -> float:
+	return (1.0 - u) * .45 + (1.0 - u) * (1.0 - u) * .55
+
+
+func _bit(c: Vector3) -> void:
+	var to := ground(c + _disc(95.0))
+	var v := Vector3(G.to(16.0), -92.0, G.to(16.0))
+	_scrap(to - v * 1.5, v, "fire", randf_range(.5, 1.3), 1.5)
+	await G.wait(1.5)
+	G.fx.boom(to + Vector3(0, .6, 0), randf_range(1.6, 3.4), "fire")
+	G.fx.shake(.12, to)
 
 
 # ------------------------------------------------------------ storms and seas

@@ -135,6 +135,8 @@ func _at(x: float, z: float) -> int:
 
 ## how high the water stands here. DRY where there is none
 func level(x: float, z: float) -> float:
+	if z < T.MZ1 and T.on_moon(x, z):
+		return DRY if hot or T.aloft else 0.0
 	var o := _at(x, z)
 	if o >= 0:
 		var d := got.decode_half(o + 6)
@@ -350,7 +352,7 @@ func _surface() -> void:
 		m.mesh = _grid(q[0], q[1], q[2])
 		m.material_override = G.shader_mat("lava" if hot else "pool", {"step_": float(q[2])})
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.custom_aabb = AABB(Vector3(-260, -30, -260), Vector3(520, 520, 520))
+		m.custom_aabb = AABB(Vector3(-260, -60, -260), Vector3(520, 550, 520))
 		m.set_meta("step", q[2])
 		m.visible = rd != null
 		add_child(m)

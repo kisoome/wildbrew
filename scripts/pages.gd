@@ -175,8 +175,16 @@ func _draw_compass() -> void:
 	for h in G.world.hearts:
 		if h.visible and h.global_position.distance_to(P) < 420:
 			_mark_on(h.global_position, Color("ff6ad0"))
+	if G.luna.on:      # something blinks over there
+		var s: Vector3 = G.luna.post.where()
+		var far := Vector2(s.x - P.x, s.z - P.z).length()
+		if far > 24.0:
+			_mark_on(s, Color("ffd38a"), "%s%d m" % ["Old landing  " if G.luna.post.found else "?  ", int(far)])
 	if G.duel.phase != "wilds":   # out there you have to find each other
 		for id in G.net.pals:
+			if G.net.pals[id].node.away():      # up there, or down here while you are up there
+				_mark_on(G.luna.towards(G.net.pals[id].node.np), call("colour", id), "%s  %s" % [G.net.pals[id].name, "down there" if G.luna.on else "on the moon"], true)
+				continue
 			if G.net.pals[id].node.hidden():
 				continue
 			var F: Vector3 = G.net.pals[id].node.global_position
@@ -827,7 +835,7 @@ func _draw_map(o: Control) -> void:
 			o.draw_arc(q, 14 + sin(time * 3) * 2, 0, TAU, 32, Color("8af0ff") if i == 0 else Color("a8a0d8"), 3, true)
 	if G.duel.phase != "wilds":
 		for id in G.net.pals:
-			if G.net.pals[id].node.hidden():
+			if G.net.pals[id].node.hidden() or G.net.pals[id].node.np.y > 5000.0:
 				continue
 			var fq := _on_map(G.net.pals[id].node.global_position)
 			o.draw_circle(fq, 11, Color(.08, .03, .14))
@@ -840,7 +848,7 @@ func _draw_map(o: Control) -> void:
 			o.draw_circle(tq, 9, Color(.08, .03, .14))
 			o.draw_circle(tq, 6.5, Color("ffd23a"))
 			out.call(tq + Vector2(0, -13), "scroll" if t.whose == 0 else "your scroll", 14, Color("ffe6a0"))
-	var p := _on_map(G.player.global_position)
+	var p := _on_map(G.luna.down(G.player.global_position))
 	var f := Vector2(G.player.facing().x, G.player.facing().z)
 	var s2 := f.orthogonal()
 	o.draw_colored_polygon(PackedVector2Array([p + f * 17, p - f * 11 + s2 * 11, p - f * 5, p - f * 11 - s2 * 11]), Color(.08, .03, .14))

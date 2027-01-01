@@ -59,3 +59,7 @@ weather={ "type": "vec4", "value": Vector4(0, 0, 0, 0) }
 in_cloud={ "type": "vec4", "value": Vector4(0, 0, 0, 0) }
 haze={ "type": "vec4", "value": Vector4(0.6, 0.75, 0.9, 0) }
 wind_amt={ "type": "float", "value": 1.0 }
+luna={ "type": "sampler2D", "value": "" }
+luna_p={ "type": "sampler2D", "value": "" }
+luna_at={ "type": "vec4", "value": Vector4(0, 0, 0, 0) }
+drowned={ "type": "float", "value": 0.0 }

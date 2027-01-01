@@ -522,6 +522,8 @@ func _farms() -> void:
 
 func _herd(first: bool) -> void:
 	var pl: Vector3 = G.net.folk().pick_random().global_position
+	if pl.y > 900.0 or G.luna.on:
+		return
 	var n := 0
 	for c in G.creatures:
 		if c.team == 2 and c.d.has("wild") and c.pen == 0:

@@ -248,7 +248,7 @@ func tick(dt: float) -> void:
 		var q := PhysicsRayQueryParameters3D.create(cam + Vector3(0, .3, 0), cam + Vector3(0, 45, 0), 1)
 		roof_goal = 1.0 if not get_world_3d().direct_space_state.intersect_ray(q).is_empty() else 0.0
 	roof = move_toward(roof, roof_goal, dt * 3.0)
-	var under: bool = cam.y < G.terrain.h(cam.x, cam.z) - 1.5
+	var under: bool = cam.y < G.terrain.h(cam.x, cam.z) - 1.5 or G.fx.sea.in_      # (nor does it rain under water)
 	var open := 0.0 if under else 1.0
 	v_open = open
 	var gust: float = 1.0 + .25 * sin(G.now * .7) + .15 * sin(G.now * 1.9 + 1.0)

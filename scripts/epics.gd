@@ -812,12 +812,20 @@ func _release() -> void:
 		_haaa(z)
 
 
+## where you look, without the shaking
+func _steady() -> Vector3:
+	return -(Basis.from_euler(Vector3(own.pitch, own.yaw, 0)) * own.tilt).z
+
+
 ## is the moon what you are pointing at, with nothing in between?
 func _at_moon() -> bool:
 	var m: Vector3 = G.main.sky.moon_pos()
+	if G.luna.space > .05:      # from too close it would be a different shot altogether
+		return false
+	var w: float = .080 if G.luna.fell == null else G.luna.wide()
 	if ghost:
-		return (own.aim_pos() - own.mid()).normalized().angle_to(m) < .14
-	return (own.eye.basis.z * -1.0).angle_to(m) < .088 and own.aim_pos().distance_to(own.eye.origin) > 190.0
+		return (own.aim_pos() - own.mid()).normalized().angle_to(m) < w + .06
+	return _steady().angle_to(m) < w + .008 and own.aim_pos().distance_to(own.eye.origin) > 190.0
 
 
 func _haaa(z: float) -> void:
@@ -873,16 +881,19 @@ func _haaa(z: float) -> void:
 		var up_there: bool = sky.moon_there() and _at_moon()
 		if up_there:
 			var m: Vector3 = G.player.cam.global_position + sky.moon_pos() * sky.FAR
-			var k: Vector3 = own.eye.origin + (own.eye.basis.z * -1.0) * m.distance_to(own.eye.origin) if not ghost else m
+			var k: Vector3 = own.eye.origin + _steady() * m.distance_to(own.eye.origin) if not ghost else m
 			d = (k - o).normalized()
 			L = minf(L + dt * 1100, m.distance_to(o) - sky.SIZE * .9)
 			e = o + d * L
 			if L >= m.distance_to(o) - sky.SIZE and sky.moon_up() and not ghost:
-				sky.smash((k - own.eye.origin).normalized())
-				G.net.tell("moon", [(k - own.eye.origin).normalized()])
+				var busy: bool = G.luna.crowd()      # somebody is up there, and ought to have a moment to take it in
+				sky.smash((k - own.eye.origin).normalized(), busy)
+				G.net.tell("moon", [(k - own.eye.origin).normalized(), busy, G.luna.hit])
+				if busy:
+					G.luna.dig_hit((k - own.eye.origin).normalized())
 			if sky.moon_dead:
 				touch = true
-				life = maxf(life, t + maxf(.3, sky.BURST - sky.mt + .3))   # and it holds until the job is done
+				life = maxf(life, t + maxf(.3, (sky.BURST - sky.mt) / sky.pace + .3))   # and it holds until the job is done
 		else:
 			L = minf(L + dt * 190, 190)
 			e = ter.ray(o, d, L, false)

@@ -841,6 +841,7 @@ func _golden(_f: Vector3, _a: Vector3) -> void:
 		tw.tween_property(m, "global_position", m.global_position + d * 16 + Vector3(0, 3, 0), .5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 		tw.parallel().tween_property(m, "scale", Vector3.ONE * .01, .5)
 		tw.tween_callback(m.queue_free)
+	own.gold_v = 0.0
 	own.states["golden"] = G.now + 30.0
 	own.states["fly"] = G.now + 30.0
 	_ink(own.mid(), [[1, Color(1, .98, .75), Color(.25, .12, .0), .07], [2, Color(.30, .14, .0), Color(1, .88, .25), .08]])
@@ -1211,21 +1212,42 @@ func _dazzler(_f: Vector3, _a: Vector3) -> void:
 		_beamlet(o, o + G.rv().normalized() * randf_range(14, 30), .05, [Color(1.9, 1.9, 1.5), Color("fff0a0")], .30)
 	# it does not hurt anybody. Whoever is looking this way when it goes off sees nothing else for a while
 	if not ghost:
-		for c in foes(o, 60):
+		for c in foes(o, 90):
 			if c.kind == "player":
 				continue      # they know best themselves where they are looking
 			var to: Vector3 = o - c.mid()
 			if Vector3(sin(c.rotation.y), 0, cos(c.rotation.y)).dot(to.normalized()) > .1 or to.length() < 1.5:
 				if _sees(c.mid() + Vector3(0, c.hgt * .3, 0), o):
-					c.put("dazzle", 5)
+					c.put("dazzle", 7)
+					_seeing_stars(c)
 	var me = G.player
-	if own != me and not me.dead and G.rules.ff and G.rules.hurt and me.cam:
+	if own != me and not me.dead and me.cam:      # it hurts nobody, so it asks nobody: you looked, you are blind
 		var eye: Vector3 = me.cam.global_position
 		var to: Vector3 = o - eye
 		var way: float = (-me.cam.global_basis.z).dot(to.normalized())
-		if to.length() < 90.0 and way > .56 and _sees(eye, o):
-			G.fx.blind = maxf(G.fx.blind, lerpf(2.6, 4.2, smoothstep(.56, .9, way)))
+		if to.length() < 140.0 and way > .50 and _sees(eye, o):
+			G.fx.blinded(o, lerpf(4.0, 6.5, smoothstep(.50, .85, way)) * lerpf(1.0, .75, smoothstep(50.0, 140.0, to.length())))
 			G.ui.toast("You looked straight into it!", Color("fff0a0"))
+
+
+## one can tell from the outside: a ring of little lights round the head for as long as it lasts
+func _seeing_stars(c) -> void:
+	var l := []
+	for i in 5:
+		l.append(_ball(_plain(Color(1.9, 1.8, 1.1)), c.mid()))
+	var u := 0.0
+	G.fx.text(c.mid() + Vector3(0, c.hgt + .5, 0), "MY EYES!", Color("fff0a0"))
+	while is_instance_valid(c) and not c.dead and (c.has("dazzle") or u < .4) and u < 9.0:
+		await frame()
+		u += tick()
+		if not is_instance_valid(c):
+			break
+		for i in 5:
+			var a := u * 5.0 + i * TAU / 5
+			l[i].global_position = c.global_position + Vector3(cos(a) * c.rad * .9, c.hgt * 1.12 + sin(a * 2.0) * .06, sin(a) * c.rad * .9)
+			l[i].scale = Vector3.ONE * (.05 + .03 * c.rad) * (1.0 + .5 * sin(u * 9.0 + i * 2.0))
+	for q in l:
+		q.queue_free()
 
 
 ## is there nothing solid between two points?

@@ -20,8 +20,9 @@ void vertex() {
 #elif defined(CAVE)
 instance uniform vec4 den = vec4(0.);     // what it looks like down here: a colour, and .5 for living rock, 1 for laid stone
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+	wp = round((MODEL_MATRIX * vec4(VERTEX, 1.)).xyz * 512.) / 512.;
 	hewn = COLOR.r;
+	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(wp, 1.));      // straight from where it is in the world, as below
 }
 #else
 void vertex() {
@@ -31,6 +32,7 @@ void vertex() {
 	hewn = 0.;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.)).xyz;
 	NORMAL = land_n(w.xz, 1.);
+	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(w, 1.));      // not by way of the tile: two of them would round the same corner differently, and the sky shine through between them
 }
 #endif
 #ifndef SLAB
@@ -84,7 +86,14 @@ void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz);
 #else
 	bool near_ = here(wp.xz);
-	if (near_ && texelFetch(holes, ivec2((wp.xz + 4096.) / 16.) & ivec2(127), 0).r > .5) discard;   // drawn by caves.gd instead
+	if (near_ && texelFetch(holes, ivec2((wp.xz + 4096.) / 16.) & ivec2(127), 0).r > .5) {   // drawn by caves.gd instead
+		// but not right from the border on: that is never the same pixel for both, and the sky showed through in between
+		float lap = .02 + length(wp - cam_pos) * .0025;
+		vec2 cell = mod(wp.xz + 4096., 16.);
+		vec2 way = vec2(cell.x < 8. ? -1. : 1., cell.y < 8. ? -1. : 1.) * lap;
+		ivec2 k0 = ivec2((wp.xz + 4096. + vec2(way.x, 0.)) / 16.) & ivec2(127), k1 = ivec2((wp.xz + 4096. + vec2(0., way.y)) / 16.) & ivec2(127), k2 = ivec2((wp.xz + 4096. + way) / 16.) & ivec2(127);
+		if (min(min(texelFetch(holes, k0, 0).r, texelFetch(holes, k1, 0).r), texelFetch(holes, k2, 0).r) > .5) discard;
+	}
 	vec3 n = land_n(wp.xz, max(near_ ? .8 : 4., length(wp - cam_pos) * .003));
 #endif
 	vec3 bare_n = n;

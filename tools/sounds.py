@@ -1219,7 +1219,20 @@ def weather():
         save("cricket" + ("@%d" % i if i else ""), cricket(*q), .5, loop=True)
 
 
-for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar", "weather"]:
+def flare():
+    # what is left of your hearing after a very loud light: a bang, then one thin high note that will not go away
+    L = 6.5; n = int(L * R); t = np.arange(n) / R
+    x = np.zeros(n)
+    for f, a, w in ((4310, 1., .13), (4333, .7, .21), (6480, .28, .09), (2155, .16, .17)):
+        x += a * np.sin(TAU * f * t + .5 * np.sin(TAU * w * t)) * (.86 + .14 * np.sin(TAU * w * 3 * t))
+    x *= np.minimum(1, t / .05) * np.exp(-t * .42) * np.clip((L - t) / 1.6, 0, 1)
+    b = noise(.6, 300, 9000) * np.exp(-np.arange(int(.6 * R)) / R * 11)
+    x = unit(x) * .55
+    add(x, unit(b), 0., .9)
+    save("earring", room(x, .8, .12, 9000)[:n], .42, fade=.6)
+
+
+for name in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["magic", "body", "place", "day", "night", "village", "fight", "beds", "beams", "shows", "tales", "bolts", "barn", "taiko", "wolf", "ring", "hooks", "cellar", "weather", "flare"]:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     globals()[name]()
     print("made", name)
